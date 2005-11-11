@@ -1,0 +1,181 @@
+----------------------------------------------------
+--                                                --
+-- hylores.hs:                                    --
+-- Main function, checks command line options     --
+-- calls the parser and then runs the solver on   --
+-- the input.  The file also includes the timing  --
+-- routines.                                      --
+--                                                --
+----------------------------------------------------
+
+{-
+Copyright (C) HyLoRes 2002-2005
+Carlos Areces     - areces@loria.fr      - http://www.loria.fr/~areces
+Daniel Gorin      - dgorin@dc.uba.ar
+Juan Heguiabehere - juanh@inf.unibz.it - http://www.inf.unibz.it/~juanh/
+
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation; either version 2
+of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
+USA.
+-}
+
+module Main (main)
+
+where
+
+import System
+import Control.Exception
+import Control.Concurrent
+import Control.Monad.State
+import Data.Dynamic(Typeable, typeOf, TyCon, mkTyCon, mkTyConApp, toDyn)
+import Data.Unique
+
+import CPUTime
+import HyLoLex
+import HyLoParse
+
+import Base
+import SimpleClause(SimpleClause, normalizeClause, isEmpty)
+import SelFunctions
+import Statistics(initialStatisticsStateFor)
+import ClauseRepository(initialClauseRepositoryFor,addAllToNew,newToClauses)
+import LR
+import Statistics(Statistics)
+import Resolve
+import PrettyPrint
+import CommandLine
+
+{- Timeout code -}
+
+data TimeOut = TimeOut Unique
+
+timeOutTc :: TyCon
+timeOutTc = mkTyCon "TimeOut"
+
+instance Typeable TimeOut where
+    typeOf _ = mkTyConApp timeOutTc []
+
+
+timeout :: Integer -> IO a -> IO a -> IO a
+timeout secs action on_timeout =
+    let {
+     timeout_thread secs parent i =
+     do {
+         threadDelay ((fromInteger secs) * 1000000);
+         throwTo parent (DynException (toDyn (TimeOut i)))
+        }
+    } in
+   do {
+       parent  <- myThreadId;
+       i       <- newUnique;
+       block (do
+          timeout <- forkIO (timeout_thread secs parent i);
+          Control.Exception.catchDyn
+            ( unblock (
+                do {
+                   result <- action;
+                   killThread timeout;
+                   return result;
+                   }
+              )
+            )
+            ( \exception ->
+                case exception of
+                    TimeOut u | u == i -> unblock on_timeout
+                    _ -> do {
+                                killThread timeout;
+                                throwDyn exception
+                                }
+            )
+         )
+       }
+
+
+{------------------------------------------------------}
+{- Main Module ----------------------------------------}
+{------------------------------------------------------}
+
+main :: IO ()
+
+main =
+    do {
+        confhyloresrc <- getConf initialParams;
+        args <- getArgs;
+        let clp = parseParams confhyloresrc args in
+        if ( paramsOk clp )
+        then do {
+                 start <- getCPUTime;
+                 fstr <- readFile (filename clp);
+                 case (parse (lexer 1 1 fstr))
+                 of {
+                     (pf, kinds) ->
+                     case ((any (=='m') kinds),
+                           (any (=='u') kinds),
+                           (any (=='h') kinds),
+                           (any (=='d') kinds))
+                     of {
+                         (actm, actu, acth, actd) ->
+                         do {
+                             putStr ("\nInput:\n" ++
+                                     (commaSeparateHdr " { " pf) ++
+                                     " }\nEnd of input\n\n");
+                             if (any isEmpty (map normalizeClause pf))
+                             then putStr ("The formula is unsatisfiable\nClauses generated: 0\n")
+                             else do
+                                 let params  = P{pshowLogState = logState clp,
+                                                 pshowLogRules = logRules clp,
+                                                 pshowSatSet = saveSat clp,
+                                                 pshowOrd = complexityStr clp,
+                                                 pshowTimeout = maxtimeout clp,
+                                                 pactModal = actm,
+                                                 pactUniv = actu,
+                                                 pactHybr = acth,
+                                                 pactDown = actd};
+                                 result <- if (not ((maxtimeout clp) == 0))
+                                               then timeout (maxtimeout clp)
+                                                            (runHyLoRes pf params clp)
+                                                            (return (TIMEOUT, Nothing))
+                                               else (runHyLoRes pf params clp)
+
+                                 case result of
+                                    (SAT, Just stats)   -> (printSat >> printFinalStatistics stats)
+                                    (UNSAT, Just stats) -> (printUnsat >> printFinalStatistics stats)
+                                    (TIMEOUT, Nothing)  -> printTimeout
+                                    _                   -> error ("Unexpected response: (" ++ show (fst result) ++ ", *)")
+
+                                 end <- getCPUTime;
+                                 putStr "Elapsed time: ";
+                                 print ((fromInteger (end - start)) / 1000000000000);
+                         }
+                        }
+                    }
+                }
+        else showHelp;
+       }
+
+runHyLoRes :: [SimpleClause] -> Params ->  CmdLineParams -> IO (Result, Maybe Statistics)
+runHyLoRes pf params clp = initStatsState $ initClauseRepState $ initLRState $ (doStuff pf clp)
+  where initStatsState = initialStatisticsStateFor evalStateT
+        initClauseRepState = initialClauseRepositoryFor (pshowOrd params) sf evalStateT
+        initLRState    = (`evalStateT` (initLR params))
+        sf             = fromSelFuncString (selFuncStr clp);
+
+doStuff :: [SimpleClause] -> CmdLineParams -> HLRMonad (Result, Maybe Statistics)
+doStuff pf clp = do
+                    liftStats $ configureMetrics clp
+                    liftClauseRep $ addAllToNew pf
+                    liftClauseRep $ newToClauses
+                    result <- solve
+                    stats  <- liftStats get
+                    return (result, Just stats)

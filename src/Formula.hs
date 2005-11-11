@@ -1,0 +1,1001 @@
+----------------------------------------------------
+--                                                --
+-- Formula.hs:                                    --
+-- Formula data type, orders for lpo, normal      --
+-- form and show functions.                       --
+--                                                --
+----------------------------------------------------
+
+{-
+Copyright (C) HyLoRes 2002-2005
+Carlos Areces     - areces@loria.fr      - http://www.loria.fr/~areces
+Daniel Gorin      - dgorin@dc.uba.ar
+Juan Heguiabehere - juanh@inf.unibz.it - http://www.inf.unibz.it/~juanh/
+
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation; either version 2
+of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
+USA.
+-}
+
+module Formula (
+    -- types
+    Formula, Nominal, NomId, Var, Prop, Rel,
+
+    -- nominals
+    inputNom, level, isInputNom, toNom, invToNom,
+
+    -- formula constructors
+    taut, prop, var, nom,
+    box, diamond,
+    at,
+    atv, down,
+    ubox, udiamond,
+    conj, disj, neg,
+
+    -- Show
+    show,
+
+    -- Own
+    listAtCon, listAtDis, isAtDis, isAtCon, isAtBox, isAtUbox, isAtBoxNR,
+    isAtDia, isAtArr, isAtNeg, isAtNegLit, isAtPosLit, isInLIT_P, isSelfNeg,
+    isAtFalse, isTrue, isFalse, isEq, isRel, isComplementaryLiteralOf, countAtoms,
+    formulaDepth, removeModality, removePrefix, prefix, targetNom, relation,
+    formulaSize, splitDia, boxConsequent, arrConsequent, replaceNom, replaceVar,
+    hasNom, admOrdCmp, renameNominalsFormula
+) where
+
+import qualified Data.Map as Map (Map, lookup, insert)
+
+{- Imported Own Modules -}
+
+import Base
+
+type NomId  = Int
+type Var  = Int
+type Prop = Int
+type Rel  = Int
+type Level = Int
+
+{- Nominals are split in "Input-Nominals" (N_i) and "Calculus-Nominals" (N_c) -}
+data Nominal = Ni NomId |
+               Nc Level Formula
+  deriving(Ord, Eq)
+
+data Atom = Taut
+          | N Nominal
+          | P Prop
+          | V Var
+  deriving(Ord, Eq)
+
+{- Only formulas in negated normal form can be built with these constructors -}
+data Formula
+     = PosLit Atom
+     | NegLit Atom
+     | Con [Formula]
+     | Dis [Formula]
+     | At   Nominal Formula
+     | Atv  Var Formula
+     | Down Var Formula
+     | Box  Rel Formula
+     | Dia  Rel Formula
+     | Ubox Formula
+     | Udia Formula
+  deriving (Ord, Eq)
+
+{- During LPO computation, we'll think of [r]F as a formula [](r,F). Since r is not a
+   proper formula, we use FormulaArg to treat all formula arguments in a uniform way -}
+data FormulaArg = F Formula
+                | R Int
+  deriving (Eq, Show)
+
+
+{- Operations for nominals -}
+
+inputNom :: NomId -> Nominal
+inputNom n = Ni n
+
+isInputNom :: Nominal -> Bool
+isInputNom (Ni _) = True
+isInputNom  _     = False
+
+level :: Nominal -> Level
+level (Ni _)   = 0
+level (Nc l _) = l
+
+toNom :: Formula -> Nominal
+toNom f@(At (Ni _) (Dia _ _))   = Nc 1 f
+toNom f@(At (Nc l _) (Dia _ _)) = Nc (l+1) f
+
+invToNom :: Nominal -> Formula
+invToNom (Nc _ f) = f
+
+{- Public constructors for formulas -}
+
+{- Atoms -}
+taut :: Formula
+prop :: Prop -> Formula
+var  :: Var -> Formula
+nom  :: Nominal -> Formula
+
+
+taut   = PosLit Taut
+prop p = PosLit (P p)
+var  v = PosLit (V v)
+nom  n = PosLit (N n)
+
+
+{- Modalities -}
+box, diamond :: Rel -> Formula -> Formula
+
+box r f     = Box r f
+diamond r f = Dia r f
+
+{- Hybrid operators -}
+at             :: Nominal -> Formula -> Formula
+atv, down      :: Var -> Formula -> Formula
+ubox, udiamond :: Formula -> Formula
+
+at  _  f@(At _ _)    = f
+at  n (PosLit (N m)) = if (precedenceNomCmp n m == GT)
+                        then (At n (PosLit (N m)))
+                        else (At m (PosLit (N n)))
+at  n (NegLit (N m)) = if (precedenceNomCmp n m == GT)
+                        then (At n (NegLit (N m)))
+                        else (At m (NegLit (N n)))
+at  n  f             = At n f
+atv n  f             = Atv n f
+
+down n f   = Down n f
+
+ubox f     = Ubox f
+udiamond f = Udia f
+
+{- Conjunction and disjunction -}
+
+conj, disj :: Formula -> Formula -> Formula
+
+{- conjunctions and disjunctions are sorted to obtain a normal representation -}
+conj    (Con xs) (Con ys) = skipSingleton Con (qsort (xs ++ ys))
+conj     f     c@(Con xs) = conj c f
+conj c@(Con xs)   f
+    | isTrue f            = c
+    | isFalse f           = neg taut
+    | otherwise           = skipSingleton Con (qsort (f:xs))
+conj     f        f'
+    | isTrue f            = f'
+    | isFalse f           = neg taut
+    | isTrue f'           = f
+    | isFalse f'          = neg taut
+    | otherwise           = skipSingleton Con (qsort [f, f'])
+
+
+
+disj   (Dis xs)   (Dis ys) = skipSingleton Dis (qsort (xs ++ ys))
+disj    f       c@(Dis xs) = disj c f
+disj c@(Dis xs)    f
+    | isTrue f             = taut
+    | isFalse f            = c
+    | otherwise            = skipSingleton Dis (qsort (f:xs))
+disj    f          f'
+    | isTrue f             = taut
+    | isFalse f            = f'
+    | isTrue f'            = taut
+    | isFalse f'           = f
+    | otherwise            = skipSingleton Dis (qsort [f, f'])
+
+skipSingleton :: ([Formula] -> Formula) -> [Formula] -> Formula
+skipSingleton _ [x] = x
+skipSingleton c xs  = c xs
+
+{- Negation -}
+neg :: Formula -> Formula
+
+neg (PosLit a) = (NegLit a)
+neg (NegLit a) = (PosLit a)
+neg (Con l)    = Dis (map neg l)
+neg (Dis l)    = Con (map neg l)
+neg (At n f)   = at n (neg f)
+neg (Atv v f)  = Atv v (neg f)
+neg (Down v f) = Down v (neg f)
+neg (Box r f)  = Dia r (neg f)
+neg (Dia r f)  = Box r (neg f)
+neg (Ubox f)   = Udia (neg f)
+neg (Udia f)   = Ubox (neg f)
+
+
+{- Admissible ordering for formulas -}
+
+{-
+  precedenceCmp: Given
+
+  - a formula argument s
+  - a formula argument t
+
+compares the outermost symbol of s and t. This function defines the
+precedence between atomic symbols that lpo will use.
+
+This precedence establishes that: @ > - > ^ > v > down > [] > Pi > <> > Rj > Xk > Nl > T
+-}
+
+precedenceCmp :: FormulaArg -> FormulaArg -> Ordering
+
+precedenceCmp (F (At _ _))   (F (At _ _))   = EQ
+precedenceCmp (F (At _ _))   (F (Atv _ _))  = EQ
+precedenceCmp (F (Atv _ _))  (F (At _ _))   = EQ
+precedenceCmp (F (Atv _ _))  (F (Atv _ _))  = EQ
+precedenceCmp (F (At _ _))    _             = GT
+precedenceCmp (F (Atv _ _))   _             = GT
+precedenceCmp  _             (F (At _ _))   = LT
+precedenceCmp  _             (F (Atv _ _))  = LT
+
+precedenceCmp (F (NegLit _)) (F (NegLit _)) = EQ
+precedenceCmp (F (NegLit _))  _             = GT
+precedenceCmp  _             (F (NegLit _)) = LT
+
+precedenceCmp (F (Con _))    (F (Con _))    = EQ
+precedenceCmp (F (Con _))     _             = GT
+precedenceCmp  _             (F (Con _))    = LT
+
+precedenceCmp (F (Dis _))    (F (Dis _))    = EQ
+precedenceCmp (F (Dis _))     _             = GT
+precedenceCmp  _             (F (Dis _))    = LT
+
+precedenceCmp (F (Down _ _)) (F (Down _ _)) = EQ
+precedenceCmp (F (Down _ _))  _             = GT
+precedenceCmp  _             (F (Down _ _)) = LT
+
+precedenceCmp (F (Box _ _))  (F (Box _ _))  = EQ
+precedenceCmp (F (Box _ _))   _             = GT
+precedenceCmp  _             (F (Box _ _))  = LT
+
+precedenceCmp (F (PosLit (P p1))) (F (PosLit (P p2))) = compare p1 p2
+precedenceCmp (F (PosLit (P _)))   _                  = GT
+precedenceCmp  _                  (F (PosLit (P _)))  = LT
+
+precedenceCmp (F (Dia _ _))  (F (Dia _ _))  = EQ
+precedenceCmp (F (Dia _ _))   _             = GT
+precedenceCmp  _             (F (Dia _ _))  = LT
+
+precedenceCmp (R r1)                 (R r2)           = compare r1 r2
+precedenceCmp (R _)                   _               = GT
+precedenceCmp  _                     (R _)            = LT
+
+precedenceCmp (F (PosLit (V v1))) (F (PosLit (V v2))) = compare v1 v2
+precedenceCmp (F (PosLit (V _)))   _                  = GT
+precedenceCmp  _                  (F (PosLit (V _)))  = LT
+
+precedenceCmp (F (PosLit (N n1))) (F (PosLit (N n2)))  = precedenceNomCmp n1 n2
+precedenceCmp (F (PosLit (N _)))   _                   = GT
+precedenceCmp  _                  (F (PosLit (N _)))   = LT
+
+precedenceCmp (F (PosLit Taut))   (F (PosLit Taut))    = EQ
+
+
+{-
+  In order to guarantee termination, we must check that deeper nominals
+  are always the greatest in the order. On the other hand, if we have
+  two nominals on the same level, the greatest must be the one whose
+  associated formula is the greatest (this is to guarantee i > j iff
+  tonom(@_i<r>A) > tonom(@_j<r>A))
+-}
+precedenceNomCmp :: Nominal -> Nominal -> Ordering
+precedenceNomCmp (Ni id1)   (Ni id2)   = compare id1 id2
+precedenceNomCmp (Ni _)     (Nc _ _)   = LT
+precedenceNomCmp (Nc _ _)   (Ni _)     = GT
+precedenceNomCmp (Nc l1 f1) (Nc l2 f2) = if ( levelCmp == EQ )
+                                         then admOrdCmp f1 f2
+                                         else levelCmp
+                               where levelCmp = compare l1 l2
+
+{-
+  admOrdCmp: Comparison based on an admissible ordering
+-}
+
+admOrdCmp :: Formula -> Formula -> Ordering
+
+admOrdCmp f1 f2
+             | (f1 == f2)      = EQ
+             | (weightCmp == EQ) = lpo (F f1) (F f2)
+             | otherwise       = weightCmp
+                where weightCmp = compare (weight f1) (weight f2)
+
+
+{-
+  lpo : Given
+
+  - a FormulaArg s (i.e. a formula or a relation symbol)
+  - a FormulaArg t
+
+returns the lpo comparison of s and t, using precedenceCmp as the symbol
+precedence. s and t are assumed to be different formulas
+ -}
+lpo :: FormulaArg -> FormulaArg -> Ordering
+lpo s t = if (isGTLpo s t) then GT else LT
+
+
+{-
+  isGTLpo : Given
+
+  - a FormulaArg s (i.e. a formula or a relation symbol)
+  - a FormulaArg t
+
+returns True iff s is greater than t, according to lpo and using precedenceCmp
+as the symbol precedence. s and t are assumed to be different formulas
+ -}
+
+isGTLpo :: FormulaArg -> FormulaArg -> Bool
+
+isGTLpo s t | outerCmp == GT = s `isGreaterThanAll` tk || existsGreaterEqualLpo sj t
+            | outerCmp == EQ = isGTLpoComplex s sj tk || existsGreaterEqualLpo sj t
+            | otherwise      = existsGreaterEqualLpo sj t
+               where sj       = getFormArgs s
+                     tk       = getFormArgs t
+                     outerCmp = precedenceCmp s t
+
+{-
+  isGreaterThanAll : Given
+
+  - a FormulaArg s
+  - a list of FormulaArgs tk
+
+returns True iff s is greater (according to lpo) than all the elements in tk
+ -}
+isGreaterThanAll :: FormulaArg -> [FormulaArg] -> Bool
+isGreaterThanAll s tk = all ((GT ==).(lpo s)) tk
+
+
+{-
+  isGTLpoComplex : Given
+
+  - a FormulaArg s
+  - a list of FormulaArgs ss (which should be the list of arguments of s)
+  - a list of FormulaArgs tt
+
+returns True iff ss is of the form [f1, f2,...fn, g] ++ ss', tt is of the
+form [f1, f2,...fn, h] ++ tt', g >lpo h and s >lpo ti for all ti in tt
+ -}
+isGTLpoComplex :: FormulaArg -> [FormulaArg] -> [FormulaArg] -> Bool
+
+isGTLpoComplex _ []  _ = False
+isGTLpoComplex _ _  [] = True
+isGTLpoComplex s (sj:ss) (tj:tt) | (sj == tj) = isGTLpoComplex s ss tt
+                                 | ((lpo sj tj) == GT) = s `isGreaterThanAll` tt
+                                 | otherwise = False
+
+
+{-
+  existsGreaterEqualLpo : Given
+
+  - a list FormulaArgs sj
+  - a FormulaArg t
+
+returns True iff there is a formula in sj that is greater or equal
+(according to lpo) than t
+ -}
+existsGreaterEqualLpo :: [FormulaArg] -> FormulaArg -> Bool
+existsGreaterEqualLpo sj t = any ((GT /=) . (lpo t)) sj
+
+
+{-
+ getFormArgs: Given
+
+ - a FormulaArg f
+
+ returns the list of arguments of the main operator in f. Note that @(x,f) (for x a variable
+ or a nominal) returns [f, x]; this is required by the order definition.
+ -}
+getFormArgs:: FormulaArg -> [FormulaArg]
+
+getFormArgs (R _)          = []
+getFormArgs (F (PosLit _)) = []
+getFormArgs (F (NegLit a)) = [(F (PosLit a))]
+getFormArgs (F (Con fl))   = [(F f) | f <- fl]
+getFormArgs (F (Dis fl))   = [(F f) | f <- fl]
+getFormArgs (F (At n f))   = [(F f), (F (nom n))]
+getFormArgs (F (Atv v f))  = [(F f), (F (var v))]
+getFormArgs (F (Down v f)) = [(F (var v)), (F f)]
+getFormArgs (F (Box r f))  = [(R r), (F f)]
+getFormArgs (F (Dia r f))  = [(R r), (F f)]
+getFormArgs (F (Ubox f))   = [(F f)]
+
+
+instance Show Nominal where
+  show (Ni id)  = "N" ++ (show id)
+  show (Nc _ f) = "N_{" ++ (show f) ++ "}"
+
+instance Show Atom where
+  show (Taut)  = "T"
+  show (V v)   = "X" ++ (show v)
+  show (N n)   = show n
+  show (P p)   = "P" ++ (show p)
+
+{- show: Given
+
+   - a formula f
+
+returns a string corresponding to the formula
+-}
+
+instance Show Formula where
+  show (PosLit a) = show a
+  show (NegLit a) = "-" ++ (show a)
+  show (Con tl)   = "(" ++ (showInfixOp " & " tl) ++ ")"
+  show (Dis tl)   = "(" ++ (showInfixOp " | " tl) ++ ")"
+  show (At n f)   = "(" ++ (show (nom n)) ++ ": " ++ (show f) ++ ")"
+  show (Atv v f)  = "(" ++ (show (var v)) ++ ": " ++ (show f) ++ ")"
+  show (Box r f)  = "[R" ++ (show r) ++ "]" ++ (show f)
+  show (Dia r f)  = "<R" ++ (show r) ++ ">" ++ (show f)
+  show (Ubox f)   = "A" ++ (show f)
+  show (Udia f)   = "E" ++ (show f)
+  show (Down v f) = "Down(" ++ (show (var v)) ++ ", " ++ (show f) ++ ")"
+
+
+{- showInfixOp: Given
+
+   - a string for an infix operator
+   - a list of formulas corresponding to n succesive
+     applications of the infix operator
+
+  returns a string for that formula
+-}
+
+showInfixOp :: String -> [Formula] -> String
+
+showInfixOp _ []            = ""
+showInfixOp op (h1:(h2:tl)) = (show h1) ++ op ++ (showInfixOp op (h2:tl))
+showInfixOp _ [h]           = show h
+
+
+{- listAtCon: Given
+
+  - an @_n CON f_i formula
+
+  returns the list [@_n f_i] where all the formulas under the
+  conjunction have been moved to the @_n position
+-}
+listAtCon :: Formula -> [Formula]
+listAtCon (At n (Con l)) = [(at n x) | x <- l]
+
+
+{- listAtDis: Given
+
+  - an @_n Dis f_i formula
+
+  returns the list [@_n f_i] where all the formulas under the
+  disjunction have been moved to the @_n position
+-}
+listAtDis :: Formula -> [Formula]
+listAtDis (At n (Dis l)) = [(at n x) | x <- l]
+
+
+{- isAtDis: Given
+
+  - a formula f
+
+  returns True if f is of the form @_n f'
+-}
+isAtDis :: Formula -> Bool
+isAtDis (At n (Dis l)) = True
+isAtDis _              = False
+
+
+
+{- isAtCon: Given
+
+  - a formula f
+
+  returns True if f is of the form @_n v(f1, ...,fn)
+-}
+isAtCon :: Formula -> Bool
+isAtCon (At n (Con l)) = True
+isAtCon _              = False
+
+
+{- isAtBox:  Given
+
+  - a formula f
+
+  returns true if f is of the form @_n[R]f'
+-}
+isAtBox :: Formula -> Bool
+isAtBox (At _ (Box _ _)) = True
+isAtBox _                = False
+
+
+{- isAtUbox: Given
+
+   - a formula f
+
+  returns True if f is of the form @_n Af'
+-}
+isAtUbox :: Formula -> Bool
+isAtUbox (At _ (Ubox _)) = True
+isAtUbox _               = False
+
+{- isAtBoxNR : Given
+
+  - a nominal n1
+  - a relation symbol r1
+  - a formula f
+
+  returns True if f is of the form (@_n1[r1]f'))
+-}
+isAtBoxNR ::  Nominal -> Rel -> Formula -> Bool
+isAtBoxNR n1 r1 (At n (Box r _)) = (n==n1) && (r==r1)
+isAtBoxNR _  _  _                = False
+
+
+{- isAtDia:  Given
+
+  - a formula f
+
+  returns True if f is of the form @_n<R>f', and f' is not a nominal
+-}
+isAtDia :: Formula -> Bool
+isAtDia (At _ (Dia _ (PosLit (N _)))) = False
+isAtDia (At _ (Dia _ _))              = True
+isAtDia _                             = False
+
+
+{- isAtArr:  Given
+
+  - a formula f
+
+  returns True if f is of the form @_n\downarrow f'
+-}
+isAtArr :: Formula -> Bool
+isAtArr (At _ (Down _ _)) = True
+isAtArr _                 = False
+
+
+{- isAtNeg:  Given
+
+  - a formula f
+
+  returns True iff f is of the form @_n -a
+-}
+isAtNeg :: Formula -> Bool
+isAtNeg (At _ (NegLit _)) = True
+isAtNeg _                 = False
+
+{- isAtNegLit: Given
+
+  - a formula f
+
+  returns True iff f is of the form @_n -a for some literal a
+-}
+isAtNegLit :: Formula -> Bool
+isAtNegLit = isAtNeg
+
+
+{- isAtPosLit: Given
+
+  - a formula f
+
+  returns True iff f is of the form @_n a for some literal a
+-}
+isAtPosLit :: Formula -> Bool
+isAtPosLit (At _ (PosLit _)) = True
+isAtPosLit _                 = False
+
+
+{- isInLIT_P: Given
+
+  - a formula f
+
+  returns True iff f is in the set LIT-P (i.e. if f is of the form
+  @_i a, for a (positive) literal, or of the form @_i<r>j)
+-}
+isInLIT_P :: Formula -> Bool
+isInLIT_P (At _ (PosLit _))             = True
+isInLIT_P (At _ (Dia _ (PosLit (N _)))) = True
+isInLIT_P _                             = False
+
+
+{- isSelfNeg:  Given
+
+  - a formula f
+
+  returns True iff f is a Ref formula (@_n-n)
+-}
+isSelfNeg :: Formula -> Bool
+isSelfNeg (At n (NegLit (N m))) = (n == m)
+isSelfNeg  _                    = False
+
+
+{- isAtFalse:  Given
+
+  - a formula f
+
+  returns True if f is of the form (@_n -T)
+-}
+isAtFalse :: Formula -> Bool
+isAtFalse (At _ (NegLit Taut)) = True
+isAtFalse _                    = False
+
+
+{- isTrue: Given
+
+  - a formula f
+
+  returns True iff f is Taut, or is of the form @_n n or @_n Taut
+-}
+isTrue :: Formula -> Bool
+isTrue (At n (PosLit (N m))) = (n==m)
+isTrue (At _ (PosLit Taut))  = True
+isTrue (PosLit Taut)         = True
+isTrue  _                    = False
+
+
+{- isFalse: Given
+
+  - a formula f
+
+  returns True iff f is -Taut, or is of the form @_n -n or @_n -Taut
+-}
+isFalse :: Formula -> Bool
+isFalse (At n (NegLit (N m))) = (n==m)
+isFalse (At _ (NegLit Taut))  = True
+isFalse (NegLit Taut)         = True
+isFalse  _                    = False
+
+
+{- isEq:  Given
+
+   - a formula f
+
+  returns True if f is an equality @_n m
+-}
+isEq :: Formula -> Bool
+isEq (At _ (PosLit (N _))) = True
+isEq  _                    = False
+
+
+{- isRel:  Given
+
+  - a formula f
+
+  returns True if f is of the form @_i<R>j for i,j nominals
+-}
+isRel :: Formula -> Bool
+isRel (At _ (Dia _ (PosLit (N _)))) = True
+isRel  _                            = False
+
+
+{- isComplementaryLiteralOf: Given
+
+  - a @-formula f
+  - a @-formula g
+
+  returns True iff f is of the form @_n -a and g is of the form @_n a or
+  viceversa. The name of this function makes more sense when used as an
+  infix operator :)
+-}
+isComplementaryLiteralOf :: Formula -> Formula -> Bool
+isComplementaryLiteralOf (At n (NegLit a)) (At n' (PosLit a')) = (n == n') && (a == a')
+isComplementaryLiteralOf (At n (PosLit a)) (At n' (NegLit a')) = (n == n') && (a == a')
+isComplementaryLiteralOf  _                 _                  = False
+
+{- countAtoms: Given
+
+  - a formula f
+
+  returns the number of (not necessarily distinct) atoms in f, excluding Taut
+-}
+countAtoms :: Formula -> Int
+countAtoms (PosLit Taut) = 0
+countAtoms (PosLit _)    = 1
+countAtoms (NegLit Taut) = 0
+countAtoms (NegLit _)    = 1
+countAtoms (Con l)       = foldr ((+) . countAtoms) 0 l
+countAtoms (Dis l)       = foldr ((+) . countAtoms) 0 l
+countAtoms (At n f)      = countAtoms f
+countAtoms (Atv v f)     = countAtoms f
+countAtoms (Down v f)    = countAtoms f
+countAtoms (Box r f)     = countAtoms f
+countAtoms (Dia r f)     = countAtoms f
+countAtoms (Ubox f)      = countAtoms f
+countAtoms (Udia f)      = countAtoms f
+
+{- formulaDepth: Given
+
+  - a formula f
+
+  returns the modal depth of f.
+-}
+formulaDepth :: Formula -> Int
+formulaDepth (PosLit _)  = 0
+formulaDepth (NegLit _)  = 0
+formulaDepth (Con l)     = foldr (max . formulaDepth) 0 l
+formulaDepth (Dis l)     = foldr (max . formulaDepth) 0 l
+formulaDepth (At n f)    = formulaDepth f
+formulaDepth (Atv v f)   = formulaDepth f
+formulaDepth (Down v f)  = formulaDepth f
+formulaDepth (Box r f)   = (formulaDepth f) + 1
+formulaDepth (Dia r f)   = (formulaDepth f) + 1
+formulaDepth (Ubox f)    = (formulaDepth f) + 1 -- Perhaps we want to change this
+formulaDepth (Udia f)    = (formulaDepth f) + 1 -- and make Ubox/Udia reset the counter
+
+
+
+{- formulaSize: Given
+
+  - a formula f
+
+  returns the number of operators (symbols) in f.
+-}
+formulaSize :: Formula -> Int
+formulaSize (PosLit _) = 1
+formulaSize (NegLit _) = 2
+formulaSize (Con l)    = foldr ((+) . formulaSize) 1 l
+formulaSize (Dis l)    = foldr ((+) . formulaSize) 1 l
+formulaSize (At n f)   = (formulaSize f) + 2
+formulaSize (Atv v f)  = (formulaSize f) + 2
+formulaSize (Down v f) = (formulaSize f) + 2
+formulaSize (Box r f)  = (formulaSize f) + 2
+formulaSize (Dia r f)  = (formulaSize f) + 2
+formulaSize (Ubox f)   = (formulaSize f) + 1
+formulaSize (Udia f)   = (formulaSize f) + 1
+
+
+weight :: Formula -> Int
+weight (PosLit (P _)) = 3
+weight (PosLit  _)    = 1
+weight (NegLit (P _)) = 4
+weight (NegLit  _)    = 2
+weight (Con l)        = foldr ((+) . weight) 1 l
+weight (Dis l)        = foldr ((+) . weight) 1 l
+weight (At n f)       = (weight f) + 2
+weight (Atv v f)      = (weight f) + 2
+weight (Down v f)     = (weight f) + 2
+weight (Box r f)      = (weight f) + 2
+weight (Dia r f)      = (weight f) + 2
+weight (Ubox f)       = (weight f) + 1
+weight (Udia f)       = (weight f) + 1
+
+
+{- removeModality: Given
+
+  - a formula f of the form <r>f', [r]f', Ubox f' or Udia f'
+
+  returns f'
+-}
+removeModality :: Formula -> Formula
+removeModality (Dia _ f') = f'
+removeModality (Box _ f') = f'
+removeModality (Ubox f')  = f'
+removeModality (Udia f')  = f'
+
+{- removePrefix: Given
+
+  - a formula f
+
+  if f is of the form @_n f', returns f', otherwise it returns f
+-}
+removePrefix :: Formula -> Formula
+removePrefix (At _ f')  = f'
+removePrefix (Atv _ f') = f'
+removePrefix  f         = f
+
+
+{- prefix : Given
+
+  - a formula f
+
+  returns the prefix of f
+-}
+prefix:: Formula -> Nominal
+prefix (At n _) = n
+
+
+{- targetNom: Given
+
+  - a formula f that is either an equality (@_i j) or a relation (@_i<r>j)
+
+  returns the target nominal, that is, the nominal that is not the prefix
+  (j in both examples)
+-}
+targetNom :: Formula -> Nominal
+targetNom (At _ (PosLit (N j)))         = j
+targetNom (At _ (Dia _ (PosLit (N j)))) = j
+
+
+{- relation: Given
+
+  - a formula of the form <r>f or [r]f
+
+  returns the relation symbol (r in both examples)
+-}
+relation :: Formula -> Rel
+relation (Dia r _) = r
+relation (Box r _) = r
+
+
+{- splitDia: Given
+
+  - a formula of the form @_i<r>f
+  - a nominal n
+
+  returns a pair (@_i<r>n, @_n f)
+-}
+splitDia :: Formula -> Nominal -> (Formula,Formula)
+splitDia (At i (Dia r f)) n = (at i (diamond r (nom n)), at n f)
+
+{- boxConsequent: Given
+
+  - a main formula of the form @_i[r]f
+  - an aux formula of the form @_i<r>j
+
+  returns a formula of the form @_j f
+-}
+boxConsequent :: Formula -> Formula -> Formula
+boxConsequent (At i (Box r f)) (At i' (Dia r' (PosLit (N j))))
+    | (i == i' && r == r') = at j f
+    | otherwise            = error "Formula.boxConsequent: formulas don't match"
+
+
+{- arrConsequent: Given
+
+  - a formula of the form @_n \Down v. f
+
+  returns @_n f' where f' is the result of replacing all the free appearances
+  of v by n
+-}
+arrConsequent :: Formula -> Formula
+arrConsequent (At n (Down v f)) = at n (replaceVar v n f)
+
+
+{- replaceNom: Given
+
+   - two nominals, old and new
+   - a formula f
+
+  put new in place of old everywhere in f
+-}
+replaceNom:: Nominal -> Nominal -> Formula -> Formula
+replaceNom old new f@(PosLit (N n)) = if (n == old) then (PosLit (N new)) else f
+replaceNom _   _   f@(PosLit _)     = f
+replaceNom old new f@(NegLit (N n)) = if (n == old) then (NegLit (N new)) else f
+replaceNom _   _   f@(NegLit _)     = f
+replaceNom old new (Con l)          = Con (map (replaceNom old new) l)
+replaceNom old new (Dis l)          = Dis (map (replaceNom old new) l)
+replaceNom old new (At n f)         = if (n == old) then (at new f') else (at n f')
+                                      where f' = replaceNom old new f
+replaceNom old new (Atv v f)        = Atv v (replaceNom old new f)
+replaceNom old new (Box r f)        = Box r (replaceNom old new f)
+replaceNom old new (Dia r f)        = Dia r (replaceNom old new f)
+replaceNom old new (Down v f)       = Down v (replaceNom old new f)
+replaceNom old new (Ubox f)         = Ubox (replaceNom old new f)
+replaceNom old new (Udia f)         = Udia (replaceNom old new f)
+
+
+{- replaceVar: Given
+
+  - a variable v
+  - a nominal n
+  - a formula f
+
+  replace all free instances of v by n (also changes Atv's to
+  At's if necessary.)
+-}
+replaceVar :: Var -> Nominal -> Formula -> Formula
+replaceVar v1 n  f@(PosLit (V v2)) = if (v1 /= v2) then f else (PosLit (N n))
+replaceVar _  _  f@(PosLit _)      = f
+replaceVar v1 n  f@(NegLit (V v2)) = if (v1 /= v2) then f else (NegLit (N n))
+replaceVar _  _  f@(NegLit _)      = f
+replaceVar v  n  (Con l)           = Con (map (replaceVar v n) l)
+replaceVar v  n  (Dis l)           = Dis (map (replaceVar v n) l)
+replaceVar v  n1 (At n2 f)         = at n2 (replaceVar v n1 f)
+replaceVar v1 n  (Atv v2 f)        = if (v1 == v2) then (at n f') else (Atv v2 f')
+                                       where f' = replaceVar v1 n f
+replaceVar v  n  (Box r f)         = Box r (replaceVar v n f)
+replaceVar v  n  (Dia r f)         = Dia r (replaceVar v n f)
+replaceVar v1 n  f@(Down v2 f')    = if (v1 == v2) then f
+                                       else (Down v2 (replaceVar v1 n f'))
+replaceVar v  n  (Ubox f)          = Ubox (replaceVar v n f)
+replaceVar v  n  (Udia f)          = Udia (replaceVar v n f)
+
+
+{- hasNom: Given
+
+  - a nominal n
+  - a formula f
+
+  returns True if n appears anywere in f
+-}
+hasNom :: Nominal -> Formula -> Bool
+hasNom n  (PosLit Taut)   = False
+hasNom n1 (PosLit (N n2)) = (n1 == n2)
+hasNom n  (PosLit _)      = False
+hasNom n1 (NegLit (N n2)) = (n1 == n2)
+hasNom n  (NegLit _)      = False
+hasNom n  (Con l)         = any (hasNom n) l
+hasNom n  (Dis l)         = any (hasNom n) l
+hasNom n1 (At n2 f)       = (n1 == n2) || hasNom n1 f
+hasNom n  (Atv v f)       = hasNom n f
+hasNom n  (Box r f)       = hasNom n f
+hasNom n  (Dia r f)       = hasNom n f
+hasNom n  (Down v f)      = hasNom n f
+hasNom n  (Ubox f)        = hasNom n f
+hasNom n  (Udia f)        = hasNom n f
+
+
+renameNominalsFormula :: Int -> Map.Map Formula Int -> Formula ->
+                         (Int, Map.Map Formula Int, Formula)
+
+renameNominalsFormula n f (PosLit (N (Nc l frm))) =
+    let
+       (newn, f', n') = case (Map.lookup frm f)
+                       of Just v  -> (v, f, n)
+                          Nothing -> (n, Map.insert frm n f, (n-1))
+    in (n', f', PosLit (N (Ni newn)))
+renameNominalsFormula n f frm@(PosLit _) =
+    (n, f, frm)
+renameNominalsFormula n f (NegLit (N (Nc l frm))) =
+    let
+       (newn, f', n') = case (Map.lookup frm f)
+                       of Just v  -> (v, f, n)
+                          Nothing -> (n, Map.insert frm n f, (n-1))
+    in (n', f', NegLit (N (Ni newn)))
+renameNominalsFormula n f frm@(NegLit _)
+    = (n, f, frm)
+renameNominalsFormula n f (Con l)
+    = let (r1, r2, r3) = foldr (\frm -> \ (nb,fb,lb) ->
+                                let (n', f', frm') = renameNominalsFormula nb fb frm
+                                in (n', f', frm':lb) )
+                         (n, f, [])
+                         l
+      in (r1, r2, Con r3)
+renameNominalsFormula n f (Dis l)
+    = let (r1, r2, r3) = foldr (\frm -> \ (nb,fb,lb) ->
+                                let (n', f', frm') = renameNominalsFormula nb fb frm
+                                in (n', f', frm':lb) )
+                         (n, f, [])
+                         l
+      in (r1, r2, Dis r3)
+renameNominalsFormula n f (At (Nc l frm1) frm2) =
+    let
+       (newn, f', n') = case (Map.lookup frm1 f)
+                       of Just v  -> (v, f, n)
+                          Nothing -> (n, Map.insert frm1 n f, (n-1))
+       (n'', f'', frm3) = renameNominalsFormula n' f' frm2
+    in (n'', f'', At (Ni newn) frm3)
+renameNominalsFormula n f (At nom frm1) =
+    let
+       (n', f', frm2) = renameNominalsFormula n f frm1
+    in (n', f', At nom frm2)
+renameNominalsFormula n f (Atv v frm1) =
+    let
+       (n', f', frm2) = renameNominalsFormula n f frm1
+    in (n', f', Atv v frm2)
+renameNominalsFormula n f (Box r frm1) =
+    let
+       (n', f', frm2) = renameNominalsFormula n f frm1
+    in (n', f', Box r frm2)
+renameNominalsFormula n f (Dia r frm1) =
+    let
+       (n', f', frm2) = renameNominalsFormula n f frm1
+    in (n', f', Dia r frm2)
+renameNominalsFormula n f (Down v frm1) =
+    let
+       (n', f', frm2) = renameNominalsFormula n f frm1
+    in (n', f', Down v frm2)
+renameNominalsFormula n f (Ubox frm1) =
+    let
+       (n', f', frm2) = renameNominalsFormula n f frm1
+    in (n', f', Ubox frm2)
+renameNominalsFormula n f (Udia frm1) =
+    let
+       (n', f', frm2) = renameNominalsFormula n f frm1
+    in (n', f', Udia frm2)
