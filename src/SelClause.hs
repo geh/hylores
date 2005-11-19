@@ -16,39 +16,39 @@ This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
 as published by the Free Software Foundation; either version 2
 of the License, or (at your option) any later version.
- 
+
 This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
- 
+
 You should have received a copy of the GNU General Public License
 along with this program; if not, write to the Free Software
 Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
--} 
+-}
 
 module SelClause (
     -- types
     SelClause, SelFunc,
 
-	-- clause constructors
-	emptyClause, fromSimpleClause, fromFastClause,
-	
-	-- SelFunc constructors
-	selFunc,
-	nil,         -- (fast) nil selection function
-	firstMatch,  -- makes a selection function given some boolean criteria
-	
-	-- manipulators
-	deleteDist,
+    -- clause constructors
+     emptyClause, fromSimpleClause, fromFastClause,
 
-	-- observers
-	isEmpty, size, contains, distFormula, nothingSelected, 
-	selFormula,	maxFormula, maxFormula', any, 
-	
-	-- other
-	toSimpleClause, toFastClause, fold, fold'
+    -- SelFunc constructors
+    selFunc,
+    nil,         -- (fast) nil selection function
+    firstMatch,  -- makes a selection function given some boolean criteria
+
+    -- manipulators
+    deleteDist,
+
+    -- observers
+    isEmpty, size, contains, distFormula, nothingSelected,
+    selFormula,	maxFormula, maxFormula', any,
+
+    -- other
+    toSimpleClause, toFastClause, fold, fold'
 ) where
 
 
@@ -65,23 +65,26 @@ import qualified FastClause as FC hiding (FastClause)
 
 {- Declared Types -}
 
-type SelClause = (Maybe Formula, FastClause)
+data SelClause = SC (Maybe Formula) FastClause
 
 {-
  Formulas are selected using fold. Thus, as a SelFunc is a pair made of
  - the function that will be used to fold the clause. 'a' is the
-   state or information that the selection function might need, while 
+   state or information that the selection function might need, while
    Maybe Formula is the (so far) selected formula, if any
  - the initial "state" needed by the selection function.
- 
+
  N is a special selection function that selects nothing. We use it to avoid
  folding the clause when nothing will be selected anyway.
 -}
-data SelFunc a = N 
+data SelFunc a = N
                | F (Formula -> (Maybe Formula, a) -> (Maybe Formula, a)) a
 
+instance Eq SelClause where
+    (SC _ cl1) == (SC _ cl2) = cl1 == cl2
+
 instance Ord SelClause where
-    compare (_, cl1) (_, cl2) = compare cl1 cl2
+    compare (SC _ cl1) (SC _ cl2) = compare cl1 cl2
 
 
 instance Show SelClause where
@@ -99,14 +102,14 @@ instance Show SelClause where
 
 
 emptyClause :: SelClause
-emptyClause = (Nothing, FC.emptyClause)
+emptyClause = SC Nothing FC.emptyClause
 
 fromSimpleClause :: FormRep -> SelFunc a -> SimpleClause -> SelClause
 fromSimpleClause r s = (fromFastClause s) . (FC.fromSimpleClause r)
 
 fromFastClause :: SelFunc a -> FastClause -> SelClause
-fromFastClause  N      c = (Nothing, c)
-fromFastClause (F s b) c = (selectedFormula, c)
+fromFastClause  N      c = SC Nothing c
+fromFastClause (F s b) c = SC selectedFormula c
                     where selectedFormula = fst (FC.fold s (Nothing, b) c)
 
 nil :: SelFunc ()
@@ -122,49 +125,49 @@ firstMatch p = F sf ()
                     pickOrNothing f   = if (p f) then (Just f) else Nothing
 
 
-deleteDist :: SelClause -> FastClause 
-deleteDist (Nothing, c) = FC.deleteMax c
-deleteDist (Just f,  c) = FC.delete f c
+deleteDist :: SelClause -> FastClause
+deleteDist (SC Nothing  c) = FC.deleteMax c
+deleteDist (SC (Just f) c) = FC.delete f c
 
 
 isEmpty :: SelClause -> Bool
-isEmpty (Just _,  _) = False
-isEmpty (Nothing, c) = FC.isEmpty c
+isEmpty (SC (Just _) _) = False
+isEmpty (SC Nothing  c) = FC.isEmpty c
 
 size :: SelClause -> Int
-size (_, c) = FC.size c
+size (SC _ c) = FC.size c
 
 contains :: SelClause -> Formula -> Bool
-contains (Just f', c) f = (f == f') || FC.contains c f
-contains (Nothing, c) f = FC.contains c f
+contains (SC (Just f') c) f = (f == f') || FC.contains c f
+contains (SC Nothing   c) f = FC.contains c f
 
 distFormula :: SelClause -> Formula
-distFormula (Just f,  _) = f
-distFormula (Nothing, c) = FC.maxFormula c
+distFormula (SC (Just f)  _) = f
+distFormula (SC Nothing   c) = FC.maxFormula c
 
 nothingSelected :: SelClause -> Bool
-nothingSelected (Nothing, _) = True
-nothingSelected  _           = False
+nothingSelected (SC Nothing _) = True
+nothingSelected  _             = False
 
 selFormula :: SelClause -> Maybe Formula
-selFormula (x, _) = x
+selFormula (SC x _) = x
 
 maxFormula  :: SelClause -> Formula
 maxFormula' :: SelClause -> IFormula
-maxFormula  (_, c) = FC.maxFormula c
-maxFormula' (_, c) = FC.maxFormula' c
+maxFormula  (SC _ c) = FC.maxFormula c
+maxFormula' (SC _ c) = FC.maxFormula' c
 
 any ::  (Formula -> Bool) -> SelClause -> Bool
-any p (_, c) = FC.any p c
+any p (SC _ c) = FC.any p c
 
 
 toSimpleClause :: SelClause -> SimpleClause
 toSimpleClause = FC.toSimpleClause . toFastClause
 
 toFastClause :: SelClause -> FastClause
-toFastClause (_, c) = c
+toFastClause (SC _ c) = c
 
 fold  :: (Formula -> a -> a) -> a -> SelClause -> a
 fold' :: (IFormula -> a -> a) -> a -> SelClause -> a
-fold  g b (_, c) = FC.fold g b c
-fold' g b (_, c) = FC.fold' g b c
+fold  g b (SC _ c) = FC.fold g b c
+fold' g b (SC _ c) = FC.fold' g b c

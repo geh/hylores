@@ -17,7 +17,7 @@
 # --------------------------------------------------------------------
 
 SRC_HYLORES 	= ./src
-GHCFLAGS        = -fglasgow-exts -fallow-overlapping-instances 
+GHCFLAGS        = -fglasgow-exts
 GHCFLAGSOPT     = -O2
 GHCFLAGSSTATIC  = -optl -static
 GHCINCLUDE      = -i$(SRC_HYLORES)

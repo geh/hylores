@@ -53,7 +53,7 @@ import Data.FiniteMap (FiniteMap, addToFM_C, fmToList, emptyFM)
 import Base (separate)
 import SimpleClause (SimpleClause)
 import qualified SelClause as SelCl (size)
-import ClauseRepository (TaggedClause)
+import ClauseRepository (TaggedClause, asSelClause)
 
 
 -------------------------------------------
@@ -192,7 +192,7 @@ instance Show Metric where
       where p (id,count) = "\n  " ++ (show id) ++ " rule: " ++ (show count)
 
 recordGivenClauseM :: TaggedClause -> Metric -> Metric
-recordGivenClauseM cl (GS s c) = GS (((s +) . SelCl.size . snd) cl) (c+1)
+recordGivenClauseM cl (GS s c) = GS (((s +) . SelCl.size . asSelClause) cl) (c+1)
 recordGivenClauseM _ m = m
 
 recordNewClauseRepM :: Int -> Metric -> Metric

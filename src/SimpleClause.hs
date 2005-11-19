@@ -17,65 +17,66 @@ This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
 as published by the Free Software Foundation; either version 2
 of the License, or (at your option) any later version.
- 
+
 This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
- 
+
 You should have received a copy of the GNU General Public License
 along with this program; if not, write to the Free Software
 Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
--} 
+-}
 
 module SimpleClause (
     -- types
     SimpleClause,
 
-	-- constructors
-	emptyClause, singletonClause,
-	
-	-- manipulators
-	add, delete, normalizeClause, union, filter,
+    -- constructors
+    emptyClause, singletonClause,
 
-	-- observers
-	isEmpty, size, contains, any, subset, subsetEq,
-	
-	-- other
-	fold, foldl,
+    -- manipulators
+    add, delete, normalizeClause, union, filter, partition,
 
-        -- to Save to File
-        showSave, renameNominalsClause
+    -- observers
+    isEmpty, size, contains, any, subset, subsetEq,
+
+    -- other
+    fold, foldl,
+
+    -- to Save to File
+    showSave, renameNominalsClause
 ) where
 
 import Prelude hiding(filter, any, foldl)
 
 {- Imported Types from Edision -}
 
-import Collection (toOrdList)
+import qualified Collection as C (toOrdList)
 import qualified UnbalancedSet as US (Set, empty, single, insert, delete, union,
-                                      filter, null, size, member, subset, subsetEq, 
+                                      filter, null, size, member, subset, subsetEq,
                                       fold, foldl, partition, minElem)
-import Data.Map as Map (Map)
+import Data.Map(Map)
 
 {- Imported Own Types -}
 
 import Base (commaSeparate, atLeastOne, both)
 import Formula (Formula, at, inputNom, taut, isSelfNeg, isAtFalse,
-                isTrue, isAtNeg, isComplementaryLiteralOf, 
+                isTrue, isAtNeg, isComplementaryLiteralOf,
                 prefix, relation, removePrefix, isAtDia, at, diamond,
                 disj, removeModality, renameNominalsFormula)
 
 {- Declared Types -}
 
-type SimpleClause = US.Set Formula
+newtype SimpleClause = SC{asFormulaSet :: US.Set Formula} deriving(Eq)
 
 instance Show SimpleClause where
     show cl = "[" ++ (commaSeparate (fold (:) [] cl)) ++ "]"
 
 instance Ord SimpleClause where
     compare cl1 cl2 = compare (toOrdList cl1) (toOrdList cl2)
+        where toOrdList = C.toOrdList . asFormulaSet
 
 showSave :: SimpleClause -> String
 showSave cl = "(" ++ (ors  (map show formulaList)) ++ ")"
@@ -84,76 +85,85 @@ showSave cl = "(" ++ (ors  (map show formulaList)) ++ ")"
               ors [x]    = x
               ors (x:xs) = x ++ " | " ++ (ors xs)
 
-renameNominalsClause :: Int -> Map.Map Formula Int -> SimpleClause -> 
-			(Int, Map.Map Formula Int, SimpleClause)
-renameNominalsClause n f cl = 
-    fold (\frm -> \ (nb,fb,cl') -> 
-	let (n', f', frm') = renameNominalsFormula nb fb frm
-	    in (n', f', add frm' cl') ) 
-     (n, f, US.empty) 
-     cl
+renameNominalsClause :: Int -> Map Formula Int -> SimpleClause ->  (Int, Map Formula Int, SimpleClause)
+renameNominalsClause n f cl =
+    fold (\frm -> \ (nb,fb,cl') ->
+          let (n', f', frm') = renameNominalsFormula nb fb frm
+          in (n', f', add frm' cl')
+         )
+         (n, f, emptyClause)
+         cl
 
 emptyClause :: SimpleClause
-emptyClause = US.empty
+emptyClause = SC US.empty
 
 singletonClause :: Formula -> SimpleClause
-singletonClause = US.single
+singletonClause = SC . US.single
+
+modifyFormulaSet :: (US.Set Formula -> US.Set Formula) -> SimpleClause -> SimpleClause
+modifyFormulaSet f = SC . f . asFormulaSet
 
 add :: Formula -> SimpleClause -> SimpleClause
-add = US.insert
+add f = modifyFormulaSet (US.insert f)
 
 delete :: Formula -> SimpleClause -> SimpleClause
-delete = US.delete 
+delete f = modifyFormulaSet (US.delete f)
 
 union :: SimpleClause -> SimpleClause -> SimpleClause
-union = US.union
+union c = modifyFormulaSet (US.union . asFormulaSet $ c)
 
 filter :: (Formula -> Bool) -> SimpleClause -> SimpleClause
-filter = US.filter
+filter f = modifyFormulaSet (US.filter f)
 
 isEmpty :: SimpleClause -> Bool
-isEmpty = US.null
+isEmpty = US.null . asFormulaSet
 
 size :: SimpleClause -> Int
-size = US.size
+size = US.size . asFormulaSet
 
 contains :: SimpleClause -> Formula -> Bool
-contains = US.member
+contains = US.member . asFormulaSet
 
 any :: (Formula -> Bool) -> SimpleClause -> Bool
 any p cl = fold (\f -> \b -> (b || p f)) False cl
 
+partition :: (Formula -> Bool) -> SimpleClause -> (SimpleClause, SimpleClause)
+partition f c = (SC neg, SC pos)
+    where (neg, pos) = US.partition f . asFormulaSet $ c
 
 subset, subsetEq :: SimpleClause -> SimpleClause -> Bool
-subset   = US.subset
-subsetEq = US.subsetEq
+subset   c c' = US.subset (asFormulaSet c) (asFormulaSet c')
+subsetEq c c' = US.subsetEq (asFormulaSet c) (asFormulaSet c')
 
 
 fold :: (Formula -> a -> a) -> a -> SimpleClause -> a
-fold = US.fold
-
+fold f x = US.fold f x . asFormulaSet
 
 foldl :: (a -> Formula -> a) -> a -> SimpleClause -> a
-foldl = US.foldl
+foldl f x = US.foldl f x . asFormulaSet
 
 
 {- normalizeClause: Given
 
   - a SimpleClause cl
 
-  deletes from cl formulas of the form @_n -n, 
+  deletes from cl formulas of the form @_n -n,
   and of the form (@n -T). Removes all formulas
   if cl contains a tautology or two complementary
-  formulas.
+  formulas. Furthermore, formulas of the form
+  @_n<r>F_i (1 <= i <= k, F_i is not a nominal)
+  are merged in a formula @_n<r>(F_1 v ... v F_k).
+  This should avoid the generation of too many
+  new nominals.
 -}
 normalizeClause :: SimpleClause -> SimpleClause
-normalizeClause cl 
+normalizeClause cl
     | isTaut cl = singletonClause (at (inputNom 0) taut)
     | otherwise = mergeDiamonds clNoFalseFormula
     where clNoFalseFormula = filter (not . (atLeastOne isSelfNeg isAtFalse)) cl
 
 
-{- isTaut: Given 
+{- isTaut: Given
 
    - a SimpleClause c
 
@@ -162,28 +172,29 @@ normalizeClause cl
 -}
 isTaut :: SimpleClause -> Bool
 isTaut cl = (any isTrue posFrs) || (any containsComp negFrs)
-            where (negFrs, posFrs)  = US.partition isAtNeg cl
+            where (negFrs, posFrs)  = partition isAtNeg cl
                   containsComp f    = any (f `isComplementaryLiteralOf`) posFrs
 
 {- mergeDiamonds: Given
 
   - a SimpleClause cl
-  
-  returns a clause where all the formulas in cl of the 
-  form @_n<r>F_i (1 <= i <= n) have been merged in a single formula of 
-  the form @_n<r>(F_1 v ... v F_n)
+
+  returns a clause where all the formulas in cl of the
+  form @_n<r>F_i (1 <= i <= k, F_i is not a nominal) have been merged in a
+  single formula of the form @_n<r>(F_1 v ... v F_k).
 -}
 mergeDiamonds :: SimpleClause -> SimpleClause
 mergeDiamonds cl = fold mergeDiaAdd emptyClause cl
-    
+
+
 mergeDiaAdd f cl
     | isAtDia f && diaInClause = add f' clNoDia
     | otherwise                = add f cl
     where n                = prefix f
           r                = (relation . removePrefix) f
-          (clDia, clNoDia) = US.partition (both isAtDia matchingDiamond) cl
+          (clDia, clNoDia) = partition (both isAtDia matchingDiamond) cl
           diaInClause      = (not . isEmpty) clDia
-          b                = US.minElem clDia
+          b                = US.minElem . asFormulaSet $ clDia
           f'               = at n (diamond r (disj (removeDia f) (removeDia b)))
           removeDia        = removeModality . removePrefix
           matchingDiamond  = both ((n==).prefix) ((r==).(relation.removePrefix))

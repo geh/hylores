@@ -181,6 +181,7 @@ mprintSaturatedSet =
    Shows clauses in Clauses, InUse, New. It also shows
    the current statistics if necessary
 -}
+
 mprintState ::  HLRMonad ()
 mprintState = do
                   logState <- mshowLogState
@@ -191,7 +192,7 @@ mprintState = do
                   liftStats $ printOutInspectionMetrics
 
 mprintTaggedClause :: TaggedClause -> HLRMonad ()
-mprintTaggedClause (n, cl) = mOut ("(" ++ show n ++ ", " ++ show cl ++ ")")
+mprintTaggedClause tc = mOut $! show tc
 
 mprintSimpleClauseWithTag :: (ClauseId, SimpleClause) -> HLRMonad ()
 mprintSimpleClauseWithTag (id, c) =
@@ -199,4 +200,3 @@ mprintSimpleClauseWithTag (id, c) =
         mOut ("(" ++ show id ++ ", ")
         mOut (show c)
         mOut ")"
-

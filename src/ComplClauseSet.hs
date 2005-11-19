@@ -29,17 +29,20 @@ USA.
 -} 
 
 module ComplClauseSet (
-        -- types
-        ComplClauseSet, ClauseId, TaggedClause, ComplexityParamStr, Maybe2(..),
+    -- types
+    ComplClauseSet, ClauseId, TaggedClause, ComplexityParamStr, Maybe2(..),
 
-	-- constructors
-	newSet,
-	
-	-- manipulators
-	add, minView, oldView,
-	
-	-- observers
-	isEmpty, size, minElem,
+    -- TaggedClause functions
+    tag, asSelClause, taggedClause,
+    
+    -- constructors
+    newSet,
+
+    -- manipulators
+    add, minView, oldView,
+
+    -- observers
+    isEmpty, size, minElem,
 
 ) where
 
@@ -66,17 +69,24 @@ type ClauseComplexity = [Int]
 type ComplexityParamStr = String
 
 type ClauseId = Int
-type TaggedClause = (ClauseId, SelClause)
+data TaggedClause = TC{tag         :: ClauseId, 
+                       asSelClause :: SelClause} deriving(Eq)
 
-type ComplClause = (ClauseComplexity, TaggedClause)
 
-type ComplClauseSet = (Min Set ComplClause, ComplexityParamStr)
+data ComplClause = CC{complexity     :: ClauseComplexity, 
+                      asTaggedClause :: TaggedClause} deriving(Eq)
+                      
+data ComplClauseSet = CCS{clauseSet     :: Min Set ComplClause,
+                          complexityStr :: ComplexityParamStr}
 
 instance Ord TaggedClause where
-    compare (id1, cl1) (id2, cl2) = if ( idCmp == EQ ) 
-                                       then compare cl1 cl2
-                                       else idCmp
-                                        where idCmp = compare id1 id2
+    compare c1 c2  = if ( idCmp == EQ ) 
+                     then compare (asSelClause c1) (asSelClause c2)
+                     else idCmp
+                        where idCmp = compare (tag c1) (tag c2)
+
+instance Show TaggedClause where
+    show c = show (tag c, asSelClause c)
 
 {-
   ComplClauses are ordered first by complexity; this way the minimum
@@ -86,54 +96,64 @@ instance Ord TaggedClause where
   is faster than using SelClauses).
 -}
 instance Ord ComplClause where
-    compare (str1, tc1) (str2, tc2) = if (complexityCmp == EQ)
-                                         then (compare tc1 tc2)
-                                         else complexityCmp
-                                          where complexityCmp = (compare str1 str2)
+    compare c1 c2 = if (complexityCmp == EQ)
+                    then compare (asTaggedClause c1) (asTaggedClause c2)
+                    else complexityCmp
+                        where complexityCmp = (compare (complexity c1) (complexity c2))
 
 
+instance Show ComplClause where
+    show c = show (complexity c, asTaggedClause c)
+                        
 instance Show ComplClauseSet where
-    show  (set, _) = (commaSeparateHdr "Clauses: { " ordCompClauseList) ++ " }"
-        where ordCompClauseList    = MH.toOrdSeq set
+    show  ccs = (commaSeparateHdr "Clauses: { " (asOrdCompClauseList ccs)) ++ " }"
+        where asOrdCompClauseList    = MH.toOrdSeq . clauseSet 
 
+
+taggedClause :: ClauseId -> SelClause -> TaggedClause
+taggedClause cId c = TC{tag = cId, asSelClause = c}
 
 newSet :: ComplexityParamStr -> ComplClauseSet
-newSet p = (MH.empty, p)
+newSet p = CCS{clauseSet     = MH.empty,
+               complexityStr = p}
 
 add :: TaggedClause -> ComplClauseSet -> ComplClauseSet
-add tc@(_, cl) (s, p) = (MH.insert complClause s, p)
-                  where complClause = (complexity p cl, tc)
+add tc ccs = ccs{clauseSet = MH.insert complClause (clauseSet ccs)}
+        where complClause = CC{asTaggedClause = tc,
+                                complexity     = buildComplexity (complexityStr ccs) (asSelClause tc)}
 
 
 minView :: ComplClauseSet -> Maybe2 TaggedClause ComplClauseSet
-minView (s,p) = buildPair (MH.minView s)
+minView ccs = buildPair . MH.minView . clauseSet $ ccs
             where buildPair Nothing2      = Nothing2
-                  buildPair (Just2 (_,tc) s') = Just2 tc (s',p)
+                  buildPair (Just2 tc newSet) = Just2 (asTaggedClause tc) ccs{clauseSet = newSet}
 
 oldView :: ComplClauseSet -> Maybe2 TaggedClause ComplClauseSet
-oldView (s,p) = if (MH.null s) 
+oldView ccs = if MH.null ccsAsSet
                   then Nothing2 
                   else (Just2 oldest' oldestRemoved)
-    where oldest                              = MH.fold1 older s
-          (_, oldest')                        = oldest
-          oldestRemoved                       = (MH.delete oldest s,p)
-          older c1@(_,(id1,_)) c2@(_,(id2,_)) = if (id1 < id2) then c1 else c2
+    where ccsAsSet       = clauseSet ccs
+          oldest         = MH.fold1 older ccsAsSet
+          oldest'        = asTaggedClause oldest
+          oldestRemoved  = ccs{clauseSet = MH.delete oldest ccsAsSet}
+          older c1 c2    = if clauseId c1 < clauseId c2 then c1 else c2
+          clauseId       = tag . asTaggedClause
 
 minElem :: ComplClauseSet -> TaggedClause
-minElem = snd . MH.minElem . fst
+minElem = asTaggedClause . MH.minElem . clauseSet
 
 isEmpty :: ComplClauseSet -> Bool
-isEmpty = MH.null . fst
+isEmpty = MH.null . clauseSet
 
 size :: ComplClauseSet -> Int
-size = MH.size . fst
+size = MH.size . clauseSet
 
 
 {------------------------------------------------------------}
 {- Complexity calculation                                   -}
 {------------------------------------------------------------}
 
-{- complexity: Given
+{- buildComplexity: Given
 
  - a ComplexityParamStr p, i.e. a String formed of 's', 'v', 'V',
    'd', 'D', 'l', 'L', 'M', 'B'; the clause will be priorized according 
@@ -158,8 +178,8 @@ size = MH.size . fst
 
   returns the ClauseComplexity of c parameterized by p.
 -}
-complexity :: ComplexityParamStr -> SelClause -> ClauseComplexity
-complexity p c = map c2v p
+buildComplexity :: ComplexityParamStr -> SelClause -> ClauseComplexity
+buildComplexity p c = map c2v p
            where c2v 's' = C.size c
                  c2v 'v' = C.fold ((+) . countAtoms) 0 c
                  c2v 'V' = countAtoms distF

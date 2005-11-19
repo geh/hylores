@@ -17,36 +17,37 @@ This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
 as published by the Free Software Foundation; either version 2
 of the License, or (at your option) any later version.
- 
+
 This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
- 
+
 You should have received a copy of the GNU General Public License
 along with this program; if not, write to the Free Software
 Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
--} 
+-}
 
 module ClauseRepository (
-        -- types
-        initialClauseRepositoryFor, CRRecord, ClauseRepository, TaggedClause, ClauseId,
+    -- types
+    initialClauseRepositoryFor, CRRecord, ClauseRepository, TaggedClause, ClauseId,
 
-        -- manipulators
-        addToNew, addAllToNew, newToClauses, minInClauses, oldestInClauses,
-        addToInUse, removeFromInUse, 
-        
-        -- observers
-        nextClauseId, sizeOfNew, nothingInNew, newContainsEmptyClause, nothingInClauses, 
-        candidatesToMainInRes, candidatesToAuxInRes, candidatesToMainInParam,
-        candidatesToAuxInParam, candidatesToMainInBox, candidatesToAuxInBox, 
+    -- manipulators
+    addToNew, addAllToNew, newToClauses, minInClauses, oldestInClauses,
+    addToInUse, removeFromInUse,
 
-        -- subsumption queries
-        subsumes, 
-    
-        -- other
-        asIFormula, ClauseRepository.showSave, printClauseRepository
+    -- observers
+    nextClauseId, sizeOfNew, nothingInNew, newContainsEmptyClause, nothingInClauses,
+    candidatesToMainInRes, candidatesToAuxInRes, candidatesToMainInParam,
+    candidatesToAuxInParam, candidatesToMainInBox, candidatesToAuxInBox,
+
+    -- subsumption queries
+    subsumes,
+
+    -- other
+    asIFormula, ClauseRepository.showSave, printClauseRepository, 
+    CCS.tag, CCS.asSelClause
 
 ) where
 
@@ -67,7 +68,7 @@ import SelClause (SelFunc)
 import qualified SelClause as SelCl hiding (SelClause, SelFunc)
 
 import ComplClauseSet (ComplClauseSet, ComplexityParamStr, TaggedClause, ClauseId, Maybe2(..))
-import qualified ComplClauseSet as CCS hiding (ComplClauseSet, ComplexityParamStr, TaggedClause, 
+import qualified ComplClauseSet as CCS hiding (ComplClauseSet, ComplexityParamStr, TaggedClause,
                                                ClauseId, Maybe2(..))
 
 import InUseClauseSet(InUseClauseSet)
@@ -87,28 +88,28 @@ type ClauseRepositoryIO a   = forall m. forall b. (MonadIO m, MonadState (CRReco
 
 
 data CRRecord a = CR{new      :: New,
-                     clauses  :: Clauses, 
-                     inUse    :: InUse, 
-                     formRep  :: FormRep, 
-                     subsTree :: [OTree], 
-                     nextClId :: Int, 
+                     clauses  :: Clauses,
+                     inUse    :: InUse,
+                     formRep  :: FormRep,
+                     subsTree :: [OTree],
+                     nextClId :: Int,
                      selFunc  :: SelFunc a}
-         
+
 {- emptyRep: Given
 
   - a complexity param string pan
   - a selection function s
-  
+
   returns a new, empty, clause repository, with s as its selection function and
   p as the complexity filter of the Clauses set.
 -}
 emptyRep :: ComplexityParamStr -> SelFunc a -> CRRecord a
-emptyRep p s = CR{new =[], 
-                  clauses = CCS.newSet p, 
-                  inUse = IUCS.newSet, 
-                  formRep = FR.emptyFR, 
-                  subsTree = emptyCR, 
-                  nextClId = 0, 
+emptyRep p s = CR{new =[],
+                  clauses = CCS.newSet p,
+                  inUse = IUCS.newSet,
+                  formRep = FR.emptyFR,
+                  subsTree = emptyCR,
+                  nextClId = 0,
                   selFunc = s}
 
 
@@ -117,8 +118,8 @@ emptyRep p s = CR{new =[],
 
 initialClauseRepositoryFor :: (MonadState (CRRecord a) m) => ComplexityParamStr -> SelFunc a -> (m b -> CRRecord a -> c) -> m b -> c
 initialClauseRepositoryFor p s f = flip f $ emptyRep p s
-                  
-                  
+
+
 -------------------------------------------------------------------------------
 -- New clauses set                                                           --
 -------------------------------------------------------------------------------
@@ -127,46 +128,46 @@ initialClauseRepositoryFor p s f = flip f $ emptyRep p s
 
   - a SimpleClause cl
   - a ClauseRepository cr
-  
+
   normalizes cl and adds it to New
 -}
 
 addToNew :: SimpleClause -> ClauseRepository ()
 addToNew cl = do
                 cr <- get
-                let oldNew = new cr 
+                let oldNew = new cr
                 let cl' = SimpCl.normalizeClause cl
                 let fr' = SimpCl.foldl FR.insertInRep (formRep cr)  cl'
                 put cr{new = cl':oldNew, formRep = fr'}
-                
+
 
 {- addAllToNew: Given
 
   - a list of SimpleClauses
   - a ClauseRepository cr
-  
+
   adds all the given clauses to New (using addToNew)
 -}
 addAllToNew :: [SimpleClause] -> ClauseRepository ()
-addAllToNew cls = sequence_ (map addToNew cls) 
+addAllToNew cls = sequence_ (map addToNew cls)
 
 
-{- nothingInNew: 
+{- nothingInNew:
   returns True iff the New set is empty
 -}
 nothingInNew :: ClauseRepository Bool
 nothingInNew  = gets (null . new)
 
-{- nextClauseId: 
+{- nextClauseId:
   returns the next clause Id from the ClauseRepository -}
-  
+
 nextClauseId :: ClauseRepository ClauseId
 nextClauseId = gets nextClId
 
 {- newContainsEmptyClause: Given
 
   - a ClauseRepository cr
-  
+
   returns True iff the New clauses set contains the empty clause
 -}
 newContainsEmptyClause :: ClauseRepository Bool
@@ -178,7 +179,7 @@ newContainsEmptyClause = gets ((any SimpCl.isEmpty) . new)
   returns the number of clauses in New
 -}
 sizeOfNew :: ClauseRepository Int
-sizeOfNew = gets $ length . new 
+sizeOfNew = gets $ length . new
 
 -------------------------------------------------------------------------------
 -- Clauses set                                                               --
@@ -188,7 +189,7 @@ sizeOfNew = gets $ length . new
 
   - a ClauseRepository cr
 
-  all clauses in New not subsumed by cr are moved to Clauses; 
+  all clauses in New not subsumed by cr are moved to Clauses;
   subsumed clauses are discarded.
 -}
 newToClauses :: ClauseRepository ()
@@ -199,15 +200,15 @@ newToClauses = do
                    let sortedNewAsFastCl = qsortf sizeCmp newAsFastCl
                    put cr{new =[]}
                    sequence_ (map addToClauses sortedNewAsFastCl)
-          
+
 addToClauses :: FastClause -> ClauseRepository ()
 addToClauses cl = do
                       test <- subsumes cl
-                      unless test $ 
-                          do 
+                      unless test $
+                          do
                               cr <- get
                               let next     = (nextClId cr) + 1
-                              let taggedCl = (next, SelCl.fromFastClause (selFunc cr) cl)
+                              let taggedCl = CCS.taggedClause next (SelCl.fromFastClause (selFunc cr) cl)
                               let c'       = CCS.add taggedCl (clauses cr)
                               let otl'     = insertOTL (subsTree cr) cl
                               put cr{clauses= c', subsTree = otl', nextClId = next}
@@ -216,7 +217,7 @@ addToClauses cl = do
 {- nothingInClauses: Given
 
   - a ClauseRepository cr
-  
+
   returns True iff the Clauses set is empty
 -}
 nothingInClauses :: ClauseRepository Bool
@@ -226,26 +227,26 @@ nothingInClauses = gets (CCS.isEmpty . clauses)
 {- minInClauses: Given
 
   - a ClauseRepository cr (with a non-empty Clauses set)
-  
+
   returns the minimum clause in the Clauses set (according to
   the complexity string) and removes it from Clauses
 -}
 minInClauses :: ClauseRepository TaggedClause
-minInClauses = do 
+minInClauses = do
                    cr <- get
                    let Just2 tc c' = CCS.minView (clauses cr)
                    put cr{clauses = c'}
                    return tc
-    
+
 
 {- oldestInClauses: Given
 
   - a ClauseRepository cr (with a non-empty Clauses set)
-  
+
   returns the oldest clause in the Clauses set and removes it from Clauses
 -}
 oldestInClauses :: ClauseRepository TaggedClause
-oldestInClauses = do 
+oldestInClauses = do
                       cr <- get
                       let Just2 tc c' = CCS.oldView (clauses cr)
                       put cr{clauses = c'}
@@ -259,7 +260,7 @@ oldestInClauses = do
 
   - a TaggedClause cl
   - a ClauseRepository cr
-  
+
   adds cl to InUse. As a precondition, cl
   must have been formerly part of the clause repository (since it won't be
   added to the ordered tree list)
@@ -267,7 +268,7 @@ oldestInClauses = do
 addToInUse :: TaggedClause -> ClauseRepository ()
 addToInUse tc = do
                     cr <- get
-                    let iu' = IUCS.add tc (inUse cr)     
+                    let iu' = IUCS.add tc (inUse cr)
                     put cr{inUse = iu'}
 
 
@@ -275,16 +276,16 @@ addToInUse tc = do
 
   - a TaggedClause cl
   - a ClauseRepository cr
-  
+
   removes cl from the in-use set. it's assumed that cl is removed because it is
   subsumed by another clause in cr, so we don't remove it from the ordered tree list.
 -}
 removeFromInUse :: TaggedClause -> ClauseRepository ()
 removeFromInUse tc = do
-                         cr <- get 
+                         cr <- get
                          let iu' = IUCS.remove tc (inUse cr)
                          put cr{inUse = iu'}
-  
+
 
 candidatesToMainInRes, candidatesToAuxInRes     :: ClauseRepository [TaggedClause]
 candidatesToMainInParam, candidatesToAuxInParam :: ClauseRepository [TaggedClause]
@@ -305,7 +306,7 @@ candidatesToAuxInBox    = gets $ IUCS.candidatesToAuxInBox . inUse
 
   - a ClauseRepository cr
   - a FastClause cl
-  
+
   returns True iff cl is subsumed by a a clause in Clauses or InUse.
 -}
 subsumes :: FastClause -> ClauseRepository Bool
@@ -319,7 +320,7 @@ subsumes cl = gets (\cr -> setSubsCl (subsTree cr) cl)
 
   - a ClauseRepository cr
   - a Formula f
-  
+
   returns the IFormula associated to f (f must already be in cr)
 -}
 asIFormula :: Formula-> ClauseRepository IFormula
@@ -331,7 +332,7 @@ asIFormula f = gets (\cr -> FR.getIndex (formRep cr) f)
 -------------------------------------------------------------------------------
 
 printClauseRepository :: ClauseRepositoryIO ()
-printClauseRepository  = do 
+printClauseRepository  = do
                              printNew
                              liftIO $ putStr "\n"
                              printClauses
@@ -340,7 +341,7 @@ printClauseRepository  = do
                              liftIO $ putStr "\n"
 
 printNew :: ClauseRepositoryIO ()
-printNew = do 
+printNew = do
              cr <- get
              liftIO $ printCommaSeparateHdr "New: { " (new cr)
              liftIO $ putStr " }"
@@ -349,11 +350,11 @@ printClauses :: ClauseRepositoryIO ()
 printClauses = do
                    cr <- get
                    liftIO $ putStr $ show (clauses cr)
-                   
+
 printInUse :: ClauseRepositoryIO ()
-printInUse = do 
+printInUse = do
                 cr <- get
                 liftIO $ putStr $ show (inUse cr)
 
 showSave :: ClauseRepository String
-showSave = gets (IUCS.showSave . inUse) 
+showSave = gets (IUCS.showSave . inUse)

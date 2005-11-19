@@ -18,33 +18,33 @@ This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
 as published by the Free Software Foundation; either version 2
 of the License, or (at your option) any later version.
- 
+
 This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
- 
+
 You should have received a copy of the GNU General Public License
 along with this program; if not, write to the Free Software
 Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
--} 
+-}
 
 module FastClause (
     -- types
     FastClause,
 
-	-- constructors
-	emptyClause, add, add', fromSimpleClause,
-	
-	-- manipulators
-	deleteMax, delete, union, filter, filter',
+    -- constructors
+    emptyClause, add, add', fromSimpleClause,
 
-	-- observers
-	isEmpty, size, contains, maxFormula, maxFormula', any, 
-	
-	-- other
-	toSimpleClause, fold, fold'
+    -- manipulators
+    deleteMax, delete, union, filter, filter',
+
+    -- observers
+    isEmpty, size, contains, maxFormula, maxFormula', any,
+
+    -- other
+    toSimpleClause, fold, fold'
 ) where
 
 
@@ -65,25 +65,27 @@ import SimpleClause(SimpleClause)
 import qualified SimpleClause as SC hiding (SimpleClause)
 
 {- Declared Types -}
-type DecoratedFormula = (Formula, IFormula)
+data DecoratedFormula = DF{formula  :: Formula,
+                           iformula ::  IFormula}
 
 type FastClause = MH.Min US.Set DecoratedFormula
 
 {-
  We want formulas inside the clause to be sorted using admOrdCmp and
- also want to get the maximal formula in o(1). On the other hand, the 
+ also want to get the maximal formula in o(1). On the other hand, the
  MinHeap structure can give us the *minimum* DecoratedFormula in o(1).
  So we order DecoratedFormulas using admOrdCmp but in reverse order.
- 
- NOTE: delete and contains are using the fact that the IFormula is 
+
+ NOTE: delete and contains are using the fact that the IFormula is
        ignored during the computation of the order of DecoratedFormulas!
  NOTE': ordering for FastClause assumes the ordering of decorated
         formulas is the inversed admOrdCmp of the formula
 -}
 instance Eq DecoratedFormula where
-  (==)    (f1, _) (f2, _) = f1 == f2
+  (==)  f1 f2 =  (formula f1) == (formula f2)
+
 instance Ord DecoratedFormula where
-  compare (f1, _) (f2, _) = admOrdCmp f2 f1
+  compare f1 f2 = admOrdCmp (formula f2) (formula f1)
 
 {-
  The ordering for FastClause is based on the order of DecoratedFormula,
@@ -95,10 +97,13 @@ instance Ord FastClause where
 emptyClause :: FastClause
 emptyClause = MH.empty
 
+decoratedFormula :: Formula -> IFormula -> DecoratedFormula
+decoratedFormula f i = DF{formula = f, iformula = i}
+
 add  :: FormRep -> Formula -> FastClause -> FastClause
 add' :: FormRep -> IFormula -> FastClause -> FastClause
-add  fr f = MH.insert (f, getIndex fr f)
-add' fr i = MH.insert (getFormula fr i, i)
+add  fr f = MH.insert $ decoratedFormula f (getIndex fr f)
+add' fr i = MH.insert $ decoratedFormula (getFormula fr i) i
 
 fromSimpleClause :: FormRep -> SimpleClause -> FastClause
 fromSimpleClause fr = SC.fold (add fr) emptyClause
@@ -109,15 +114,15 @@ deleteMax = MH.deleteMin
 
 -- delete' is not provided to encourage the use of delete
 delete  :: Formula -> FastClause -> FastClause
-delete  f = MH.delete (f, 0)   -- only f is used to compute the ordering!
+delete  f = MH.delete $ decoratedFormula f 0   -- only f is used to compute the ordering!
 
 union :: FastClause -> FastClause -> FastClause
 union = MH.union
 
 filter  :: (Formula -> Bool) -> FastClause -> FastClause
 filter' :: (IFormula -> Bool) -> FastClause -> FastClause
-filter  g = MH.filter (g . fst)
-filter' g = MH.filter (g . snd)
+filter  g = MH.filter (g . formula)
+filter' g = MH.filter (g . iformula)
 
 
 isEmpty :: FastClause -> Bool
@@ -127,12 +132,12 @@ size :: FastClause -> Int
 size = MH.size
 
 contains :: FastClause -> Formula -> Bool
-contains fc f = MH.member fc (f, 0)  -- only f is used to compute the ordering!
+contains fc f = MH.member fc $ decoratedFormula f 0  -- only f is used to compute the ordering!
 
 maxFormula  :: FastClause -> Formula
 maxFormula' :: FastClause -> IFormula
-maxFormula  = fst . MH.minElem
-maxFormula' = snd . MH.minElem
+maxFormula  = formula . MH.minElem
+maxFormula' = iformula . MH.minElem
 
 any :: (Formula -> Bool) -> FastClause -> Bool
 any p cl = fold (\f -> \b -> (b || p f)) False cl
@@ -143,5 +148,5 @@ toSimpleClause = fold (SC.add) SC.emptyClause
 
 fold  :: (Formula -> a -> a) -> a -> FastClause -> a
 fold' :: (IFormula -> a -> a) -> a -> FastClause -> a
-fold  g = MH.fold (g . fst)
-fold' g = MH.fold (g . snd)
+fold  g = MH.fold (g . formula)
+fold' g = MH.fold (g . iformula)
