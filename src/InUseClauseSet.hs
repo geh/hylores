@@ -54,7 +54,8 @@ import qualified Data.Map as Map (Map, empty)
 import List(intersperse)
 
 {- Imported Own Types -}
-import Formula
+import Formula(Formula, FormulaFamily(..), family)
+
 import RulePremises (RulePremises,
                      auxPremises,
                      removeAuxPremise,
@@ -92,14 +93,14 @@ newSet = IU{resRule = emptyRP,
   in the set.
 -}
 add :: TaggedClause -> InUseClauseSet -> InUseClauseSet
-add tc cs
-    | isAtNegLit distF = cs{resRule = addM (resRule cs)}
-    | isAtPosLit distF = if (isEq distF)
-                             then cs{paramRule = addX (paramRule cs)}
-                             else cs{resRule = addX (resRule cs)}
-    | isAtBox    distF = cs{boxRule = addM (boxRule cs)}
-    | isRel      distF = cs{boxRule = addX (boxRule cs)}
-    | otherwise        = cs
+add tc cs = case family distF of
+                Eqnm    -> cs{paramRule = addX (paramRule cs)}
+                Neqnm   -> cs{resRule = addM (resRule cs)}
+                AtnP    -> cs{resRule = addX (resRule cs)}
+                AtnNotP -> cs{resRule = addM (resRule cs)}
+                Relnm   -> cs{boxRule = addX (boxRule cs)}
+                AtnBoxF -> cs{boxRule = addM (boxRule cs)}
+                _       -> cs
      where distF = SC.distFormula . asSelClause $ tc
            addM  = addMainPremise tc
            addX  = addAuxPremise tc
@@ -112,14 +113,14 @@ add tc cs
   removes tc from cs, if present
 -}
 remove :: TaggedClause -> InUseClauseSet -> InUseClauseSet
-remove tc cs
-    | isAtNegLit distF = cs{resRule = removeM (resRule cs)}
-    | isAtPosLit distF = if (isEq distF)
-                             then cs{paramRule = removeX (paramRule cs)}
-                             else cs{resRule = removeX (resRule cs)}
-    | isAtBox    distF = cs{boxRule = removeM (boxRule cs)}
-    | isRel      distF = cs{boxRule = removeX (boxRule cs)}
-    | otherwise        = cs
+remove tc cs = case family distF of
+                   Eqnm    -> cs{paramRule = removeX (paramRule cs)}
+                   Neqnm   -> cs{resRule = removeM (resRule cs)}
+                   AtnP    -> cs{resRule = removeX (resRule cs)}
+                   AtnNotP -> cs{resRule = removeM (resRule cs)}
+                   Relnm   -> cs{boxRule = removeX (boxRule cs)}
+                   AtnBoxF -> cs{boxRule = removeM (boxRule cs)}
+                   _       -> cs
      where distF    = SC.distFormula . asSelClause $ tc
            removeM  = removeMainPremise tc
            removeX  = removeAuxPremise tc

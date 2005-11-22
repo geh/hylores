@@ -32,10 +32,8 @@ module PrettyPrint (
     mprintState,
 
     -- Print Functions for Resolution Rules
-    mprintRes, mprintBox,
-    mprintDis, mprintCon, mprintDia,
-    mprintParamAux, mprintParamRelAux, mprintParamMain, mprintParamRelMain,
-    mprintArr,
+    logConsequentForBinaryRule, logConsequentsForBinaryRule,
+    logConsequentForUnaryRule,  logConsequentsForUnaryRule,
 
     -- Print Sat/Unsat Functions
     printUnsat, printSat, printTimeout, printFinalStatistics,
@@ -50,15 +48,14 @@ module PrettyPrint (
 
 import Control.Monad (when)
 
-import Base(commaSeparateHdr)
-import Formula(Nominal)
-
 import SimpleClause(SimpleClause)
 import qualified SimpleClause as SimpCl hiding (SimpleClause)
 
 import ClauseRepository(TaggedClause, ClauseId, printClauseRepository)
 
 import Statistics(Statistics, printOutAllMetrics', printOutInspectionMetrics)
+
+import RuleMetadata(RuleId)
 
 import LR
 
@@ -75,76 +72,69 @@ mprintGiven cl =
             mOut "\n\n"
           else return ()
 
-mprintRes :: [(ClauseId,SimpleClause)] -> HLRMonad ()
-mprintRes cl =
+printBinaryRuleHeader :: RuleId -> ClauseId -> ClauseId -> HLRMonad ()
+printBinaryRuleHeader ruleId mainPremiseId sidePremiseId =
+    do
+        mOut . show $ ruleId
+        mOut " (by "
+        mOut . show $ mainPremiseId
+        mOut " and "
+        mOut . show $ sidePremiseId
+        mOut ") :"
+
+printUnaryRuleHeader :: RuleId -> ClauseId -> HLRMonad ()
+printUnaryRuleHeader ruleId mainPremiseId =
+    do
+        mOut .show $ ruleId
+        mOut " (by "
+        mOut . show $ mainPremiseId
+        mOut ") :"      
+
+logConsequentForBinaryRule :: RuleId -> ClauseId -> ClauseId -> SimpleClause -> HLRMonad ()
+logConsequentForBinaryRule ruleId mainPremiseId sidePremiseId consequent =
     do
         logRules <- mshowLogRules;
-        if (not logRules) || null cl
-            then return ()
-            else do
-                mOut "RES: "
-                mapM_ mprintSimpleClauseWithTag cl
-                mOut "\n\n"
+        when logRules $ do
+            printBinaryRuleHeader ruleId mainPremiseId sidePremiseId
+            mOut . show $ consequent
+            mOut "\n\n"
 
 
-mprintBox :: [(ClauseId,SimpleClause)] -> HLRMonad ()
-mprintBox cl =
+logConsequentsForBinaryRule :: RuleId -> ClauseId -> ClauseId -> [SimpleClause] -> HLRMonad ()
+logConsequentsForBinaryRule ruleId mainPremiseId sidePremiseId consequents =
+    do
+        logRules <- mshowLogRules;
+        when logRules $ do
+            printBinaryRuleHeader ruleId mainPremiseId sidePremiseId
+            printNonEmptyClauseList consequents
+            mOut "\n\n"
+
+
+logConsequentForUnaryRule :: RuleId -> ClauseId -> SimpleClause -> HLRMonad ()
+logConsequentForUnaryRule ruleId mainPremiseId consequent  =
     do
         logRules <- mshowLogRules
-        if (not logRules) || null cl
-            then return ()
-            else do
-                mOut "BOX: "
-                mapM_ mprintSimpleClauseWithTag cl
-                mOut "\n\n"
+        when logRules $ do
+            printUnaryRuleHeader ruleId mainPremiseId
+            mOut . show $ consequent
+            mOut "\n\n"
 
-mprintRule :: [SimpleClause] -> String -> HLRMonad ()
-mprintRule cls ruleName =
-    do
-        logRules <- mshowLogRules;
-        if (not logRules) || null cls
-            then return ()
-            else do
-                mOut ( (commaSeparateHdr (ruleName ++ ": { ") cls) ++ " }\n\n")
-
-mprintDis :: [SimpleClause] -> HLRMonad ()
-mprintDis cl = mprintRule cl "DIS"
-
-mprintCon :: [SimpleClause] -> HLRMonad ()
-mprintCon cl = mprintRule cl "CON"
-
-mprintDia :: [SimpleClause] -> HLRMonad ()
-mprintDia cl = mprintRule cl "DIA"
-
-mprintParamMain :: [SimpleClause] -> HLRMonad ()
-mprintParamMain cl = mprintRule cl "PARM"
-
-mprintParamRelMain :: [SimpleClause] -> HLRMonad ()
-mprintParamRelMain cl = mprintRule cl "PAR-RELM"
-
-mprintArr :: [SimpleClause] -> HLRMonad ()
-mprintArr cl = mprintRule cl "ARR"
-
-mprintParamAux :: Nominal -> Nominal -> [SimpleClause] -> HLRMonad ()
-mprintParamAux oldNom newNom cls =
-    do
-        logRules <- mshowLogRules;
-        if (not logRules) || null cls
-            then return ()
-            else do
-                mOut ("PARX (" ++ (show oldNom) ++ " --> " ++ (show newNom) ++ "):\n" ++
-                      (commaSeparateHdr "     { " cls) ++ " }\n\n")
-
-mprintParamRelAux :: Nominal -> Nominal -> [SimpleClause] -> HLRMonad ()
-mprintParamRelAux oldNom newNom cls =
+logConsequentsForUnaryRule :: RuleId -> ClauseId -> [SimpleClause] -> HLRMonad ()
+logConsequentsForUnaryRule ruleId mainPremiseId consequents  =
     do
         logRules <- mshowLogRules
-        if (not logRules) || null cls
-            then return ()
-            else do
-                mOut ("PAR-RELX (" ++ (show oldNom) ++ " --> " ++ (show newNom) ++ "):\n" ++
-                      (commaSeparateHdr "         { " cls) ++ " }\n\n")
+        when logRules $ do
+            printUnaryRuleHeader ruleId mainPremiseId
+            printNonEmptyClauseList consequents
+            mOut "\n\n"
 
+printNonEmptyClauseList :: [SimpleClause] -> HLRMonad ()
+printNonEmptyClauseList clauses =
+    do
+        mOut "{\n        "
+        mOut . show . head $ clauses
+        mapM_ (\c -> mOut ",\n        " >> mOut (show c)) (tail clauses)
+        mOut "\n        }"
 
 {- Printing Sat/Unsat ---------------------------------}
 
@@ -194,9 +184,3 @@ mprintState = do
 mprintTaggedClause :: TaggedClause -> HLRMonad ()
 mprintTaggedClause tc = mOut $! show tc
 
-mprintSimpleClauseWithTag :: (ClauseId, SimpleClause) -> HLRMonad ()
-mprintSimpleClauseWithTag (id, c) =
-    do
-        mOut ("(" ++ show id ++ ", ")
-        mOut (show c)
-        mOut ")"

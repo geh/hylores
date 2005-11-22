@@ -28,22 +28,22 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module Statistics(RuleId(..),
-                  Statistics, StatisticsState, StatisticsStateIO,
+module Statistics(Statistics, StatisticsState, StatisticsStateIO,
 
-                  recordGivenClause, recordNewClauseRep,
-                  recordFiredRule,
-                  recordSubsumedGivenClause, recordSubsumedNonGivenPremises,
+    recordGivenClause, recordNewClauseRep,
+    recordFiredRule, recordFiredRuleDEPRECATED,
+    recordSubsumedClause, recordSubsumedGivenClauseDEPRECATED, recordSubsumedNonGivenPremisesDEPRECATED,
 
-                  printOutAllMetrics, printOutAllMetrics', printOutInspectionMetrics,
+    printOutAllMetrics, printOutAllMetrics', printOutInspectionMetrics,
 
-                  initialStatisticsStateFor,
-                  addMetric, addInspectionMetric, setPrintOutInterval,
+    initialStatisticsStateFor,
+    addMetric, addInspectionMetric, setPrintOutInterval,
 
-                  Metric,
-                  rawClausesGenerated, nonFwSubsumedClausesGenerated,
-                  premisesSubsumedByConsequents, ruleApplicationCount,
-                  averageGivenClauseSize
+    Metric,
+    rawClausesGenerated, nonFwSubsumedClausesGenerated,
+    premisesSubsumedByConsequents, ruleApplicationCount,
+    averageGivenClauseSize
+
 ) where
 
 import Control.Monad.State
@@ -55,18 +55,7 @@ import SimpleClause (SimpleClause)
 import qualified SelClause as SelCl (size)
 import ClauseRepository (TaggedClause, asSelClause)
 
-
--------------------------------------------
--- StatsCollectors collect statistics from
--- certain prover states
--------------------------------------------
-
-data RuleId = DIS | CON |
-              RES | BOXRES |
-              BOX | DIA |
-              PARAM | PARAMREL |
-              ARR
-              deriving(Eq,Ord,Show)
+import RuleMetadata(RuleId(..))
 
 
 -------------------------------------------
@@ -133,11 +122,18 @@ recordGivenClause cl  = do  modify (updateMetrics (recordGivenClauseM cl));
 recordFiredRule :: RuleId -> [SimpleClause] -> StatisticsState ()
 recordFiredRule rule cls = modify (updateMetrics $ recordFiredRuleM rule cls)
 
-recordSubsumedGivenClause :: StatisticsState ()
-recordSubsumedGivenClause = modify $ updateMetrics recordSubsumedGivenClauseM
+recordFiredRuleDEPRECATED :: RuleId -> [SimpleClause] -> StatisticsState ()
+recordFiredRuleDEPRECATED rule cls = modify (updateMetrics $ recordFiredRuleMDEPRECATED rule cls)
 
-recordSubsumedNonGivenPremises :: [TaggedClause] -> StatisticsState ()
-recordSubsumedNonGivenPremises cls = modify $ updateMetrics (recordSubsumedNonGivenPremisesM cls)
+
+recordSubsumedClause :: StatisticsState ()
+recordSubsumedClause = modify $ updateMetrics recordSubsumedClauseM
+
+recordSubsumedGivenClauseDEPRECATED :: StatisticsState ()
+recordSubsumedGivenClauseDEPRECATED = recordSubsumedClause
+
+recordSubsumedNonGivenPremisesDEPRECATED :: [TaggedClause] -> StatisticsState ()
+recordSubsumedNonGivenPremisesDEPRECATED cls = modify $ updateMetrics (recordSubsumedNonGivenPremisesMDEPRECATED cls)
 
 recordNewClauseRep :: Int -> StatisticsState ()
 recordNewClauseRep nextId  = modify $ updateMetrics (recordNewClauseRepM nextId)
@@ -200,17 +196,23 @@ recordNewClauseRepM nextId (CG' _) = CG' nextId
 recordNewClauseRepM _   m      = m
 
 recordFiredRuleM :: RuleId -> [SimpleClause] -> Metric -> Metric
-recordFiredRuleM _ cls (CG x)  = CG (x + length(cls))
-recordFiredRuleM rule cls (RC fm) = RC (addToFM_C (+) fm rule (timesApplied rule cls))
+recordFiredRuleM _    cls (CG x)  = CG (x + length(cls))
+recordFiredRuleM rule _   (RC fm) = RC (addToFM_C (+) fm rule 1)
 recordFiredRuleM _    _    m      = m
 
-recordSubsumedGivenClauseM :: Metric -> Metric
-recordSubsumedGivenClauseM (SP x) = SP (x+1)
-recordSubsumedGivenClauseM  m     = m
+recordFiredRuleMDEPRECATED :: RuleId -> [SimpleClause] -> Metric -> Metric
+recordFiredRuleMDEPRECATED _    cls (CG x)  = CG (x + length(cls))
+recordFiredRuleMDEPRECATED rule cls (RC fm) = RC (addToFM_C (+) fm rule (timesAppliedDEPRECATED rule cls))
+recordFiredRuleMDEPRECATED _    _    m      = m
 
-recordSubsumedNonGivenPremisesM :: [TaggedClause] -> Metric -> Metric
-recordSubsumedNonGivenPremisesM cls (SP x) = SP (x + length cls)
-recordSubsumedNonGivenPremisesM _    m     = m
+
+recordSubsumedClauseM :: Metric -> Metric
+recordSubsumedClauseM (SP x) = SP (x+1)
+recordSubsumedClauseM  m     = m
+
+recordSubsumedNonGivenPremisesMDEPRECATED :: [TaggedClause] -> Metric -> Metric
+recordSubsumedNonGivenPremisesMDEPRECATED cls (SP x) = SP (x + length cls)
+recordSubsumedNonGivenPremisesMDEPRECATED _    m     = m
 
 ratio :: Int -> Int -> Float
 ratio x y = (fromIntegral x) / (fromIntegral y)
@@ -220,11 +222,11 @@ ratio x y = (fromIntegral x) / (fromIntegral y)
     - a list l of consequences of r
 
  infers how many times the rule r was applied to generate l -}
-timesApplied :: RuleId -> [SimpleClause] -> Int
-timesApplied CON      _ = 1
-timesApplied DIA      _ = 1
-timesApplied PARAMREL l = (length l) `div` 2
-timesApplied _        l = length l
+timesAppliedDEPRECATED :: RuleId -> [SimpleClause] -> Int
+timesAppliedDEPRECATED CON      _ = 1
+timesAppliedDEPRECATED DIA      _ = 1
+timesAppliedDEPRECATED PARAMREL l = (length l) `div` 2
+timesAppliedDEPRECATED _        l = length l
 
 rawClausesGenerated, nonFwSubsumedClausesGenerated :: Metric
 rawClausesGenerated           = CG  0

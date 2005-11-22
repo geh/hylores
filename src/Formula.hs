@@ -32,6 +32,9 @@ module Formula (
     -- types
     Formula, Nominal, NomId, Var, Prop, Rel,
 
+    -- Families
+    FormulaFamily(..), family, familyIs,
+
     -- nominals
     inputNom, level, isInputNom, toNom, invToNom,
 
@@ -47,9 +50,8 @@ module Formula (
     show,
 
     -- Own
-    listAtCon, listAtDis, isAtDis, isAtCon, isAtBox, isAtUbox, isAtBoxNR,
-    isAtDia, isAtArr, isAtNeg, isAtNegLit, isAtPosLit, isInLIT_P, isSelfNeg,
-    isAtFalse, isTrue, isFalse, isEq, isRel, isComplementaryLiteralOf, countAtoms,
+    listAtCon, listAtDis,
+    isComplementaryLiteralOf, countAtoms,
     formulaDepth, removeModality, removePrefix, prefix, targetNom, relation,
     formulaSize, splitDia, boxConsequent, arrConsequent, replaceNom, replaceVar,
     hasNom, admOrdCmp, renameNominalsFormula
@@ -61,6 +63,8 @@ import qualified Data.Map as Map (Map, lookup, insert)
 
 import Base
 
+import FormulaFamily(FormulaFamily(..))
+
 type NomId  = Int
 type Var  = Int
 type Prop = Int
@@ -70,13 +74,13 @@ type Level = Int
 {- Nominals are split in "Input-Nominals" (N_i) and "Calculus-Nominals" (N_c) -}
 data Nominal = Ni NomId |
                Nc Level Formula
-  deriving(Ord, Eq)
+  deriving(Eq, Ord)
 
 data Atom = Taut
           | N Nominal
           | P Prop
           | V Var
-  deriving(Ord, Eq)
+  deriving(Eq, Ord)
 
 {- Only formulas in negated normal form can be built with these constructors -}
 data Formula
@@ -91,7 +95,7 @@ data Formula
      | Dia  Rel Formula
      | Ubox Formula
      | Udia Formula
-  deriving (Ord, Eq)
+  deriving (Eq, Ord)
 
 {- During LPO computation, we'll think of [r]F as a formula [](r,F). Since r is not a
    proper formula, we use FormulaArg to treat all formula arguments in a uniform way -}
@@ -479,151 +483,23 @@ listAtDis :: Formula -> [Formula]
 listAtDis (At n (Dis l)) = [(at n x) | x <- l]
 
 
-{- isAtDis: Given
+family :: Formula -> FormulaFamily
+family (At _ (PosLit  Taut))         = TrivTrue
+family (At _ (NegLit  Taut))         = TrivFalse
+family (At n (PosLit (N m)))         = if n == m then TrivTrue else Eqnm
+family (At n (NegLit (N m)))         = if n == m then TrivFalse else Neqnm
+family (At _ (PosLit (P _)))         = AtnP
+family (At _ (NegLit (P _)))         = AtnNotP
+family (At _ (Dia _ (PosLit (N _)))) = Relnm
+family (At _ (Dia _ _))              = AtnDiaF
+family (At _ (Box _ _))              = AtnBoxF
+family (At _ (Down _ _))             = AtnDownF
+family (At _ (Dis _))                = AtnDisjF
+family (At _ (Con _))                = AtnConjF
+family  f                            = error $ "Formula witout family! '" ++ (show f) ++ "'"
 
-  - a formula f
-
-  returns True if f is of the form @_n f'
--}
-isAtDis :: Formula -> Bool
-isAtDis (At n (Dis l)) = True
-isAtDis _              = False
-
-
-
-{- isAtCon: Given
-
-  - a formula f
-
-  returns True if f is of the form @_n v(f1, ...,fn)
--}
-isAtCon :: Formula -> Bool
-isAtCon (At n (Con l)) = True
-isAtCon _              = False
-
-
-{- isAtBox:  Given
-
-  - a formula f
-
-  returns true if f is of the form @_n[R]f'
--}
-isAtBox :: Formula -> Bool
-isAtBox (At _ (Box _ _)) = True
-isAtBox _                = False
-
-
-{- isAtUbox: Given
-
-   - a formula f
-
-  returns True if f is of the form @_n Af'
--}
-isAtUbox :: Formula -> Bool
-isAtUbox (At _ (Ubox _)) = True
-isAtUbox _               = False
-
-{- isAtBoxNR : Given
-
-  - a nominal n1
-  - a relation symbol r1
-  - a formula f
-
-  returns True if f is of the form (@_n1[r1]f'))
--}
-isAtBoxNR ::  Nominal -> Rel -> Formula -> Bool
-isAtBoxNR n1 r1 (At n (Box r _)) = (n==n1) && (r==r1)
-isAtBoxNR _  _  _                = False
-
-
-{- isAtDia:  Given
-
-  - a formula f
-
-  returns True if f is of the form @_n<R>f', and f' is not a nominal
--}
-isAtDia :: Formula -> Bool
-isAtDia (At _ (Dia _ (PosLit (N _)))) = False
-isAtDia (At _ (Dia _ _))              = True
-isAtDia _                             = False
-
-
-{- isAtArr:  Given
-
-  - a formula f
-
-  returns True if f is of the form @_n\downarrow f'
--}
-isAtArr :: Formula -> Bool
-isAtArr (At _ (Down _ _)) = True
-isAtArr _                 = False
-
-
-{- isAtNeg:  Given
-
-  - a formula f
-
-  returns True iff f is of the form @_n -a
--}
-isAtNeg :: Formula -> Bool
-isAtNeg (At _ (NegLit _)) = True
-isAtNeg _                 = False
-
-{- isAtNegLit: Given
-
-  - a formula f
-
-  returns True iff f is of the form @_n -a for some literal a
--}
-isAtNegLit :: Formula -> Bool
-isAtNegLit = isAtNeg
-
-
-{- isAtPosLit: Given
-
-  - a formula f
-
-  returns True iff f is of the form @_n a for some literal a
--}
-isAtPosLit :: Formula -> Bool
-isAtPosLit (At _ (PosLit _)) = True
-isAtPosLit _                 = False
-
-
-{- isInLIT_P: Given
-
-  - a formula f
-
-  returns True iff f is in the set LIT-P (i.e. if f is of the form
-  @_i a, for a (positive) literal, or of the form @_i<r>j)
--}
-isInLIT_P :: Formula -> Bool
-isInLIT_P (At _ (PosLit _))             = True
-isInLIT_P (At _ (Dia _ (PosLit (N _)))) = True
-isInLIT_P _                             = False
-
-
-{- isSelfNeg:  Given
-
-  - a formula f
-
-  returns True iff f is a Ref formula (@_n-n)
--}
-isSelfNeg :: Formula -> Bool
-isSelfNeg (At n (NegLit (N m))) = (n == m)
-isSelfNeg  _                    = False
-
-
-{- isAtFalse:  Given
-
-  - a formula f
-
-  returns True if f is of the form (@_n -T)
--}
-isAtFalse :: Formula -> Bool
-isAtFalse (At _ (NegLit Taut)) = True
-isAtFalse _                    = False
-
+familyIs :: FormulaFamily -> Formula -> Bool
+familyIs fam = (fam ==) . family
 
 {- isTrue: Given
 
@@ -649,28 +525,6 @@ isFalse (At n (NegLit (N m))) = (n==m)
 isFalse (At _ (NegLit Taut))  = True
 isFalse (NegLit Taut)         = True
 isFalse  _                    = False
-
-
-{- isEq:  Given
-
-   - a formula f
-
-  returns True if f is an equality @_n m
--}
-isEq :: Formula -> Bool
-isEq (At _ (PosLit (N _))) = True
-isEq  _                    = False
-
-
-{- isRel:  Given
-
-  - a formula f
-
-  returns True if f is of the form @_i<R>j for i,j nominals
--}
-isRel :: Formula -> Bool
-isRel (At _ (Dia _ (PosLit (N _)))) = True
-isRel  _                            = False
 
 
 {- isComplementaryLiteralOf: Given
@@ -835,14 +689,14 @@ splitDia (At i (Dia r f)) n = (at i (diamond r (nom n)), at n f)
 {- boxConsequent: Given
 
   - a main formula of the form @_i[r]f
-  - an aux formula of the form @_i<r>j
+  - an aux formula of the form @_i'<r'>j
 
-  returns a formula of the form @_j f
+  returns a formula of the form @_j f if i matches i' and r matches r'
 -}
-boxConsequent :: Formula -> Formula -> Formula
+boxConsequent :: Formula -> Formula -> Maybe Formula
 boxConsequent (At i (Box r f)) (At i' (Dia r' (PosLit (N j))))
-    | (i == i' && r == r') = at j f
-    | otherwise            = error "Formula.boxConsequent: formulas don't match"
+    | (i == i' && r == r') = Just $ at j f
+    | otherwise            = Nothing
 
 
 {- arrConsequent: Given

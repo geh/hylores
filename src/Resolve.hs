@@ -31,16 +31,20 @@ USA.
 module Resolve(solve, Result(..)) where
 
 import Control.Monad.State
+import Data.Maybe(fromJust)
 
 import Base(both,partition)
+import Formula(FormulaFamily(..), family)
 import Formula
 
 import SimpleClause(union, add, isEmpty, subsetEq)
 import SelClause(distFormula, deleteDist)
 import FastClause(toSimpleClause)
 
-import ClauseRepository(TaggedClause, tag, asSelClause)
-import qualified ClauseRepository as CR hiding (TaggedClause, showSave, tag, asSelClause)
+import ClauseRepository(TaggedClause, tag, asSelClause, candidatesTo)
+import qualified ClauseRepository as CR hiding(TaggedClause, tag, asSelClause, candidatesTo)
+
+import Rules
 
 import Statistics
 
@@ -52,10 +56,10 @@ data Result = SAT | UNSAT | TIMEOUT deriving(Eq, Show)
 {---------------------------------------------------------------}
 {- Generic Rules -----------------------------------------------}
 {---------------------------------------------------------------}
-type Rule = TaggedClause -> HLRMonad RuleResult
-type RuleList b = [TaggedClause -> HLRMonadFixed b RuleResult]
+type RuleRunner = TaggedClause -> HLRMonad RuleRunnerResult
+type RuleRunnerList b = [TaggedClause -> HLRMonadFixed b RuleRunnerResult]
 
-data RuleResult = WRONG_RULE   -- can't apply this rule
+data RuleRunnerResult = WRONG_RULE   -- can't apply this rule
                       | NO_MATCH     -- rule can be applied, but no matching rule was found
                       | EC_DERIVED   -- rule was applied, and empty clause derived
                       | APPLIED Bool -- rule was applied. True means that the given clause
@@ -64,10 +68,48 @@ data RuleResult = WRONG_RULE   -- can't apply this rule
                 deriving(Eq, Show)
 
 
-
 {------------------------------------------------------------------------}
 {- Here begins resolution treatment--------------------------------------}
 {------------------------------------------------------------------------}
+
+type GivenClause     = TaggedClause
+type GivenClauseRole = PremiseType
+
+type NonGivenClause = TaggedClause
+
+runnedWithGivenAs :: BinaryRule -> GivenClauseRole -> GivenClause -> HLRMonad RuleRunnerResult
+runnedWithGivenAs rule givenClauseRole givenClause =
+    do
+        auxs        <- liftClauseRep $ candidatesTo (opposite givenClauseRole) (binaryRuleId rule)
+        let runRule = case givenClauseRole of
+                          Main -> runBinaryRule rule givenClause
+                          Side -> flip (runBinaryRule rule) givenClause
+        results <- mapM (\aux -> runRule aux >>= rulePostProccessing givenClauseRole aux) auxs
+        return $! sumUpResults results
+
+rulePostProccessing :: GivenClauseRole -> NonGivenClause -> BinaryRuleResult -> HLRMonad RuleRunnerResult
+rulePostProccessing _               _        PREMISES_DID_NOT_MATCH  = return NO_MATCH
+rulePostProccessing givenClauseRole nonGiven ruleResult              =
+    if emptyClauseWasDerived ruleResult
+    then
+        return EC_DERIVED
+    else do
+        when ( wasSubsumed (opposite givenClauseRole) ruleResult ) $ do
+            disableSubsumedPremise nonGiven
+        return $! APPLIED (wasSubsumed givenClauseRole ruleResult)
+
+sumUpResults :: [RuleRunnerResult] -> RuleRunnerResult
+sumUpResults = foldl1 pick
+    where pick  NO_MATCH     x           = x
+          pick  EC_DERIVED   _           = EC_DERIVED
+          pick  _            EC_DERIVED  = EC_DERIVED
+          pick (APPLIED s1) (APPLIED s2) = APPLIED (s1 || s2)
+          pick (APPLIED s1)  NO_MATCH    = APPLIED s1
+          pick _             _           = error "Oops, missed a case in pick definition!"
+
+withNoSidePremise :: UnaryRule -> GivenClause -> HLRMonad RuleRunnerResult
+withNoSidePremise rule givenClause = runUnaryRule rule givenClause >> (return $! APPLIED True)
+
 {- mdoRes: Given
 
    - a (given) clause cl, that can be either a main or auxiliary premise
@@ -80,7 +122,7 @@ data RuleResult = WRONG_RULE   -- can't apply this rule
    clauses can be used to as premise of the rule. Otherwise, it
    returns APPLIED b
 -}
-mdoRes :: TaggedClause -> [TaggedClause] -> HLRMonad RuleResult
+mdoRes :: TaggedClause -> [TaggedClause] -> HLRMonad RuleRunnerResult
 mdoRes tc candidates =
     let {
         cl               = asSelClause tc;
@@ -101,13 +143,14 @@ mdoRes tc candidates =
             then return NO_MATCH
             else if ( any isEmpty resolvents )
                 then do {
-                    liftStats $ recordFiredRule RES resolvents;
+                    liftStats $ recordFiredRuleDEPRECATED RES resolvents;
                     return EC_DERIVED;
                 }
                 else do {
-                    mprintRes taggedResolvents;
-                    liftStats $ recordFiredRule RES resolvents;
-                    mdisableSubsumedPremises inUseSubsumed;
+                --    mprintRes taggedResolvents;
+                --    Removed for the interface of mprintRes changed!
+                    liftStats $ recordFiredRuleDEPRECATED RES resolvents;
+                    mdisableSubsumedPremisesDEPRECATED inUseSubsumed;
                     liftClauseRep $ CR.addAllToNew resolvents;
                     return (APPLIED givenSubsumed);
                 }
@@ -122,19 +165,22 @@ mdoRes tc candidates =
   if cl can be a premise of the res rule, it tries to resolve
   against any clause in-use.
 -}
-mtestRes :: Rule
+mtestRes :: RuleRunner
 mtestRes tc =
     do
         let distF = distFormula . asSelClause $ tc
-        if ( isAtNegLit distF ) then
+        if ( family distF `elem` [AtnNotP, Neqnm] ) then
             do
-                candidates <- liftClauseRep $ CR.candidatesToAuxInRes
+                candidates <- liftClauseRep $ candidatesTo Side RES
                 mdoRes tc candidates
-            else if ( isAtPosLit distF )
+            else if ( family distF `elem` [AtnP, Eqnm] )
                 then do
-                    candidates <- liftClauseRep $ CR.candidatesToMainInRes
+                    candidates <- liftClauseRep $ candidatesTo Main RES
                     mdoRes tc candidates
-                else return WRONG_RULE
+                else
+                    if ( family distF == TrivTrue )
+                        then return NO_MATCH
+                        else return WRONG_RULE
 
 
 
@@ -149,18 +195,18 @@ mtestRes tc =
   in cl, if it succeeds, returns (APPLIED True), since cl will
   always be subsumed by its consequents.
  -}
-mtestDis :: Rule
+mtestDis :: RuleRunner
 mtestDis tc =
     do
         let cl    = asSelClause tc
         let distF = distFormula cl
-        if ( isAtDis distF )
+        if ( family distF == AtnDisjF )
             then do
                 let labDisjuncts = listAtDis distF
                 let cl'          = toSimpleClause (deleteDist cl)
                 let newClause    = [foldr add cl' labDisjuncts]
-                mprintDis newClause
-                liftStats $ recordFiredRule DIS newClause
+                -- mprintDis newClause
+                liftStats $ recordFiredRuleDEPRECATED DIS newClause
                 liftClauseRep $ CR.addAllToNew newClause
                 return (APPLIED True)
             else return WRONG_RULE
@@ -177,18 +223,18 @@ mtestDis tc =
   in cl,  if it succeeds, returns (APPLIED True), since cl will
   always be subsumed by its consequents.
 -}
-mtestCon :: Rule
+mtestCon :: RuleRunner
 mtestCon tc =
     do
         let cl    = asSelClause tc
         let distF = distFormula cl
-        if ( isAtCon distF )
+        if ( family distF == AtnConjF )
             then do
                 let labConjuncts = listAtCon distF
                 let cl'          = toSimpleClause (deleteDist cl)
                 let newClauses   = map (flip add cl') labConjuncts
-                mprintCon newClauses
-                liftStats $ recordFiredRule CON newClauses
+                -- mprintCon newClauses
+                liftStats $ recordFiredRuleDEPRECATED CON newClauses
                 liftClauseRep $ CR.addAllToNew newClauses
                 return (APPLIED True)
             else return WRONG_RULE
@@ -208,12 +254,12 @@ mtestCon tc =
    applies the Box rule between cl and all the matching candidate
    clauses.
 -}
-mdoBox :: TaggedClause -> [TaggedClause] -> HLRMonad RuleResult
+mdoBox :: TaggedClause -> [TaggedClause] -> HLRMonad RuleRunnerResult
 mdoBox tc candidates =
     let {
         cl                = asSelClause tc;
         distF             = distFormula cl;
-        distIsMain        = isAtBox distF;
+        distIsMain        = family distF == AtnBoxF;
         cl'               = toSimpleClause (deleteDist cl);
         matchingClauses   = filter (matches . distFormula . asSelClause) candidates;
         matches           = both samePrefix sameRelation;
@@ -223,17 +269,17 @@ mdoBox tc candidates =
         taggedConsequents = map resolve matchingClauses;
         consequents       = map snd taggedConsequents;
         resolve c         = (tag c, resolve' . asSelClause $ c);
-        resolve' d        = add (newF d) (union (toSimpleClause (deleteDist d)) cl');
+        resolve' d        = add (fromJust $ newF d) (union (toSimpleClause (deleteDist d)) cl');
         newF  d           = consequent distF (distFormula d);
         consequent        = if ( distIsMain )
                                 then boxConsequent
-                                else flip boxConsequent
+                                else (flip boxConsequent)
     } in do {
         if (null matchingClauses)
             then return NO_MATCH
             else do {
-                mprintBox taggedConsequents;
-                liftStats $ recordFiredRule BOX consequents;
+                -- mprintBox taggedConsequents;
+                liftStats $ recordFiredRuleDEPRECATED BOX consequents;
                 liftClauseRep $ CR.addAllToNew consequents;
                 return (APPLIED False);
             }
@@ -247,17 +293,17 @@ mdoBox tc candidates =
   if cl can be a premise of the box rule, it tries to apply this rule
   against any clause in-use.
 -}
-mtestBox :: Rule
+mtestBox :: RuleRunner
 mtestBox tc =
     do
         let distF = distFormula . asSelClause $ tc
-        if ( isAtBox distF )
+        if ( family distF == AtnBoxF )
             then do
-                candidates <- liftClauseRep $ CR.candidatesToAuxInBox
+                candidates <- liftClauseRep $ candidatesTo Side BOX
                 mdoBox tc candidates
-            else if ( isRel distF )
+            else if ( family distF == Relnm )
                 then do
-                    candidates <- liftClauseRep $ CR.candidatesToMainInBox
+                    candidates <- liftClauseRep $ candidatesTo Main BOX
                     mdoBox tc candidates
                 else return WRONG_RULE
 
@@ -267,19 +313,19 @@ mtestBox tc =
 {- Here begins the treatment of diamonds ------------------------------------}
 {----------------------------------------------------------------------------}
 
-mtestBoxRes :: Rule
+mtestBoxRes :: RuleRunner
 mtestBoxRes tc =
     do
         let cl    = asSelClause tc
         let distF = distFormula cl
         let p     = ((neg distF) ==) . distFormula . asSelClause
-        matchingClauses <- liftM (filter p) (liftClauseRep CR.candidatesToMainInBox)
+        matchingClauses <- liftM (filter p) (liftClauseRep $ candidatesTo Main BOXRES)
         if ( null matchingClauses )
                 then return NO_MATCH
                 else do
                     let cl'        = (toSimpleClause . deleteDist) cl
                     let resolvents = map ((cl' `union`).toSimpleClause.deleteDist.asSelClause) matchingClauses
-                    liftStats $ recordFiredRule BOXRES resolvents
+                    liftStats $ recordFiredRuleDEPRECATED BOXRES resolvents
                     liftClauseRep $ CR.addAllToNew resolvents
                     return (APPLIED False)
 
@@ -294,20 +340,20 @@ mtestBoxRes tc =
   case if the rule is not fired because of the blocking condition;
   here cl is already subsumed by the rest of the in-use clauses).
 -}
-mtestDia :: Rule
+mtestDia :: RuleRunner
 mtestDia tc =
     do
         let cl    = asSelClause tc
         let distF = distFormula cl
-        if ( isAtDia distF && (not . isRel) distF )
+        if ( family distF == AtnDiaF )
             then do
                 mtestBoxRes tc
                 let n = toNom distF
                 let simpleCl'  = toSimpleClause $ deleteDist cl
                 let (f1, f2)   = splitDia distF n
                 let newClauses = [add f1 simpleCl', add f2 simpleCl']
-                mprintDia newClauses
-                liftStats $ recordFiredRule DIA newClauses
+                -- mprintDia newClauses
+                liftStats $ recordFiredRuleDEPRECATED DIA newClauses
                 liftClauseRep $ CR.addAllToNew newClauses
                 return (APPLIED True)
             else return WRONG_RULE
@@ -373,7 +419,7 @@ paramRelFormula eq rel = (at t (diamond r k), at n k)
   which is assumed to be true.
 -}
 paramRuleSideCondition :: Formula -> Formula -> Bool
-paramRuleSideCondition eq f = (not . isRel) f        ||
+paramRuleSideCondition eq f = (family f /= Relnm)    ||
                               (isInputNom relTarget) ||
                               (isInputNom  eqTarget && oldNom == relTarget)
          where oldNom    = prefix eq
@@ -388,7 +434,7 @@ paramRuleSideCondition eq f = (not . isRel) f        ||
   if cl can be the auxiliary premise of the PARAM or the PARAM-REL rules,
   it tries to apply these rules against any clause in-use.
 -}
-mtestParamAux :: Rule
+mtestParamAux :: RuleRunner
 mtestParamAux tc =
     let cl                  = asSelClause tc
         distF               = distFormula cl
@@ -398,9 +444,10 @@ mtestParamAux tc =
         applyParamRel' d    = ((add parRelF1 rest):) . ((add parRelF2 rest):)
               where rest                = restOfClause d
                     (parRelF1,parRelF2) = paramRelFormula distF (distFormula d)
-    in if ( isEq distF )
+    in if ( family distF == Eqnm )
             then do
-                    candidatesToMain <- liftClauseRep $ CR.candidatesToMainInParam
+
+                    candidatesToMain <- liftClauseRep $ candidatesTo Main PARAM
                     let oldNom              = prefix distF
                     let isGreaterThanDist   = (LT ==) . (admOrdCmp distF)
                     let matches'            = both (hasNom oldNom) isGreaterThanDist
@@ -415,17 +462,17 @@ mtestParamAux tc =
                                 let applyParam          = applyParam' . asSelClause
                                 let paramConsequents    = map applyParam params
                                 let newNom              = targetNom distF
-                                mprintParamAux oldNom newNom paramConsequents
+                                --mprintParamAux oldNom newNom paramConsequents
                                 --
                                 let paramRelConsequents = foldr applyParamRel [] paramRels
-                                mprintParamRelAux oldNom newNom paramRelConsequents
+                                --mprintParamRelAux oldNom newNom paramRelConsequents
                                 -- warning: paramConsequents and paramRelConsequents might be null!
-                                liftStats $ recordFiredRule PARAM paramConsequents
-                                liftStats $ recordFiredRule PARAMREL paramRelConsequents
+                                liftStats $ recordFiredRuleDEPRECATED PARAM paramConsequents
+                                liftStats $ recordFiredRuleDEPRECATED PARAMREL paramRelConsequents
                                 --
                                 let inUseSubsTest       = (subsetEq cl') . toSimpleClause . deleteDist . asSelClause
                                 let inUseSubsumed       = filter inUseSubsTest matchingClauses
-                                mdisableSubsumedPremises inUseSubsumed
+                                mdisableSubsumedPremisesDEPRECATED inUseSubsumed
                                 --
                                 liftClauseRep $ CR.addAllToNew paramConsequents
                                 liftClauseRep $ CR.addAllToNew paramRelConsequents
@@ -442,7 +489,7 @@ mtestParamAux tc =
   if cl can be the main premise of the PARAM or PARAM-REL rule, it tries to apply
   this rule against any clause in-use.
 -}
-mtestParamMain :: Rule
+mtestParamMain :: RuleRunner
 mtestParamMain tc =
     let
         cl                  = asSelClause tc
@@ -458,7 +505,7 @@ mtestParamMain tc =
         let isLesserThanDist    = (GT ==) . (admOrdCmp distF)
         let matches'            = both distContainsPrefix isLesserThanDist
         let matches             = matches' . distFormula . asSelClause
-        candidatesToAux     <- liftClauseRep $ CR.candidatesToAuxInParam
+        candidatesToAux     <- liftClauseRep $ candidatesTo Side PARAM
         let matchingClauses     = filter matches candidatesToAux
         if ( null matchingClauses )
             then return NO_MATCH
@@ -468,12 +515,12 @@ mtestParamMain tc =
                     let applyParam' d       = add (paramF d) (restOfClause d)
                     let applyParam          = applyParam' . asSelClause
                     let paramConsequents    = map applyParam params
-                    mprintParamMain paramConsequents
+                    --mprintParamMain paramConsequents
                     let paramRelConsequents = foldr applyParamRel [] paramRels
-                    mprintParamRelMain paramRelConsequents
+                    --mprintParamRelMain paramRelConsequents
                     -- warning: paramConsequents and paramRelConsequents might be null!
-                    liftStats $ recordFiredRule PARAM paramConsequents
-                    liftStats $ recordFiredRule PARAMREL paramRelConsequents
+                    liftStats $ recordFiredRuleDEPRECATED PARAM paramConsequents
+                    liftStats $ recordFiredRuleDEPRECATED PARAMREL paramRelConsequents
                     liftClauseRep $ CR.addAllToNew paramConsequents
                     liftClauseRep $ CR.addAllToNew paramRelConsequents
 
@@ -494,18 +541,18 @@ mtestParamMain tc =
   succeeds, returns (APPLIED True), since cl will always be subsumed by
   its consequent.
  -}
-mtestArr :: Rule
+mtestArr :: RuleRunner
 mtestArr tc =
     do
         let cl    =  asSelClause tc
         let distF = distFormula cl
-        if ( isAtArr distF )
+        if ( family distF == AtnDownF )
             then do
                 let newF      = arrConsequent distF
                 let cl'       = toSimpleClause (deleteDist cl)
                 let newClause = [add newF cl']
-                mprintArr newClause
-                liftStats $ recordFiredRule ARR newClause
+                -- mprintArr newClause
+                liftStats $ recordFiredRuleDEPRECATED ARR newClause
                 liftClauseRep $ CR.addAllToNew newClause
                 return $ APPLIED True
             else return WRONG_RULE
@@ -523,7 +570,7 @@ mtestArr tc =
 -}
 
 
-ruleList :: Bool -> Bool -> RuleList a
+ruleList :: Bool -> Bool -> RuleRunnerList a
 ruleList actModal actDown =
     let {
             fixedRules          = [mtestDis, mtestCon, mtestRes];
@@ -541,16 +588,15 @@ ruleList actModal actDown =
   that doesn't return WRONG_RULE. Returns whatever this
   last rule returns.
 -}
-runProperRule :: TaggedClause -> RuleList a -> HLRMonadFixed a RuleResult
+runProperRule :: TaggedClause -> RuleRunnerList a -> HLRMonadFixed a RuleRunnerResult
 
-runProperRule _ [] = error ("Error in Resolve.runProperRule: The list of rules cannot be empty.")
+runProperRule cl [] = error $ "Error in Resolve.runProperRule: The list of rules cannot be empty." ++ (show . family . distFormula . asSelClause $ cl)
 runProperRule cl (rule:rules) =
-    do {
-        ruleResult <- rule cl;
+    do
+        ruleResult <- rule cl
         if ( ruleResult == WRONG_RULE )
             then (runProperRule cl rules)
             else return ruleResult
-    }
 
 
 {- mresolve: Main resolution loop.  Given
@@ -564,7 +610,7 @@ runProperRule cl (rule:rules) =
   and the given clause is moved to in-use. Returns True iff the empty
   clause is derived.
 -}
-mresolve :: RuleList a -> TaggedClause -> HLRMonadFixed a Bool
+mresolve :: RuleRunnerList a -> TaggedClause -> HLRMonadFixed a Bool
 mresolve rules tc =
     do {
         -- run the proper rule for this clause (excluding the
@@ -575,7 +621,7 @@ mresolve rules tc =
             EC_DERIVED   -> return True;
             APPLIED True ->
                 do {
-                    liftStats recordSubsumedGivenClause;
+                    liftStats recordSubsumedGivenClauseDEPRECATED;
                     return False;
                 };
             _            ->
@@ -599,13 +645,18 @@ mresolve rules tc =
     }
 
 
-mdisableSubsumedPremises :: [TaggedClause] -> HLRMonad ()
-mdisableSubsumedPremises cls =
-    if ( null cls )
-        then return ()
-        else do
-            liftClauseRep $ mapM CR.removeFromInUse cls
-            liftStats $ recordSubsumedNonGivenPremises cls
+disableSubsumedPremise :: TaggedClause -> HLRMonad ()
+disableSubsumedPremise c =
+    do
+        liftStats recordSubsumedClause
+        liftClauseRep . CR.removeFromInUse $ c
+
+
+mdisableSubsumedPremisesDEPRECATED :: [TaggedClause] -> HLRMonad ()
+mdisableSubsumedPremisesDEPRECATED cls =
+    unless ( null cls ) $ do
+        liftClauseRep $ mapM CR.removeFromInUse cls
+        liftStats $ recordSubsumedNonGivenPremisesDEPRECATED cls
 
 
 
@@ -647,7 +698,7 @@ solve =
         let rules = ruleList actModal actDown
         solveUsing rules
 
-solveUsing :: RuleList a -> HLRMonadFixed a Result
+solveUsing :: RuleRunnerList a -> HLRMonadFixed a Result
 solveUsing rules =
     do
         mprintState

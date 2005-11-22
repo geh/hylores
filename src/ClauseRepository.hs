@@ -31,7 +31,8 @@ USA.
 
 module ClauseRepository (
     -- types
-    initialClauseRepositoryFor, CRRecord, ClauseRepository, TaggedClause, ClauseId,
+    CRRecord, ClauseRepository, TaggedClause, ClauseId,
+    initialClauseRepositoryFor,
 
     -- manipulators
     addToNew, addAllToNew, newToClauses, minInClauses, oldestInClauses,
@@ -39,14 +40,13 @@ module ClauseRepository (
 
     -- observers
     nextClauseId, sizeOfNew, nothingInNew, newContainsEmptyClause, nothingInClauses,
-    candidatesToMainInRes, candidatesToAuxInRes, candidatesToMainInParam,
-    candidatesToAuxInParam, candidatesToMainInBox, candidatesToAuxInBox,
+    candidatesTo,
 
     -- subsumption queries
     subsumes,
 
     -- other
-    asIFormula, ClauseRepository.showSave, printClauseRepository, 
+    asIFormula, ClauseRepository.showSave, printClauseRepository,
     CCS.tag, CCS.asSelClause
 
 ) where
@@ -78,6 +78,8 @@ import OrderedTree
 
 import Fmap (FormRep,IFormula)
 import qualified Fmap as FR hiding (FormRep,IFormula)
+
+import RuleMetadata(RuleId(..), PremiseType(..))
 
 type New     = [SimpleClause]
 type Clauses = ComplClauseSet
@@ -287,16 +289,18 @@ removeFromInUse tc = do
                          put cr{inUse = iu'}
 
 
-candidatesToMainInRes, candidatesToAuxInRes     :: ClauseRepository [TaggedClause]
-candidatesToMainInParam, candidatesToAuxInParam :: ClauseRepository [TaggedClause]
-candidatesToMainInBox, candidatesToAuxInBox     :: ClauseRepository [TaggedClause]
-
-candidatesToMainInRes   = gets $ IUCS.candidatesToMainInRes . inUse
-candidatesToAuxInRes    = gets $ IUCS.candidatesToAuxInRes . inUse
-candidatesToMainInParam = gets $ IUCS.candidatesToMainInParam . inUse
-candidatesToAuxInParam  = gets $ IUCS.candidatesToAuxInParam . inUse
-candidatesToMainInBox   = gets $ IUCS.candidatesToMainInBox . inUse
-candidatesToAuxInBox    = gets $ IUCS.candidatesToAuxInBox . inUse
+candidatesTo :: PremiseType -> RuleId -> ClauseRepository [TaggedClause]
+candidatesTo Main RES      = gets $ IUCS.candidatesToMainInRes . inUse
+candidatesTo Side RES      = gets $ IUCS.candidatesToAuxInRes . inUse
+candidatesTo Main BOX      = gets $ IUCS.candidatesToMainInBox . inUse
+candidatesTo Side BOX      = gets $ IUCS.candidatesToAuxInBox . inUse
+candidatesTo Main BOXRES   = candidatesTo Main BOX
+candidatesTo Side BOXRES   = error "Side premises for BOXREL are not stored!"
+candidatesTo Main PARAM    = gets $ IUCS.candidatesToMainInParam . inUse
+candidatesTo Side PARAM    = gets $ IUCS.candidatesToAuxInParam . inUse
+candidatesTo Main PARAMREL = candidatesTo Side BOX
+candidatesTo Side PARAMREL = candidatesTo Side PARAM
+candidatesTo pt   rule     = error $ "Unexpected request 'candidatesTo " ++ (show pt) ++ " " ++ (show rule) ++ "'!"
 
 -------------------------------------------------------------------------------
 -- Subsumption                                                               --

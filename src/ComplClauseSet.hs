@@ -16,17 +16,17 @@ This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
 as published by the Free Software Foundation; either version 2
 of the License, or (at your option) any later version.
- 
+
 This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
- 
+
 You should have received a copy of the GNU General Public License
 along with this program; if not, write to the Free Software
 Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
--} 
+-}
 
 module ComplClauseSet (
     -- types
@@ -34,7 +34,7 @@ module ComplClauseSet (
 
     -- TaggedClause functions
     tag, asSelClause, taggedClause,
-    
+
     -- constructors
     newSet,
 
@@ -46,7 +46,7 @@ module ComplClauseSet (
 
 ) where
 
-{- Imported Types from Edision -}
+{- Imported Types from Edison -}
 
 import EdisonPrelude(Maybe2(..))
 
@@ -57,8 +57,8 @@ import qualified MinHeap as MH hiding (Min, Maybe2(..))
 
 
 {- Imported Own Types -}
-import Base(both, commaSeparateHdr)
-import Formula
+import Base(commaSeparateHdr)
+import Formula(FormulaFamily(..), family, countAtoms, formulaDepth, level, prefix)
 
 import SelClause(SelClause)
 import qualified SelClause as C hiding (SelClause)
@@ -69,18 +69,18 @@ type ClauseComplexity = [Int]
 type ComplexityParamStr = String
 
 type ClauseId = Int
-data TaggedClause = TC{tag         :: ClauseId, 
+data TaggedClause = TC{tag         :: ClauseId,
                        asSelClause :: SelClause} deriving(Eq)
 
 
-data ComplClause = CC{complexity     :: ClauseComplexity, 
+data ComplClause = CC{complexity     :: ClauseComplexity,
                       asTaggedClause :: TaggedClause} deriving(Eq)
-                      
+
 data ComplClauseSet = CCS{clauseSet     :: Min Set ComplClause,
                           complexityStr :: ComplexityParamStr}
 
 instance Ord TaggedClause where
-    compare c1 c2  = if ( idCmp == EQ ) 
+    compare c1 c2  = if ( idCmp == EQ )
                      then compare (asSelClause c1) (asSelClause c2)
                      else idCmp
                         where idCmp = compare (tag c1) (tag c2)
@@ -104,10 +104,10 @@ instance Ord ComplClause where
 
 instance Show ComplClause where
     show c = show (complexity c, asTaggedClause c)
-                        
+
 instance Show ComplClauseSet where
     show  ccs = (commaSeparateHdr "Clauses: { " (asOrdCompClauseList ccs)) ++ " }"
-        where asOrdCompClauseList    = MH.toOrdSeq . clauseSet 
+        where asOrdCompClauseList    = MH.toOrdSeq . clauseSet
 
 
 taggedClause :: ClauseId -> SelClause -> TaggedClause
@@ -130,7 +130,7 @@ minView ccs = buildPair . MH.minView . clauseSet $ ccs
 
 oldView :: ComplClauseSet -> Maybe2 TaggedClause ComplClauseSet
 oldView ccs = if MH.null ccsAsSet
-                  then Nothing2 
+                  then Nothing2
                   else (Just2 oldest' oldestRemoved)
     where ccsAsSet       = clauseSet ccs
           oldest         = MH.fold1 older ccsAsSet
@@ -156,16 +156,16 @@ size = MH.size . clauseSet
 {- buildComplexity: Given
 
  - a ComplexityParamStr p, i.e. a String formed of 's', 'v', 'V',
-   'd', 'D', 'l', 'L', 'M', 'B'; the clause will be priorized according 
+   'd', 'D', 'l', 'L', 'M', 'B'; the clause will be priorized according
    to this key:
-   
-   + 's' means the size of the clause, 
-   + 'v' means the sum of the number of [not necessarily distinct] atoms 
-     in the formulas of the clause, 
-   + 'V' means the number of [not necessarily distinct] atoms in 
+
+   + 's' means the size of the clause,
+   + 'v' means the sum of the number of [not necessarily distinct] atoms
+     in the formulas of the clause,
+   + 'V' means the number of [not necessarily distinct] atoms in
          the distinguished formula
-   + 'd' means the maximum modalDepth of a formula, 
-   + 'D' means the modalDepth of the distinguished formula, 
+   + 'd' means the maximum modalDepth of a formula,
+   + 'D' means the modalDepth of the distinguished formula,
    + 'l' means the minimum level of the prefix of a formula in the clause
    + 'L' means the level of the prefix of the distinguished formula (the
       smaller the level, the bigger the priority)
@@ -173,7 +173,7 @@ size = MH.size . clauseSet
       A is not a nominal, or '0' otherwise
    + 'B' means '1' if the distinguished formula is of the form @_n[]A, or
       '0' otherwise
-      
+
  - a SelClause c
 
   returns the ClauseComplexity of c parameterized by p.
@@ -187,13 +187,13 @@ buildComplexity p c = map c2v p
                  c2v 'D' = formulaDepth  distF
                  c2v 'l' = C.fold (max . level . prefix) 0 c
                  c2v 'L' = (level . prefix) distF
-                 c2v 'M' = if ((both isAtDia (not . isRel))  distF) 
+                 c2v 'M' = if (family distF == AtnDiaF)
                                then 1
                                else 0
-                 c2v 'B' = if ( isAtBox distF )
+                 c2v 'B' = if ( family distF == AtnBoxF )
                                 then 1
                                 else 0
-                 c2v _   = error "Error in string specifying order for selection of given clause\n." 
+                 c2v _   = error "Error in string specifying order for selection of given clause\n."
                  distF   = C.distFormula c
 
-                           
+

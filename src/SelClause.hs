@@ -41,7 +41,7 @@ module SelClause (
     firstMatch,  -- makes a selection function given some boolean criteria
 
     -- manipulators
-    deleteDist,
+    deleteDist, splitByDist,
 
     -- observers
     isEmpty, size, contains, distFormula, nothingSelected,
@@ -129,7 +129,6 @@ deleteDist :: SelClause -> FastClause
 deleteDist (SC Nothing  c) = FC.deleteMax c
 deleteDist (SC (Just f) c) = FC.delete f c
 
-
 isEmpty :: SelClause -> Bool
 isEmpty (SC (Just _) _) = False
 isEmpty (SC Nothing  c) = FC.isEmpty c
@@ -144,6 +143,10 @@ contains (SC Nothing   c) f = FC.contains c f
 distFormula :: SelClause -> Formula
 distFormula (SC (Just f)  _) = f
 distFormula (SC Nothing   c) = FC.maxFormula c
+
+splitByDist :: SelClause -> (Formula, SimpleClause)
+splitByDist (SC (Just f) c) = (f, FC.toSimpleClause . FC.delete f $ c)
+splitByDist (SC Nothing  c) = (FC.maxFormula c, FC.toSimpleClause . FC.deleteMax $ c)
 
 nothingSelected :: SelClause -> Bool
 nothingSelected (SC Nothing _) = True

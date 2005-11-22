@@ -62,10 +62,12 @@ import Data.Map(Map)
 {- Imported Own Types -}
 
 import Base (commaSeparate, atLeastOne, both)
-import Formula (Formula, at, inputNom, taut, isSelfNeg, isAtFalse,
-                isTrue, isAtNeg, isComplementaryLiteralOf,
-                prefix, relation, removePrefix, isAtDia, at, diamond,
-                disj, removeModality, renameNominalsFormula)
+import FormulaFamily(FormulaFamily(..), isAtNegLit)
+import Formula (Formula, inputNom, at, diamond, disj, taut,
+                family, familyIs,
+                isComplementaryLiteralOf,
+                prefix, removePrefix, relation, removeModality,
+                renameNominalsFormula)
 
 {- Declared Types -}
 
@@ -94,17 +96,22 @@ renameNominalsClause n f cl =
          (n, f, emptyClause)
          cl
 
-emptyClause :: SimpleClause
-emptyClause = SC US.empty
-
-singletonClause :: Formula -> SimpleClause
-singletonClause = SC . US.single
-
 modifyFormulaSet :: (US.Set Formula -> US.Set Formula) -> SimpleClause -> SimpleClause
 modifyFormulaSet f = SC . f . asFormulaSet
 
+emptyClause :: SimpleClause
+emptyClause = SC US.empty
+
+{- Creates a singleton clause only if the formula is not trivially false
+   (the empty clause is generated, otherwise) -}
+singletonClause :: Formula -> SimpleClause
+singletonClause f = if family f == TrivFalse
+                        then emptyClause
+                        else SC . US.single $ f
+
+{- Adds a formula to the clause, only if is not trivially false -}
 add :: Formula -> SimpleClause -> SimpleClause
-add f = modifyFormulaSet (US.insert f)
+add f = if family f == TrivFalse then id else modifyFormulaSet (US.insert f)
 
 delete :: Formula -> SimpleClause -> SimpleClause
 delete f = modifyFormulaSet (US.delete f)
@@ -147,20 +154,21 @@ foldl f x = US.foldl f x . asFormulaSet
 
   - a SimpleClause cl
 
-  deletes from cl formulas of the form @_n -n,
-  and of the form (@n -T). Removes all formulas
-  if cl contains a tautology or two complementary
-  formulas. Furthermore, formulas of the form
+  If cl contains a tautology or two complementary
+  formulas, a singleton clause with a tautology
+  is returned. Furthermore, formulas of the form
   @_n<r>F_i (1 <= i <= k, F_i is not a nominal)
   are merged in a formula @_n<r>(F_1 v ... v F_k).
   This should avoid the generation of too many
   new nominals.
+
+  Observe that, by construction, no SimpleClause contain
+  formulas of the form @n -n nor @n -True
 -}
 normalizeClause :: SimpleClause -> SimpleClause
 normalizeClause cl
     | isTaut cl = singletonClause (at (inputNom 0) taut)
-    | otherwise = mergeDiamonds clNoFalseFormula
-    where clNoFalseFormula = filter (not . (atLeastOne isSelfNeg isAtFalse)) cl
+    | otherwise = mergeDiamonds cl
 
 
 {- isTaut: Given
@@ -171,9 +179,9 @@ normalizeClause cl
   formula of the form @_n Taut
 -}
 isTaut :: SimpleClause -> Bool
-isTaut cl = (any isTrue posFrs) || (any containsComp negFrs)
-            where (negFrs, posFrs)  = partition isAtNeg cl
-                  containsComp f    = any (f `isComplementaryLiteralOf`) posFrs
+isTaut cl = (any (familyIs TrivTrue) theRest) || (any containsComp atNegLits)
+            where (atNegLits, theRest)  = partition (isAtNegLit . family) cl
+                  containsComp f    = any (f `isComplementaryLiteralOf`) theRest
 
 {- mergeDiamonds: Given
 
@@ -188,11 +196,11 @@ mergeDiamonds cl = fold mergeDiaAdd emptyClause cl
 
 
 mergeDiaAdd f cl
-    | isAtDia f && diaInClause = add f' clNoDia
-    | otherwise                = add f cl
+    | familyIs AtnDiaF f && diaInClause = add f' clNoDia
+    | otherwise                          = add f cl
     where n                = prefix f
           r                = (relation . removePrefix) f
-          (clDia, clNoDia) = partition (both isAtDia matchingDiamond) cl
+          (clDia, clNoDia) = partition (both (familyIs AtnDiaF) matchingDiamond) cl
           diaInClause      = (not . isEmpty) clDia
           b                = US.minElem . asFormulaSet $ clDia
           f'               = at n (diamond r (disj (removeDia f) (removeDia b)))
