@@ -27,7 +27,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module FormulaFamily(FormulaFamily(..), isAtNegLit, isInLIT_P)
+module FormulaFamily(FormulaFamily(..), fullRange, isAtNegLit, isInLIT_P)
 
 where
 
@@ -46,6 +46,9 @@ data FormulaFamily = AtnP          -- @n p
                    | TrivTrue      -- @n T, @n n
                    | TrivFalse     -- @n -T, @n -n
         deriving (Eq, Ord, Ix, Show)
+
+fullRange :: (FormulaFamily, FormulaFamily)
+fullRange = (AtnP, TrivFalse)
 
 isAtNegLit :: FormulaFamily -> Bool
 isAtNegLit AtnNotP = True

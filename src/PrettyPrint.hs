@@ -29,7 +29,7 @@ USA.
 module PrettyPrint (
 
     -- Print Functions
-    mprintState,
+    logState,
 
     -- Print Functions for Resolution Rules
     logConsequentForBinaryRule, logConsequentsForBinaryRule,
@@ -42,7 +42,7 @@ module PrettyPrint (
 --    mprintSaturatedSet,
 
     -- Print Given
-    mprintGiven
+    logGivenClause, logPremiseSubsumption
 
 ) where
 
@@ -51,7 +51,7 @@ import Control.Monad (when)
 import SimpleClause(SimpleClause)
 import qualified SimpleClause as SimpCl hiding (SimpleClause)
 
-import ClauseRepository(TaggedClause, ClauseId, printClauseRepository)
+import ClauseRepository(TaggedClause, ClauseId, tag, printClauseRepository)
 
 import Statistics(Statistics, printOutAllMetrics', printOutInspectionMetrics)
 
@@ -61,16 +61,23 @@ import LR
 
 -- import IO(hPrint, hClose, openFile, IOMode(WriteMode))
 
-mprintGiven :: TaggedClause -> HLRMonad ()
-mprintGiven cl =
+logGivenClause :: TaggedClause -> HLRMonad ()
+logGivenClause cl =
     do
         logRules <- mshowLogRules
-        if logRules
-          then do
+        when logRules $ do
             mOut "Given: "
-            mprintTaggedClause cl
+            mOut . show $ cl
             mOut "\n\n"
-          else return ()
+
+logPremiseSubsumption :: TaggedClause -> HLRMonad()
+logPremiseSubsumption cl =
+    do
+        logRules <- mshowLogRules
+        when logRules $ do
+            mOut "Premise "
+            mOut . show . tag $ cl
+            mOut " was subsumed!\n\n"
 
 printBinaryRuleHeader :: RuleId -> ClauseId -> ClauseId -> HLRMonad ()
 printBinaryRuleHeader ruleId mainPremiseId sidePremiseId =
@@ -88,7 +95,7 @@ printUnaryRuleHeader ruleId mainPremiseId =
         mOut .show $ ruleId
         mOut " (by "
         mOut . show $ mainPremiseId
-        mOut ") :"      
+        mOut ") :"
 
 logConsequentForBinaryRule :: RuleId -> ClauseId -> ClauseId -> SimpleClause -> HLRMonad ()
 logConsequentForBinaryRule ruleId mainPremiseId sidePremiseId consequent =
@@ -172,15 +179,12 @@ mprintSaturatedSet =
    the current statistics if necessary
 -}
 
-mprintState ::  HLRMonad ()
-mprintState = do
-                  logState <- mshowLogState
-                  when ( logState ) $ do
-                      mOut "---------------\n"
-                      liftClauseRep $ printClauseRepository
-                      mOut "---------------\n"
-                  liftStats $ printOutInspectionMetrics
-
-mprintTaggedClause :: TaggedClause -> HLRMonad ()
-mprintTaggedClause tc = mOut $! show tc
-
+logState ::  HLRMonad ()
+logState =
+    do
+        logState <- mshowLogState
+        when logState $ do
+            mOut "---------------\n"
+            liftClauseRep printClauseRepository
+            mOut "---------------\n"
+        liftStats printOutInspectionMetrics

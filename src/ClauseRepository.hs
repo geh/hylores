@@ -53,8 +53,9 @@ module ClauseRepository (
 
 import Control.Monad.State (MonadState, MonadIO, get, gets, put, liftIO, unless)
 
+
 {- Imported Own Types -}
-import Base(qsortf,printCommaSeparateHdr)
+import Base(qsortf, filterFirst, printCommaSeparateHdr)
 
 import Formula
 
@@ -72,7 +73,7 @@ import qualified ComplClauseSet as CCS hiding (ComplClauseSet, ComplexityParamSt
                                                ClauseId, Maybe2(..))
 
 import InUseClauseSet(InUseClauseSet)
-import qualified InUseClauseSet as IUCS hiding (InUseClauseSet)
+import qualified InUseClauseSet as IUCS(newSet, add, remove, clausesByFamily, toList, showSave)
 
 import OrderedTree
 
@@ -195,25 +196,27 @@ sizeOfNew = gets $ length . new
   subsumed clauses are discarded.
 -}
 newToClauses :: ClauseRepository ()
-newToClauses = do
-                   cr <- get
-                   let newAsFastCl       = map (FastCl.fromSimpleClause $ formRep cr) (new cr)
-                   let sizeCmp cl1 cl2   = compare (FastCl.size cl1) (FastCl.size cl2)
-                   let sortedNewAsFastCl = qsortf sizeCmp newAsFastCl
-                   put cr{new =[]}
-                   sequence_ (map addToClauses sortedNewAsFastCl)
+newToClauses =
+    do
+        cr <- get
+        let newAsFastCl       = map (FastCl.fromSimpleClause $ formRep cr) (new cr)
+        let sizeCmp cl1 cl2   = compare (FastCl.size cl1) (FastCl.size cl2)
+        let sortedNewAsFastCl = qsortf sizeCmp newAsFastCl
+        put cr{new =[]}
+        mapM_ addToClauses sortedNewAsFastCl
 
 addToClauses :: FastClause -> ClauseRepository ()
-addToClauses cl = do
-                      test <- subsumes cl
-                      unless test $
-                          do
-                              cr <- get
-                              let next     = (nextClId cr) + 1
-                              let taggedCl = CCS.taggedClause next (SelCl.fromFastClause (selFunc cr) cl)
-                              let c'       = CCS.add taggedCl (clauses cr)
-                              let otl'     = insertOTL (subsTree cr) cl
-                              put cr{clauses= c', subsTree = otl', nextClId = next}
+addToClauses cl =
+    do
+        test <- subsumes cl
+        unless test $ do
+            cr <- get
+            let next     = (nextClId cr) + 1
+            let taggedCl = CCS.taggedClause next (SelCl.fromFastClause (selFunc cr) cl)
+            let c'       = CCS.add taggedCl (clauses cr)
+            let otl'     = insertOTL (subsTree cr) cl
+            put cr{clauses= c', subsTree = otl', nextClId = next}
+
 
 
 {- nothingInClauses: Given
@@ -234,11 +237,12 @@ nothingInClauses = gets (CCS.isEmpty . clauses)
   the complexity string) and removes it from Clauses
 -}
 minInClauses :: ClauseRepository TaggedClause
-minInClauses = do
-                   cr <- get
-                   let Just2 tc c' = CCS.minView (clauses cr)
-                   put cr{clauses = c'}
-                   return tc
+minInClauses =
+    do
+        cr <- get
+        let Just2 tc c' = CCS.minView (clauses cr)
+        put cr{clauses = c'}
+        return tc
 
 
 {- oldestInClauses: Given
@@ -248,11 +252,12 @@ minInClauses = do
   returns the oldest clause in the Clauses set and removes it from Clauses
 -}
 oldestInClauses :: ClauseRepository TaggedClause
-oldestInClauses = do
-                      cr <- get
-                      let Just2 tc c' = CCS.oldView (clauses cr)
-                      put cr{clauses = c'}
-                      return tc
+oldestInClauses =
+    do
+        cr <- get
+        let Just2 tc c' = CCS.oldView (clauses cr)
+        put cr{clauses = c'}
+        return tc
 
 -------------------------------------------------------------------------------
 -- InUse clauses set                                                         --
@@ -268,10 +273,11 @@ oldestInClauses = do
   added to the ordered tree list)
 -}
 addToInUse :: TaggedClause -> ClauseRepository ()
-addToInUse tc = do
-                    cr <- get
-                    let iu' = IUCS.add tc (inUse cr)
-                    put cr{inUse = iu'}
+addToInUse tc =
+    do
+        cr <- get
+        let iu' = IUCS.add tc (inUse cr)
+        put cr{inUse = iu'}
 
 
 {- removeFromInUse: Given
@@ -283,23 +289,26 @@ addToInUse tc = do
   subsumed by another clause in cr, so we don't remove it from the ordered tree list.
 -}
 removeFromInUse :: TaggedClause -> ClauseRepository ()
-removeFromInUse tc = do
-                         cr <- get
-                         let iu' = IUCS.remove tc (inUse cr)
-                         put cr{inUse = iu'}
+removeFromInUse tc =
+    do
+        cr <- get
+        let iu' = IUCS.remove tc (inUse cr)
+        put cr{inUse = iu'}
 
 
 candidatesTo :: PremiseType -> RuleId -> ClauseRepository [TaggedClause]
-candidatesTo Main RES      = gets $ IUCS.candidatesToMainInRes . inUse
-candidatesTo Side RES      = gets $ IUCS.candidatesToAuxInRes . inUse
-candidatesTo Main BOX      = gets $ IUCS.candidatesToMainInBox . inUse
-candidatesTo Side BOX      = gets $ IUCS.candidatesToAuxInBox . inUse
-candidatesTo Main BOXRES   = candidatesTo Main BOX
-candidatesTo Side BOXRES   = error "Side premises for BOXREL are not stored!"
-candidatesTo Main PARAM    = gets $ IUCS.candidatesToMainInParam . inUse
-candidatesTo Side PARAM    = gets $ IUCS.candidatesToAuxInParam . inUse
-candidatesTo Main PARAMREL = candidatesTo Side BOX
-candidatesTo Side PARAMREL = candidatesTo Side PARAM
+candidatesTo Main R_ResP   = gets $ IUCS.clausesByFamily AtnNotP . inUse
+candidatesTo Side R_ResP   = gets $ IUCS.clausesByFamily AtnP    . inUse
+candidatesTo Main R_ResN   = gets $ IUCS.clausesByFamily Neqnm   . inUse
+candidatesTo Side R_ResN   = gets $ IUCS.clausesByFamily Eqnm    . inUse
+candidatesTo Main R_Box    = gets $ IUCS.clausesByFamily AtnBoxF . inUse
+candidatesTo Side R_Box    = gets $ IUCS.clausesByFamily Relnm   . inUse
+candidatesTo Main R_ResB   = gets $ IUCS.clausesByFamily AtnBoxF . inUse
+candidatesTo Side R_ResB   = error "Side premises for BOXREL are not stored!"
+candidatesTo Main R_Par    = gets $ concatMap snd . filterFirst ((Relnm ==) . fst) . IUCS.toList . inUse
+candidatesTo Side R_Par    = gets $ IUCS.clausesByFamily Eqnm    . inUse
+candidatesTo Main R_ParRel = gets $ IUCS.clausesByFamily Relnm   . inUse
+candidatesTo Side R_ParRel = gets $ IUCS.clausesByFamily Eqnm    . inUse
 candidatesTo pt   rule     = error $ "Unexpected request 'candidatesTo " ++ (show pt) ++ " " ++ (show rule) ++ "'!"
 
 -------------------------------------------------------------------------------
@@ -336,29 +345,43 @@ asIFormula f = gets (\cr -> FR.getIndex (formRep cr) f)
 -------------------------------------------------------------------------------
 
 printClauseRepository :: ClauseRepositoryIO ()
-printClauseRepository  = do
-                             printNew
-                             liftIO $ putStr "\n"
-                             printClauses
-                             liftIO $ putStr "\n"
-                             printInUse
-                             liftIO $ putStr "\n"
+printClauseRepository  =
+    do
+        printNew
+        liftIO $ putStr "\n"
+        printClauses
+        liftIO $ putStr "\n"
+        printInUse
+        liftIO $ putStr "\n"
 
 printNew :: ClauseRepositoryIO ()
-printNew = do
-             cr <- get
-             liftIO $ printCommaSeparateHdr "New: { " (new cr)
-             liftIO $ putStr " }"
+printNew =
+    do
+        cr <- get
+        liftIO $ printCommaSeparateHdr "New: { " (new cr)
+        liftIO $ putStr " }"
 
 printClauses :: ClauseRepositoryIO ()
-printClauses = do
-                   cr <- get
-                   liftIO $ putStr $ show (clauses cr)
+printClauses = get >>= liftIO . print . clauses
+
+
+printFamily :: FormulaFamily -> [TaggedClause] -> IO ()
+printFamily fam clauses =
+    do
+        putStr "    "
+        putStr . show $ fam
+        putStr ": { "
+        mapM_ (\cl -> print cl >> putStr "\n            ") clauses
+        putStr "}\n"
 
 printInUse :: ClauseRepositoryIO ()
-printInUse = do
-                cr <- get
-                liftIO $ putStr $ show (inUse cr)
+printInUse =
+    do
+        inUseClauses <- gets $ IUCS.toList . inUse
+        liftIO $ putStr "InUse: {\n"
+        liftIO $ mapM_ (uncurry printFamily) inUseClauses
+        liftIO $ putStr "}"
+
 
 showSave :: ClauseRepository String
 showSave = gets (IUCS.showSave . inUse)

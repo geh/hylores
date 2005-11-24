@@ -61,7 +61,8 @@ import Base(commaSeparateHdr)
 import Formula(FormulaFamily(..), family, countAtoms, formulaDepth, level, prefix)
 
 import SelClause(SelClause)
-import qualified SelClause as C hiding (SelClause)
+import qualified SelClause as C(size, fold, distFormula)
+
 
 {- Declared Types -}
 

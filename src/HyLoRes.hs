@@ -52,8 +52,8 @@ import Statistics(initialStatisticsStateFor)
 import ClauseRepository(initialClauseRepositoryFor,addAllToNew,newToClauses)
 import LR
 import Statistics(Statistics)
-import Resolve
-import PrettyPrint
+import Resolve(solve, Result(..))
+import PrettyPrint(printUnsat, printSat, printTimeout, printFinalStatistics)
 import CommandLine
 
 {- Timeout code -}

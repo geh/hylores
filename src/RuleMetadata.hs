@@ -35,11 +35,16 @@ where
 
 import Data.Ix
 
-data RuleId = DIS | CON |
-              RES | BOXRES |
-              BOX | DIA |
-              PARAM | PARAMREL |
-              ARR
+data RuleId = R_ResP     -- Resolution on propositions
+            | R_ResN     -- Resolution on nominals
+            | R_ResB     -- Resolution on boxes
+            | R_Box      -- ([r]) rule
+            | R_Dia      -- (<r>) rule (using nom function)
+            | R_Down     -- Down arrow elimination
+            | R_Par      -- Plan (ordered) paramodulation (on labels)
+            | R_ParRel   -- Paramodulation for relations
+            | R_Disj     -- Disjunction elimination
+            | R_Conj     -- Conjunction elimination
         deriving(Eq, Ord, Ix, Show)
 
 data PremiseType = Main | Side

@@ -46,9 +46,11 @@ module Fmap (
 
 where
 
-import FormulaFamily(isAtNegLit)
-import Formula
 import FiniteMap
+
+import FormulaFamily(isAtNegLit)
+import Formula(Formula, neg, family)
+
 
 type FormLookupTable = FiniteMap IFormula Formula
 type KeyLookupTable = FiniteMap  Formula IFormula

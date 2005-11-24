@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- CommandLine.hs:                                -- 
+-- CommandLine.hs:                                --
 -- Functions that handle command line processing  --
 -- and presentation
 --                                                --
@@ -16,25 +16,25 @@ This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
 as published by the Free Software Foundation; either version 2
 of the License, or (at your option) any later version.
- 
+
 This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
- 
+
 You should have received a copy of the GNU General Public License
 along with this program; if not, write to the Free Software
 Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
--} 
+-}
 
 module CommandLine (
     CmdLineParams,
-    
+
     showHelp, parseParams, getConf, initialParams,
-    
-    paramsOk, 
-    filename, 
+
+    paramsOk,
+    filename,
     logState, logRules, saveSat,
     complexityStr, selFuncStr,
     maxtimeout, configureMetrics
@@ -49,29 +49,29 @@ import Clexer(cLexer)
 import Statistics
 
 data CmdLineParams = CLP {
-           paramsOk      :: Bool, 
-           filename      :: String, 
-           logState      :: Bool, 
-           logRules      :: Bool, 
-           saveSat       :: Bool, 
-           complexityStr :: ComplexityParamStr, 
-           selFuncStr    :: SelFuncString, 
+           paramsOk      :: Bool,
+           filename      :: String,
+           logState      :: Bool,
+           logRules      :: Bool,
+           saveSat       :: Bool,
+           complexityStr :: ComplexityParamStr,
+           selFuncStr    :: SelFuncString,
            maxtimeout    :: Integer,
            statsStr      :: String
          } deriving (Show)
 
 initialParams :: CmdLineParams
-initialParams = CLP {paramsOk = False, 
-                     filename = "no file name", 
-                     logState = False, 
-                     logRules = False, 
+initialParams = CLP {paramsOk = False,
+                     filename = "no file name",
+                     logState = False,
+                     logRules = False,
                      saveSat = False,
-                     complexityStr = "sDMBLV", 
-                     selFuncStr = "dboan", 
+                     complexityStr = "sDMBLV",
+                     selFuncStr = "dboan",
                      maxtimeout = 0,
                      statsStr = "rgG:0:ac"}
 
-initialParamsStr = 
+initialParamsStr =
   "% This is the default configuration file for hylores\n" ++
   "% Possible valriables to set are:\n" ++
   "% Filename = [file of the formula to resolve]\n" ++
@@ -168,7 +168,7 @@ getConf p =
 
 showHelp :: IO ()
 
-showHelp = putStrLn ("HyLoRes 2.0\n" ++
+showHelp = putStrLn ("HyLoRes 2.1\n" ++
      "C. Areces, D.Gorin and J. Heguiabehere. (c) 2002-2005.\n\n" ++
      "Usage: hylores -f file_name [-t <t>|-o <c>|-sf <f>|-ss|-st <s>|-r|-s]\n\n" ++
      "-t secs   : Timeout in seconds.\n" ++
@@ -192,7 +192,7 @@ metrics = [('g',rawClausesGenerated),
            ('a',averageGivenClauseSize)]
 
 parseStats :: String -> Maybe (String, Maybe (Int, String))
-parseStats s  
+parseStats s
     | allMetricsExist fmIds &&
       (null opIms ||
        if (null inter)

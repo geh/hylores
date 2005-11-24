@@ -1,9 +1,8 @@
 ----------------------------------------------------
 --                                                --
 -- InUseClauseSet.hs:                             --
--- A set of TaggedClauses classified by the role  --
--- each clause can take in an inference. Also     --
--- contains information to block the DIA rule     --
+-- A set of TaggedClauses classified by the       --
+-- family of the distinguished formula            --
 --                                                --
 ----------------------------------------------------
 
@@ -28,7 +27,6 @@ along with this program; if not, write to the Free Software
 Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
-
 module InUseClauseSet (
     -- types
     InUseClauseSet,
@@ -40,186 +38,89 @@ module InUseClauseSet (
     add, remove,
 
     -- observers
-    candidatesToMainInRes, candidatesToAuxInRes,
-    candidatesToMainInParam, candidatesToAuxInParam,
-    candidatesToMainInBox, candidatesToAuxInBox,
+    clausesByFamily, toList, allClauses,
 
     --other
-    InUseClauseSet.showSave
+    showSave
 
 ) where
 
-import qualified Data.Map as Map (Map, empty)
+import Data.Map(Map)
+import qualified Data.Map as Map(empty, insertWith, adjust, findWithDefault, toList, elems)
 
-import List(intersperse)
+import Data.List(intersperse)
 
-{- Imported Own Types -}
-import Formula(Formula, FormulaFamily(..), family)
+import Base(filterFirst)
 
-import RulePremises (RulePremises,
-                     auxPremises,
-                     removeAuxPremise,
-                     addAuxPremise,
-                     mainPremises,
-                     removeMainPremise,
-                     addMainPremise,
-                     emptyRP,
-                     toListOfClauses)
-import qualified SelClause as SC
-import ComplClauseSet(TaggedClause, asSelClause)
+import FormulaFamily(FormulaFamily)
+import Formula(Formula, family)
 
-import SimpleClause(SimpleClause, showSave, renameNominalsClause)
+import SelClause(distFormula, toSimpleClause)
+import ComplClauseSet(TaggedClause, tag, asSelClause)
 
-data InUseClauseSet = IU {
-                          resRule   :: RulePremises,   -- RES rule (except those that also param aux)
-                          paramRule :: RulePremises,   -- PARAM rule
-                          boxRule   :: RulePremises    -- BOX rule
-                         }
+import SimpleClause(SimpleClause)
+import qualified SimpleClause as SC(showSave, renameNominalsClause)
+
+newtype InUseClauseSet = IU (Map FormulaFamily [TaggedClause])
 
 
 newSet :: InUseClauseSet
-newSet = IU{resRule = emptyRP,
-            paramRule = emptyRP,
-            boxRule = emptyRP
-            }
+newSet = IU Map.empty
 
 {- add: Given
 
-  - a tagged clause tc
+  - a tagged clause cl
   - an InUseClauseSet cs
 
-  adds the given clause to the clause set (classifying it, and saving it in the
-  ordered tree structure). As a precondition, the new clause shouldn't be already
-  in the set.
+  adds the given clause to the clause set, indexed by the FormulaFamily
+  of the distinguished formula. As a precondition, the new clause
+  shouldn't be already in the set.
 -}
 add :: TaggedClause -> InUseClauseSet -> InUseClauseSet
-add tc cs = case family distF of
-                Eqnm    -> cs{paramRule = addX (paramRule cs)}
-                Neqnm   -> cs{resRule = addM (resRule cs)}
-                AtnP    -> cs{resRule = addX (resRule cs)}
-                AtnNotP -> cs{resRule = addM (resRule cs)}
-                Relnm   -> cs{boxRule = addX (boxRule cs)}
-                AtnBoxF -> cs{boxRule = addM (boxRule cs)}
-                _       -> cs
-     where distF = SC.distFormula . asSelClause $ tc
-           addM  = addMainPremise tc
-           addX  = addAuxPremise tc
+add cl (IU cs) = IU $ Map.insertWith (const (cl:)) distFamily [cl] cs
+    where distFamily = family . distFormula . asSelClause $ cl
 
 {- remove: Given
 
-  - a tagged clause tc
+  - a tagged clause cl
   - an InUseClauseSet cs
 
-  removes tc from cs, if present
+  removes from cs the (first) clause with a tag matching cl's, if any.
 -}
 remove :: TaggedClause -> InUseClauseSet -> InUseClauseSet
-remove tc cs = case family distF of
-                   Eqnm    -> cs{paramRule = removeX (paramRule cs)}
-                   Neqnm   -> cs{resRule = removeM (resRule cs)}
-                   AtnP    -> cs{resRule = removeX (resRule cs)}
-                   AtnNotP -> cs{resRule = removeM (resRule cs)}
-                   Relnm   -> cs{boxRule = removeX (boxRule cs)}
-                   AtnBoxF -> cs{boxRule = removeM (boxRule cs)}
-                   _       -> cs
-     where distF    = SC.distFormula . asSelClause $ tc
-           removeM  = removeMainPremise tc
-           removeX  = removeAuxPremise tc
+remove cl (IU cs) = IU $ Map.adjust removeFirstMatch distFamily cs
+    where removeFirstMatch = filterFirst ((tagCl ==) . tag)
+          distFamily       = family . distFormula . asSelClause $ cl
+          tagCl            = tag cl
 
+{- clausesByFamily: Given
 
-
-{- candidatesToMainInRes: Given
-
+  - a formula family fam
   - an InUseClauseSet cs
 
-  returns the list of tagged clauses in cs that can be a main
-  premise of the RES rule.
--}
-candidatesToMainInRes :: InUseClauseSet -> [TaggedClause]
-candidatesToMainInRes cs = mainPremises (resRule cs)
+  returns a list with all the clauses whose distinguished formula belongs to
+  the family fam -}
+clausesByFamily :: FormulaFamily -> InUseClauseSet -> [TaggedClause]
+clausesByFamily fam (IU cs) = Map.findWithDefault [] fam cs
 
 
-{- candidatesToAuxInRes: Given
+allClauses :: InUseClauseSet -> [TaggedClause]
+allClauses (IU cs) = concat . Map.elems $ cs
 
-  - an InUseClauseSet cs
-
-  returns the list of tagged clauses in cs that can be an
-  auxiliary premise of the RES rule.
--}
-candidatesToAuxInRes :: InUseClauseSet -> [TaggedClause]
-candidatesToAuxInRes cs = (auxPremises (resRule cs)) ++ (auxPremises (paramRule cs))
-
-
-{- candidatesToMainInParam: Given
-
-  - an InUseClauseSet cs
-
-  returns the list of tagged clauses in cs that can be a
-  main premise of the PARAM rule.
--}
-candidatesToMainInParam :: InUseClauseSet -> [TaggedClause]
-candidatesToMainInParam cs = mr++ar++ap++mb++ab
-    where mr = mainPremises (resRule cs)
-          ar = auxPremises (resRule cs)
-          ap = auxPremises (paramRule cs)
-          mb = mainPremises (boxRule cs)
-          ab = auxPremises (boxRule cs)
-
-{- candidatesToAuxInParam: Given
-
-  - an InUseClauseSet cs
-
-  returns the list of tagged clauses in cs that can be an
-  auxiliary premise of the PARAM rule.
--}
-candidatesToAuxInParam :: InUseClauseSet -> [TaggedClause]
-candidatesToAuxInParam cs = auxPremises (paramRule cs)
-
-
-{- candidatesToMainInBox: Given
-
-  - an InUseClauseSet cs
-
-  returns the list of tagged clauses in cs that can be a main
-  premise of the BOX rule.
--}
-candidatesToMainInBox :: InUseClauseSet -> [TaggedClause]
-candidatesToMainInBox cs = mainPremises (boxRule cs)
-
-
-{- candidatesToAuxInBox: Given
-
-  - an InUseClauseSet cs
-
-  returns the list of tagged clauses in cs that can be an
-  auxiliary premise of the BOX rule.
--}
-candidatesToAuxInBox :: InUseClauseSet -> [TaggedClause]
-candidatesToAuxInBox cs = auxPremises (boxRule cs)
-
-
-instance Show InUseClauseSet
-    where show cs = "InUse:" ++
-                    "\n  RES:\n" ++ (show (resRule cs)) ++
-                    "\n  PAR:\n" ++ (show (paramRule cs)) ++
-                    "\n  BOX:\n" ++ (show (boxRule cs)) ++ "\n"
-
-
-toListOfClauses :: InUseClauseSet -> [SimpleClause]
-toListOfClauses cs = (RulePremises.toListOfClauses (resRule cs)) ++
-                     (RulePremises.toListOfClauses (paramRule cs)) ++
-                     (RulePremises.toListOfClauses (boxRule cs))
+toList :: InUseClauseSet -> [(FormulaFamily, [TaggedClause])]
+toList (IU cs) = Map.toList cs
 
 showSave :: InUseClauseSet -> String
-showSave cs = let
-              lc = InUseClauseSet.toListOfClauses cs
-              lc' = renameNominals (-1) Map.empty lc
-              in "begin\n" ++
-                 (concat (intersperse ";\n" (map (SimpleClause.showSave) lc'))) ++
-                 "\nend\n"
+showSave cs = "begin\n" ++
+              (concat (intersperse ";\n" (map (SC.showSave) lc'))) ++
+              "\nend\n"
+    where lc  = map (toSimpleClause . asSelClause) .  allClauses $ cs
+          lc' = renameNominals (-1) Map.empty lc
 
-renameNominals :: Int -> Map.Map Formula Int -> [SimpleClause] -> [SimpleClause]
+
+renameNominals :: Int -> Map Formula Int -> [SimpleClause] -> [SimpleClause]
 renameNominals _ _ [] = []
 renameNominals n f (cl:lcl) = let
-                               (nn, fn, cln) = renameNominalsClause n f cl
+                               (nn, fn, cln) = SC.renameNominalsClause n f cl
                                in cln:(renameNominals nn fn lcl)
 
