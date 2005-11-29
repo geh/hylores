@@ -38,7 +38,7 @@ module InUseClauseSet (
     add, remove,
 
     -- observers
-    clausesByFamily, toList, allClauses,
+    clausesByFamily, clausesByFamilies, toList, allClauses,
 
     --other
     showSave
@@ -103,6 +103,8 @@ remove cl (IU cs) = IU $ Map.adjust removeFirstMatch distFamily cs
 clausesByFamily :: FormulaFamily -> InUseClauseSet -> [TaggedClause]
 clausesByFamily fam (IU cs) = Map.findWithDefault [] fam cs
 
+clausesByFamilies :: [FormulaFamily] -> InUseClauseSet -> [TaggedClause]
+clausesByFamilies families iu = concatMap (flip clausesByFamily iu) families
 
 allClauses :: InUseClauseSet -> [TaggedClause]
 allClauses (IU cs) = concat . Map.elems $ cs

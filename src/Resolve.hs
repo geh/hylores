@@ -122,21 +122,31 @@ clauseHandler :: Bool -> Array FormulaFamily (RuleRunner b)
 clauseHandler actHybr = array fullRange $ map (\x -> (x, runnerFor actHybr x)) (range fullRange)
 
 runnerFor :: Bool -> FormulaFamily -> RuleRunner b
-runnerFor False AtnP      =  resPropRule `ranWithGivenAs` Side
-runnerFor True  AtnP      = (resPropRule `ranWithGivenAs` Side) `andThen` (paramRule    `ranWithGivenAs` Main)
-runnerFor False AtnNotP   =  resPropRule `ranWithGivenAs` Main
-runnerFor True  AtnNotP   = (resPropRule `ranWithGivenAs` Main) `andThen` (paramRule    `ranWithGivenAs` Main)
-runnerFor _     Eqnm      = (resNomRule  `ranWithGivenAs` Side) `andThen` (paramRule    `ranWithGivenAs` Main) `andThen`
-                            (paramRule   `ranWithGivenAs` Side) `andThen` (paramRelRule `ranWithGivenAs` Side)
-runnerFor _     Neqnm     = (resNomRule  `ranWithGivenAs` Main) `andThen` (paramRule    `ranWithGivenAs` Main)
-runnerFor False Relnm     =  boxRule     `ranWithGivenAs` Side
-runnerFor True  Relnm     = (boxRule     `ranWithGivenAs` Side) `andThen` (paramRelRule `ranWithGivenAs` Main)
-runnerFor _     AtnDiaF   = (resBoxRule  `ranWithGivenAs` Side) `andThen` (withNoSidePremise diaRule)
-runnerFor False AtnBoxF   =  boxRule     `ranWithGivenAs` Main
-runnerFor True  AtnBoxF   = (boxRule     `ranWithGivenAs` Main) `andThen` (paramRule    `ranWithGivenAs` Main)
-runnerFor _     AtnDownF  =  withNoSidePremise downRule
-runnerFor _     AtnDisjF  =  withNoSidePremise disjRule
-runnerFor _     AtnConjF  =  withNoSidePremise conjRule
+runnerFor False AtnP      = (resPropRule      `ranWithGivenAs` Side)
+runnerFor True  AtnP      = (resPropRule      `ranWithGivenAs` Side) `andThen`
+                            (paramPropLitRule `ranWithGivenAs` Main)
+runnerFor False AtnNotP   = (resPropRule      `ranWithGivenAs` Main)
+runnerFor True  AtnNotP   = (resPropRule      `ranWithGivenAs` Main) `andThen`
+                            (paramPropLitRule `ranWithGivenAs` Main)
+runnerFor _     Eqnm      = (resNomRule       `ranWithGivenAs` Side) `andThen`
+                            (paramNomLitRules `ranWithGivenAs` Main) `andThen`
+                            (paramNomLitRules `ranWithGivenAs` Side) `andThen`
+                            (paramPropLitRule `ranWithGivenAs` Side) `andThen`
+                            (paramBoxRules    `ranWithGivenAs` Side) `andThen`
+                            (paramRelRules    `ranWithGivenAs` Side)
+runnerFor _     Neqnm     = (resNomRule       `ranWithGivenAs` Main) `andThen`
+                            (paramNomLitRules `ranWithGivenAs` Main)
+runnerFor False Relnm     = (boxRule          `ranWithGivenAs` Side)
+runnerFor True  Relnm     = (boxRule          `ranWithGivenAs` Side) `andThen`
+                            (paramRelRules    `ranWithGivenAs` Main)
+runnerFor _     AtnDiaF   = (resBoxRule       `ranWithGivenAs` Side) `andThen`
+                            (withNoSidePremise diaRule)
+runnerFor False AtnBoxF   = (boxRule          `ranWithGivenAs` Main)
+runnerFor True  AtnBoxF   = (boxRule          `ranWithGivenAs` Main) `andThen`
+                            (paramBoxRules    `ranWithGivenAs` Main)
+runnerFor _     AtnDownF  = (withNoSidePremise downRule)
+runnerFor _     AtnDisjF  = (withNoSidePremise disjRule)
+runnerFor _     AtnConjF  = (withNoSidePremise conjRule)
 runnerFor _     TrivTrue  =  const . return . APPLIED $ True -- The "true" clause is trivially subsumed!
 runnerFor _     TrivFalse =  error "Given clause contains a false formula!"
 

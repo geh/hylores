@@ -43,11 +43,13 @@ module Rules(
     resPropRule, resNomRule, resBoxRule,
     boxRule, diaRule, downRule,
     disjRule, conjRule,
-    paramRule, paramRelRule
+    paramPropLitRule, paramNomLitRules,
+    paramBoxRules, paramRelRules
 
 ) where
 
-import Data.Maybe(isJust, fromJust)
+import Control.Monad(guard)
+import Data.Maybe(isJust, fromJust, maybeToList, fromMaybe)
 
 import RuleMetadata
 
@@ -55,8 +57,8 @@ import Formula(Formula, FormulaFamily(..), familyIs,
                at, neg, diamond, nom, relation,
                invToNom, toNom, isInputNom,
                admOrdCmp,
-               prefix, removePrefix,
-               targetNom, replaceNom,
+               prefix, removePrefix, targetNom,
+               hasNom, replaceNom,
                isComplementaryLiteralOf,
                boxConsequent, arrConsequent,
                splitDia,
@@ -210,7 +212,7 @@ disjRuleImpl mainP =
         return U_RULE_APPLIED{emptyClauseWasDerivedU = isEmpty consequent}
 
 
-{------------- The rule for disjunctions ------------}
+{------------- The rule for conjunctions ------------}
 conjRule :: UnaryRule
 conjRule = UnaryRule{unaryRuleId = R_Conj, runUnaryRule = conjRuleImpl}
 
@@ -225,77 +227,163 @@ conjRuleImpl mainP =
         return U_RULE_APPLIED{emptyClauseWasDerivedU = isEmpty mainP' &&
                                                        any isEmpty consequents}
 
-{------------ The rule for "label" paramodulation (i.e. paramodulation restricted to labels) -------}
-paramRule :: BinaryRule
-paramRule = BinaryRule{binaryRuleId = R_Par, runBinaryRule = paramRuleImpl}
+{-=============== Paramodulation rules begin here ==============-}
 
-paramRuleImpl :: BinaryRuleImplementation
-paramRuleImpl mainP sideP =
+type Paramodulator = Formula -> Formula -> Maybe Formula
+
+doFullParam :: Paramodulator
+doFullParam distMain distSide =
+    do
+        let prefixSide = prefix distSide
+        guard (hasNom prefixSide distMain)
+        return $ replaceNom prefixSide (targetNom distSide) distMain
+
+paramRuleSubsAndNonSubsImpl :: (RuleId, Paramodulator) -> (RuleId, Paramodulator) -> BinaryRuleImplementation
+paramRuleSubsAndNonSubsImpl subsParam nonSubsParam mainP sideP =
     do
         let (distMain, mainP') = splitByDist . asSelClause $ mainP
         let (distSide, sideP') = splitByDist . asSelClause $ sideP
-        let distMainIsEq       = familyIs Eqnm distMain
-        --
-        onlyIf (prefix distMain == prefix distSide &&
-                (not distMainIsEq ||    -- cheaper way of comparing the size of the formulas
-                 admOrdCmp (removePrefix distMain) (removePrefix distSide) == GT)) $ do
-            let newFormula = replaceNom (prefix distSide) (targetNom distSide) distMain
+        let mainIsSubsumed     = sideP' `subsetEq` mainP'
+        let (paramId, doParam) = if mainIsSubsumed then subsParam else nonSubsParam
+        paramodulatedFormula <- return $ doParam distMain distSide
+        onlyIf (isJust paramodulatedFormula) $ do
+            let newFormula = fromJust paramodulatedFormula
             let consequent = add newFormula (mainP' `union` sideP')
             --
-            liftClauseRep $ addToNew consequent
-            liftStats $ recordFiredRule R_Par [consequent]
-            logConsequentForBinaryRule R_Par (tag mainP) (tag sideP) consequent
+            liftClauseRep . addToNew $ consequent
+            liftStats $ recordFiredRule paramId [consequent]
+            logConsequentForBinaryRule paramId (tag mainP) (tag sideP) consequent
+            --
+            return B_RULE_APPLIED{mainPremiseWasSubsumed = mainIsSubsumed,
+                                    sidePremiseWasSubsumed = familyIs Eqnm distMain &&
+                                                            sideP' `contains` newFormula &&
+                                                            mainP' `subsetEq` sideP',
+                                    emptyClauseWasDerivedB = False}
+
+{----------- Ordered paramodulation on the labels of propositions -------------}
+paramPropLitRule :: BinaryRule
+paramPropLitRule = BinaryRule{binaryRuleId = R_ParP,
+                           runBinaryRule = paramPropRuleImpl}
+
+paramPropRuleImpl :: BinaryRuleImplementation
+paramPropRuleImpl mainP sideP =
+    do
+        let (distMain, mainP') = splitByDist . asSelClause $ mainP
+        let (distSide, sideP') = splitByDist . asSelClause $ sideP
+        --
+        onlyIf (prefix distMain == prefix distSide) $ do
+            let newFormula = at (targetNom distSide) (removePrefix distMain)
+            let consequent = add newFormula (mainP' `union` sideP')
+            --
+            liftClauseRep . addToNew $ consequent
+            liftStats $ recordFiredRule R_ParP [consequent]
+            logConsequentForBinaryRule R_ParP (tag mainP) (tag sideP) consequent
             --
             return B_RULE_APPLIED{mainPremiseWasSubsumed = sideP' `subsetEq` mainP',
-                                  sidePremiseWasSubsumed = distMainIsEq &&
-                                                           sideP' `contains` newFormula &&
-                                                           mainP' `subsetEq` sideP',
+                                  sidePremiseWasSubsumed = False,
                                   emptyClauseWasDerivedB = False}
 
 
-{------------ The rule for paramodulation of relations -------}
-{-  (decides the rule to use according to the main premise)  -}
-paramRelRule :: BinaryRule
-paramRelRule = BinaryRule{binaryRuleId = R_ParRel, runBinaryRule = paramRelRuleImpl}
+{------------ Ordered paramodulation on the labels of equalities or ------------}
+{------------   full paramodulation when main premise is subsumed   ------------}
+paramNomLitRules :: BinaryRule
+paramNomLitRules = BinaryRule{binaryRuleId = R_ParN,
+                              runBinaryRule = paramRuleSubsAndNonSubsImpl (R_ParSubsN, doParSubsN) (R_ParN, doParN)}
 
-paramRelRuleImpl :: BinaryRuleImplementation
-paramRelRuleImpl mainP sideP =
+doParN :: Paramodulator
+doParN distMain distSide =
     do
-        let (distMain, mainP') = splitByDist . asSelClause $ mainP
-        let (distSide, sideP') = splitByDist . asSelClause $ sideP
+        let prefixMain   = prefix distMain
+        let prefixSide   = prefix distSide
+        let unprefixMain = removePrefix distMain
+        let unprefixSide = removePrefix distSide
+        guard (prefixMain == prefixSide &&  admOrdCmp unprefixMain unprefixSide == GT)
+        return $ at (targetNom distSide) unprefixMain
+
+doParSubsN :: Paramodulator
+doParSubsN distMain distSide =
+    do
+        guard (admOrdCmp (removePrefix distMain) (removePrefix distSide) == GT)
+        doFullParam distMain distSide
+
+{------------ Ordered paramodulation on the labels of boxes or    ------------}
+{------------   full paramodulation when main premise is subsumed ------------}
+paramBoxRules :: BinaryRule
+paramBoxRules = BinaryRule{binaryRuleId = R_ParB,
+                          runBinaryRule = paramRuleSubsAndNonSubsImpl (R_ParSubsB, doFullParam) (R_ParB, doParB)}
+
+doParB :: Paramodulator
+doParB distMain distSide =
+    do
+        let prefixSide = prefix distSide
+        guard (prefixSide == prefix distMain)
+        return $ replaceNom prefixSide (targetNom distSide) distMain
+
+
+{-------- Special ordered paramodulation on the labels of relations ------}
+{--------      (extended when the main premise is subsumed)         ------}
+paramRelRules :: BinaryRule
+paramRelRules = BinaryRule{binaryRuleId = R_ParR,
+                           runBinaryRule = paramRelRulesImpl}
+
+paramRelRulesImpl :: BinaryRuleImplementation
+paramRelRulesImpl mainP sideP =
+    do
+        (_, mainP') <- return . splitByDist . asSelClause $ mainP
+        (_, sideP') <- return . splitByDist . asSelClause $ sideP
         --
-        onlyIf (prefix distMain == prefix distSide) $
-            if (isInputNom . targetNom $ distMain)
+        if sideP' `subsetEq` mainP'
             then
-                paramRuleImpl mainP sideP
-            else do
-                let (f1, f2)    = doParamRel distMain distSide
-                let theRest     = (mainP' `union` sideP')
-                let consequents = [add f1 theRest, add f2 theRest]
-                --
-                liftClauseRep $ addAllToNew consequents
-                liftStats $ recordFiredRule R_ParRel consequents
-                logConsequentsForBinaryRule R_ParRel (tag mainP) (tag sideP) consequents
-                --
-                return B_RULE_APPLIED{mainPremiseWasSubsumed =  sideP' `subsetEq` mainP',
-                                      sidePremiseWasSubsumed = (sideP' `contains` f1 ||
-                                                                sideP' `contains` f2) &&
-                                                                mainP' `subsetEq` sideP',
-                                      emptyClauseWasDerivedB = False}
+                paramRelRuleTwoConsequentsImpl True (R_ParSubsR, doParamSubsRel) mainP sideP
+            else
+                paramRelRuleTwoConsequentsImpl False (R_ParR, doParamRel) mainP sideP
 
-{- paramRelFormula: Given
 
-  - a formula of the form @_s t (an equality}
-  - a formula of the form @_s<>n (a relation) such that n is
-    not an input nominal
+paramRelRuleTwoConsequentsImpl :: Bool -> (RuleId, RelParamodulator) -> BinaryRuleImplementation
+paramRelRuleTwoConsequentsImpl mainIsSubsumed (ruleId, doParam) mainP sideP =
+    do
+        (distMain, mainP')  <- return . splitByDist . asSelClause $ mainP
+        (distSide, sideP')  <- return . splitByDist . asSelClause $ sideP
+        let paramodFormulas = doParam distMain distSide
+        --
+        onlyIf (isJust paramodFormulas) $ do
+            (f1, f2) <- return . fromJust $ paramodFormulas
+            let theRest     = (mainP' `union` sideP')
+            let consequents = add f1 theRest : (maybeToList $ fmap (flip add theRest) f2)
+            --
+            liftClauseRep $ addAllToNew consequents
+            liftStats $ recordFiredRule ruleId consequents
+            logConsequentsForBinaryRule ruleId (tag mainP) (tag sideP) consequents
+            --
+            return B_RULE_APPLIED{mainPremiseWasSubsumed =  mainIsSubsumed,
+                                  sidePremiseWasSubsumed = (sideP' `contains` f1 ||
+                                                            (fromMaybe False $ fmap (contains sideP') f2)) &&
+                                                            mainP' `subsetEq` sideP',
+                                  emptyClauseWasDerivedB = False}
 
-  returns the two formulas generated by the PARAM-REL rule
+type RelParamodulator = Formula -> Formula -> Maybe (Formula, Maybe Formula)
 
--}
-doParamRel :: Formula -> Formula -> (Formula,Formula)
-doParamRel rel eq = (at t (diamond r k), at n k)
-    where t  = targetNom eq
-          n  = targetNom rel
-          r  = (relation . removePrefix) rel
-          k  = nom k'
-          k' = toNom (at t ((removePrefix.invToNom) n))
+doParamRel :: RelParamodulator
+doParamRel rel eq =
+    do
+        let prefixEq  = prefix eq
+        let targetEq  = targetNom eq
+        let targetRel = targetNom rel
+        guard (prefix rel == prefixEq)
+        if isInputNom targetRel
+            then
+                return (replaceNom prefixEq targetEq rel, Nothing)
+            else
+                do
+                    let r = (relation . removePrefix) rel
+                    let k  = nom . toNom $ at targetEq (removePrefix . invToNom $ targetRel)
+                    return (at targetEq (diamond r k), Just $ at targetRel k)
+
+doParamSubsRel :: RelParamodulator
+doParamSubsRel rel eq
+    | prefixEq == prefix rel        = doParamRel rel eq
+    | prefixEq == targetNom rel &&
+      isInputNom targetEq           = return (replaceNom prefixEq targetEq rel, Nothing)
+    | otherwise                     = Nothing
+    where prefixEq = prefix eq
+          targetEq = targetNom eq

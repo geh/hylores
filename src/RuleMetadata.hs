@@ -41,8 +41,13 @@ data RuleId = R_ResP     -- Resolution on propositions
             | R_Box      -- ([r]) rule
             | R_Dia      -- (<r>) rule (using nom function)
             | R_Down     -- Down arrow elimination
-            | R_Par      -- Plan (ordered) paramodulation (on labels)
-            | R_ParRel   -- Paramodulation for relations
+            | R_ParP     -- Ordered paramodulation on (the labels of) propositions (literals)
+            | R_ParN     -- Ordered paramodulation on (the labels of) nominals (literals)
+            | R_ParSubsN -- Full ordered paramodulation on equalities when main premise is subsumed
+            | R_ParR     -- Ordered paramodulation on the labels of relations
+            | R_ParSubsR -- Extendend ordered paramodulations on relations when main premise is subsumed
+            | R_ParB     -- Ordered paramodulation on the labels of relations (but replacing inner nominals too)
+            | R_ParSubsB -- Full ordered paramodulation on boxes when main premise is subsumed
             | R_Disj     -- Disjunction elimination
             | R_Conj     -- Conjunction elimination
         deriving(Eq, Ord, Ix, Show)

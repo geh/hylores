@@ -55,7 +55,7 @@ import Control.Monad.State (MonadState, MonadIO, get, gets, put, liftIO, unless)
 
 
 {- Imported Own Types -}
-import Base(qsortf, filterFirst, printCommaSeparateHdr)
+import Base(qsortf, printCommaSeparateHdr)
 
 import Formula
 
@@ -73,7 +73,8 @@ import qualified ComplClauseSet as CCS hiding (ComplClauseSet, ComplexityParamSt
                                                ClauseId, Maybe2(..))
 
 import InUseClauseSet(InUseClauseSet)
-import qualified InUseClauseSet as IUCS(newSet, add, remove, clausesByFamily, toList, showSave)
+import qualified InUseClauseSet as IUCS(newSet, add, remove, clausesByFamily,
+                                        clausesByFamilies, toList, showSave)
 
 import OrderedTree
 
@@ -297,19 +298,23 @@ removeFromInUse tc =
 
 
 candidatesTo :: PremiseType -> RuleId -> ClauseRepository [TaggedClause]
-candidatesTo Main R_ResP   = gets $ IUCS.clausesByFamily AtnNotP . inUse
-candidatesTo Side R_ResP   = gets $ IUCS.clausesByFamily AtnP    . inUse
-candidatesTo Main R_ResN   = gets $ IUCS.clausesByFamily Neqnm   . inUse
-candidatesTo Side R_ResN   = gets $ IUCS.clausesByFamily Eqnm    . inUse
-candidatesTo Main R_Box    = gets $ IUCS.clausesByFamily AtnBoxF . inUse
-candidatesTo Side R_Box    = gets $ IUCS.clausesByFamily Relnm   . inUse
-candidatesTo Main R_ResB   = gets $ IUCS.clausesByFamily AtnBoxF . inUse
-candidatesTo Side R_ResB   = error "Side premises for BOXREL are not stored!"
-candidatesTo Main R_Par    = gets $ concatMap snd . filterFirst ((Relnm ==) . fst) . IUCS.toList . inUse
-candidatesTo Side R_Par    = gets $ IUCS.clausesByFamily Eqnm    . inUse
-candidatesTo Main R_ParRel = gets $ IUCS.clausesByFamily Relnm   . inUse
-candidatesTo Side R_ParRel = gets $ IUCS.clausesByFamily Eqnm    . inUse
-candidatesTo pt   rule     = error $ "Unexpected request 'candidatesTo " ++ (show pt) ++ " " ++ (show rule) ++ "'!"
+candidatesTo Main R_ResP = gets $ IUCS.clausesByFamily AtnNotP . inUse
+candidatesTo Side R_ResP = gets $ IUCS.clausesByFamily AtnP    . inUse
+candidatesTo Main R_ResN = gets $ IUCS.clausesByFamily Neqnm   . inUse
+candidatesTo Side R_ResN = gets $ IUCS.clausesByFamily Eqnm    . inUse
+candidatesTo Main R_Box  = gets $ IUCS.clausesByFamily AtnBoxF . inUse
+candidatesTo Side R_Box  = gets $ IUCS.clausesByFamily Relnm   . inUse
+candidatesTo Main R_ResB = gets $ IUCS.clausesByFamily AtnBoxF . inUse
+candidatesTo Side R_ResB = error "Side premises for BOXREL are not stored!"
+candidatesTo Main R_ParP = gets $ IUCS.clausesByFamilies [AtnP, AtnNotP] . inUse
+candidatesTo Side R_ParP = gets $ IUCS.clausesByFamily Eqnm    . inUse
+candidatesTo Main R_ParN = gets $ IUCS.clausesByFamilies [Eqnm, Neqnm]   . inUse
+candidatesTo Side R_ParN = gets $ IUCS.clausesByFamily Eqnm    . inUse
+candidatesTo Main R_ParB = gets $ IUCS.clausesByFamily AtnBoxF . inUse
+candidatesTo Side R_ParB = gets $ IUCS.clausesByFamily Eqnm    . inUse
+candidatesTo Main R_ParR = gets $ IUCS.clausesByFamily Relnm   . inUse
+candidatesTo Side R_ParR = gets $ IUCS.clausesByFamily Eqnm    . inUse
+candidatesTo pt   rule   = error $ "Unexpected request 'candidatesTo " ++ (show pt) ++ " " ++ (show rule) ++ "'!"
 
 -------------------------------------------------------------------------------
 -- Subsumption                                                               --
