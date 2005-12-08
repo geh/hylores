@@ -298,23 +298,28 @@ removeFromInUse tc =
 
 
 candidatesTo :: PremiseType -> RuleId -> ClauseRepository [TaggedClause]
-candidatesTo Main R_ResP = gets $ IUCS.clausesByFamily AtnNotP . inUse
-candidatesTo Side R_ResP = gets $ IUCS.clausesByFamily AtnP    . inUse
-candidatesTo Main R_ResN = gets $ IUCS.clausesByFamily Neqnm   . inUse
-candidatesTo Side R_ResN = gets $ IUCS.clausesByFamily Eqnm    . inUse
-candidatesTo Main R_Box  = gets $ IUCS.clausesByFamily AtnBoxF . inUse
-candidatesTo Side R_Box  = gets $ IUCS.clausesByFamily Relnm   . inUse
-candidatesTo Main R_ResB = gets $ IUCS.clausesByFamily AtnBoxF . inUse
-candidatesTo Side R_ResB = error "Side premises for BOXREL are not stored!"
-candidatesTo Main R_ParP = gets $ IUCS.clausesByFamilies [AtnP, AtnNotP] . inUse
-candidatesTo Side R_ParP = gets $ IUCS.clausesByFamily Eqnm    . inUse
-candidatesTo Main R_ParN = gets $ IUCS.clausesByFamilies [Eqnm, Neqnm]   . inUse
-candidatesTo Side R_ParN = gets $ IUCS.clausesByFamily Eqnm    . inUse
-candidatesTo Main R_ParB = gets $ IUCS.clausesByFamily AtnBoxF . inUse
-candidatesTo Side R_ParB = gets $ IUCS.clausesByFamily Eqnm    . inUse
-candidatesTo Main R_ParR = gets $ IUCS.clausesByFamily Relnm   . inUse
-candidatesTo Side R_ParR = gets $ IUCS.clausesByFamily Eqnm    . inUse
-candidatesTo pt   rule   = error $ "Unexpected request 'candidatesTo " ++ (show pt) ++ " " ++ (show rule) ++ "'!"
+candidatesTo pt rule = gets $ candidatesTo' pt rule . inUse
+
+candidatesTo' :: PremiseType -> RuleId -> InUseClauseSet -> [TaggedClause]
+candidatesTo' Main R_ResP  = IUCS.clausesByFamily AtnNotP
+candidatesTo' Side R_ResP  = IUCS.clausesByFamily AtnP
+candidatesTo' Main R_ResN  = IUCS.clausesByFamily Neqnm
+candidatesTo' Side R_ResN  = IUCS.clausesByFamily Eqnm
+candidatesTo' Main R_Box   = IUCS.clausesByFamilies [AtnBoxF, AtnBoxInvF]
+candidatesTo' Side R_Box   = IUCS.clausesByFamilies [Relnm, RelInvnm]
+candidatesTo' Main R_ResB  = IUCS.clausesByFamily AtnBoxF
+candidatesTo' Side R_ResB  = error "Side premises for R_ResB are not stored!"
+candidatesTo' Main R_ResBI = IUCS.clausesByFamily AtnBoxInvF
+candidatesTo' Side R_ResBI = error "Side premises for R_ResBI are not stored!"
+candidatesTo' Main R_ParP  = IUCS.clausesByFamilies [AtnP, AtnNotP]
+candidatesTo' Side R_ParP  = IUCS.clausesByFamily Eqnm
+candidatesTo' Main R_ParN  = IUCS.clausesByFamilies [Eqnm, Neqnm]
+candidatesTo' Side R_ParN  = IUCS.clausesByFamily Eqnm
+candidatesTo' Main R_ParB  = IUCS.clausesByFamily AtnBoxF
+candidatesTo' Side R_ParB  = IUCS.clausesByFamily Eqnm
+candidatesTo' Main R_ParR  = IUCS.clausesByFamily Relnm
+candidatesTo' Side R_ParR  = IUCS.clausesByFamily Eqnm
+candidatesTo' pt   rule    = error $ "Unexpected request 'candidatesTo " ++ (show pt) ++ " " ++ (show rule) ++ "'!"
 
 -------------------------------------------------------------------------------
 -- Subsumption                                                               --

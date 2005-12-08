@@ -78,7 +78,8 @@ DIFILE = $(SRC_HYLORES)/HyLoRes
 OFILE = ./bin/hylores
 DOFILE = ./bin/hyloresprof
 
-LEXERS		= $(SRC_HYLORES)/Clexer.hs
+LEXERS		= $(SRC_HYLORES)/HyLoLexer.hs \
+                  $(SRC_HYLORES)/Clexer.hs
 PARSERS		= $(SRC_HYLORES)/HyLoParse.hs \
                   $(SRC_HYLORES)/Cparser.hs 
 

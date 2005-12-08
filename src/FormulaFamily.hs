@@ -27,7 +27,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module FormulaFamily(FormulaFamily(..), fullRange, isAtNegLit, isInLIT_P)
+module FormulaFamily(FormulaFamily(..), fullRange,
+                     isAtNegLit, isInLIT_P, isABox, isAComplexDia)
 
 where
 
@@ -38,8 +39,11 @@ data FormulaFamily = AtnP          -- @n p
                    | Eqnm          -- @n m   for  n \neq m
                    | Neqnm         -- @n -m  for  n \neq m
                    | Relnm         -- @n<r>m
-                   | AtnDiaF       -- @n<r>F (F is not a nominal)
+                   | AtnDiaF       -- @n<r>F   (F is not a nominal)
+                   | RelInvnm      -- @n<r->m
+                   | AtnDiaInvF    -- @n<r->F  (F is not a nominal)
                    | AtnBoxF       -- @n[r]F
+                   | AtnBoxInvF    -- @n[r-]F
                    | AtnDownF      -- @n down x . F(x)
                    | AtnDisjF      -- @n (F_1 v ... v F_k)
                    | AtnConjF      -- @n (F_1 ^ ... ^ F_k)
@@ -55,6 +59,15 @@ isAtNegLit AtnNotP = True
 isAtNegLit Neqnm   = True
 isAtNegLit _       = False
 
+isABox :: FormulaFamily -> Bool
+isABox AtnBoxF    = True
+isABox AtnBoxInvF = True
+isABox _          = False
+
+isAComplexDia :: FormulaFamily -> Bool
+isAComplexDia AtnDiaF    = True
+isAComplexDia AtnDiaInvF = True
+isAComplexDia _          = False
 
 {- isInLIT_P: Given
 
@@ -64,7 +77,8 @@ isAtNegLit _       = False
   @_i a, for a (positive) literal, or of the form @_i<r>j)
 -}
 isInLIT_P :: FormulaFamily -> Bool
-isInLIT_P Eqnm  = True
-isInLIT_P AtnP  = True
-isInLIT_P Relnm = True
-isInLIT_P _     = False
+isInLIT_P Eqnm     = True
+isInLIT_P AtnP     = True
+isInLIT_P Relnm    = True
+isInLIT_P RelInvnm = True
+isInLIT_P _        = False

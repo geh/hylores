@@ -42,7 +42,7 @@ import Data.Dynamic(Typeable, typeOf, TyCon, mkTyCon, mkTyConApp, toDyn)
 import Data.Unique
 
 import CPUTime
-import HyLoLex
+import HyLoLexer(hyloLexer)
 import HyLoParse
 
 import Base
@@ -117,7 +117,7 @@ main =
         then do {
                  start <- getCPUTime;
                  fstr <- readFile (filename clp);
-                 case (parse (lexer 1 1 fstr))
+                 case (parse . hyloLexer $ fstr)
                  of {
                      (pf, kinds) ->
                      case ((any (=='m') kinds),

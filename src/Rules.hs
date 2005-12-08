@@ -40,7 +40,7 @@ module Rules(
     UnaryRuleResult(..),
 
     -- Rules
-    resPropRule, resNomRule, resBoxRule,
+    resPropRule, resNomRule, resBoxRule, resBoxInvRule,
     boxRule, diaRule, downRule,
     disjRule, conjRule,
     paramPropLitRule, paramNomLitRules,
@@ -54,7 +54,7 @@ import Data.Maybe(isJust, fromJust, maybeToList, fromMaybe)
 import RuleMetadata
 
 import Formula(Formula, FormulaFamily(..), familyIs,
-               at, neg, diamond, nom, relation,
+               at, neg, nom, modality,
                invToNom, toNom, isInputNom,
                admOrdCmp,
                prefix, removePrefix, targetNom,
@@ -146,8 +146,9 @@ boxRuleImpl mainP sideP =
 
 {---------- Resolution over diamonds and boxes ------------}
 
-resBoxRule :: BinaryRule
-resBoxRule = BinaryRule{binaryRuleId = R_ResB, runBinaryRule = resBoxRuleImpl}
+resBoxRule, resBoxInvRule :: BinaryRule
+resBoxRule    = BinaryRule{binaryRuleId = R_ResB, runBinaryRule = resBoxRuleImpl}
+resBoxInvRule = BinaryRule{binaryRuleId = R_ResBI, runBinaryRule = resBoxRuleImpl}
 
 resBoxRuleImpl :: BinaryRuleImplementation
 resBoxRuleImpl mainP sideP =
@@ -375,9 +376,8 @@ doParamRel rel eq =
                 return (replaceNom prefixEq targetEq rel, Nothing)
             else
                 do
-                    let r = (relation . removePrefix) rel
                     let k  = nom . toNom $ at targetEq (removePrefix . invToNom $ targetRel)
-                    return (at targetEq (diamond r k), Just $ at targetRel k)
+                    return (at targetEq $ (modality .removePrefix $ rel) k, Just $ at targetRel k)
 
 doParamSubsRel :: RelParamodulator
 doParamSubsRel rel eq

@@ -39,7 +39,7 @@ module SelFunctions(
 ) where
 
 import Base (atLeastOne)
-import FormulaFamily(FormulaFamily(..), isAtNegLit, isInLIT_P)
+import FormulaFamily(FormulaFamily(..), isAtNegLit, isInLIT_P, isABox, isAComplexDia)
 import Formula (Formula, family, familyIs,
                 level, prefix)
 import SelClause(SelFunc, selFunc)
@@ -137,15 +137,15 @@ fromSelFuncString' f l = f (map c2f l)
     where c2f 'n' = isAtNegLit . family
           c2f 'a' = familyIs AtnConjF
           c2f 'o' = familyIs AtnDisjF
-          c2f 'd' = familyIs AtnDiaF
-          c2f 'b' = familyIs AtnBoxF
+          c2f 'd' = isAComplexDia . family
+          c2f 'b' = isABox . family
           c2f _   = error "Error in string specifying selection function.\n"
 
 {-
   Selects the first formula that is neither a positive
   literal nor of the form @_i<>A
 -}
-sf1 = firstMatch $ not . (atLeastOne isInLIT_P  (AtnDiaF ==)) . family
+sf1 = firstMatch $ not . (atLeastOne isInLIT_P  isAComplexDia) . family
 
 
 {-
@@ -158,7 +158,7 @@ sf1 = firstMatch $ not . (atLeastOne isInLIT_P  (AtnDiaF ==)) . family
   3. @_i []A
 -}
 sf2 = minInClass [makeClass [isAtNegLit . family, familyIs AtnDisjF, familyIs AtnConjF],
-                  familyIs AtnDiaF, familyIs AtnBoxF]
+                  isAComplexDia . family, isABox . family]
 
 
 {-
@@ -172,7 +172,7 @@ sf2 = minInClass [makeClass [isAtNegLit . family, familyIs AtnDisjF, familyIs At
   4. @_i []A
 -}
 sf3 = minInClass [makeClass [isAtNegLit . family, familyIs AtnDisjF],
-                  familyIs AtnDiaF, familyIs AtnConjF, familyIs AtnBoxF]
+                  isAComplexDia . family, familyIs AtnConjF, isABox . family]
 
 
 {-
@@ -186,7 +186,7 @@ sf3 = minInClass [makeClass [isAtNegLit . family, familyIs AtnDisjF],
   4. @_i (A ^ B)
   5. @_i []A
 -}
-sf4 = minInClass [familyIs AtnDisjF, familyIs AtnDiaF, isAtNegLit . family, familyIs AtnConjF, familyIs AtnBoxF]
+sf4 = minInClass [familyIs AtnDisjF, isAComplexDia . family, isAtNegLit . family, familyIs AtnConjF, isABox . family]
 
 
 {-
@@ -200,9 +200,9 @@ sf4 = minInClass [familyIs AtnDisjF, familyIs AtnDiaF, isAtNegLit . family, fami
   4. @_i []A
 -}
 sf5 = minLevelInClass [makeClass [isAtNegLit . family, familyIs AtnDisjF],
-                       familyIs AtnDiaF, familyIs AtnConjF, familyIs AtnBoxF]
+                       isAComplexDia . family, familyIs AtnConjF, isABox . family]
 
-sf6 = minLevelInClass [familyIs AtnDisjF, familyIs AtnDiaF, isAtNegLit . family, familyIs AtnConjF, familyIs AtnBoxF]
+sf6 = minLevelInClass [familyIs AtnDisjF, isAComplexDia . family, isAtNegLit . family, familyIs AtnConjF, isABox . family]
 
 sfnboad = selFunc sfnboad' ()
 
@@ -211,16 +211,16 @@ sfnboad' f st@(Nothing, ())
     | (not . isInLIT_P . family) f = (Just f, ())
     | otherwise                    = st
 sfnboad' f st@(Just f', ())
-    | familyIs AtnDiaF  f'     = if (notLIT_P && notADia) then selectF else st
-    | familyIs AtnConjF f'     = if (notLIT_P && notADia && notACon) then selectF else st
-    | familyIs AtnDisjF f'     = if (notLIT_P && notADia && notACon && notADis) then selectF else st
-    | familyIs AtnBoxF  f'     = if (notLIT_P && notADia && notACon && notADis && notABox) then selectF else st
-    | isAtNegLit . family $ f' = if (notLIT_P && notADia && notACon && notADis && notABox && notANegLit) then selectF else st
+    | isAComplexDia . family $ f' = if (notLIT_P && notADia) then selectF else st
+    | familyIs AtnConjF f'        = if (notLIT_P && notADia && notACon) then selectF else st
+    | familyIs AtnDisjF f'        = if (notLIT_P && notADia && notACon && notADis) then selectF else st
+    | isABox . family $ f'        = if (notLIT_P && notADia && notACon && notADis && notABox) then selectF else st
+    | isAtNegLit . family $ f'    = if (notLIT_P && notADia && notACon && notADis && notABox && notANegLit) then selectF else st
     | otherwise     = st
-      where notABox   = (not . familyIs AtnBoxF) f
-            notADia   = (not . familyIs AtnDiaF) f
-            notACon   = (not . familyIs AtnConjF) f
-            notADis   = (not . familyIs AtnDisjF) f
-            notANegLit = (not . isAtNegLit . family) f
-            notLIT_P  = (not . isInLIT_P .family) f
+      where notABox    = not . isABox . family $ f
+            notADia    = not . isAComplexDia . family $ f
+            notACon    = not . familyIs AtnConjF $ f
+            notADis    = not . familyIs AtnDisjF $ f
+            notANegLit = not . isAtNegLit . family $ f
+            notLIT_P   = not . isInLIT_P .family $ f
             selectF  = (Just f, ())

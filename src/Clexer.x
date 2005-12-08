@@ -6,19 +6,19 @@ module Clexer (cLexer, Token(..), PosToken) where
 
 %wrapper "posn"
 
-$digit = 0-9			-- digits
-$alpha = [a-zA-Z]		-- alphabetic characters
+$digit = 0-9                    -- digits
+$alpha = [a-zA-Z]               -- alphabetic characters
 
 tokens :-
 
-  $white+				;
-  \%.*				        ;
+  $white+                               ;
+  \%.*                                  ;
 
   [Tt]rue                        { tok (TF "True") }
   [Ff]alse                       { tok (TF "False") }
 
   \=                             { tok Eq }
-  
+
   [Ff]ile                        { tok File }
   [Tt]imeout                     { tok Timeout }
   [Ss]how[Rr]ules                { tok ShowR }
@@ -26,7 +26,7 @@ tokens :-
   [Ss]ave[Ss]at                  { tok SaveSat }
 
   [Ss]tatistics                  { tok Stats }
-  [gGcra]+(\:[$digit]+\:[gGcra]+)? 
+  [gGcra]+(\:[$digit]+\:[gGcra]+)?
  |\:[$digit]+\:[gGcra]+          { \p s -> tok' (StatsValue s) p }
 
   [Cc]lause[Oo]rder              { tok ClauseOrder }
@@ -34,16 +34,16 @@ tokens :-
 
   [Ss]election[Ff]unction        { tok SFunction }
   [Lnaodb]+                      { \p s -> tok' (SFValue s) p }
-   
-  [$digit]+                      { \p s -> tok' (Num s) p } 
 
-  [!$white]+                     { \p s -> tok' (FileName s) p } 
+  [$digit]+                      { \p s -> tok' (Num s) p }
+
+  [!$white]+                     { \p s -> tok' (FileName s) p }
 
 
 {
 data Token =
-    Eq | TF String | Num String | FileName String | File | Timeout | 
-    ClauseOrder | ClOrValue String | SFunction | SFValue String | 
+    Eq | TF String | Num String | FileName String | File | Timeout |
+    ClauseOrder | ClOrValue String | SFunction | SFValue String |
     ShowR | ShowS | SaveSat | Stats | StatsValue String
   deriving (Eq, Show, Read)
 
@@ -56,8 +56,3 @@ cLexer = alexScanTokens
 tok  t p s = tok' t p             -- discards the s (this is sugar)
 tok' t (AlexPn _ l c) = (t, l, c) -- used when you need to access the s
 }
-
-
-
-
-

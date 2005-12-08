@@ -32,45 +32,43 @@ module HyLoParse
  
 where 
 
-import EdisonPrelude
-
-import HyLoLex
+import HyLoLexer(HyLoToken(..), FilePos, line, col)
 
 import Formula
-import SimpleClause
+import SimpleClause(singletonClause)
 }
   
 %name parse
-%tokentype { PosToken }
+%tokentype { (HyLoToken, FilePos) }
 
 %token 
-             begin           { (TokenBegin  , _, _) }
-             end             { (TokenEnd    , _, _) }
-             at              { (TokenAt     , _, _) } 
-             at2             { (TokenAt2    , _, _) } 
-             down            { (TokenDown   , _, _) }
-             prop            { (TokenProp $$, _, _) }
-             nom             { (TokenNom $$ , _, _) }
-             var             { (TokenVar $$ , _, _) }
-             true            { (TokenTrue   , _, _) }
-             false           { (TokenFalse  , _, _) }
-             neg             { (TokenNeg    , _, _) }
-             and             { (TokenAnd    , _, _) }
-             or              { (TokenOr     , _, _) }
-             dimp            { (TokenDimp   , _, _) }
-             imp             { (TokenImp    , _, _) }
-             box             { (TokenBox $$ , _, _) }
-             dia             { (TokenDia $$ , _, _) }
-             ubox            { (TokenUBox   , _, _) }
-             udia            { (TokenUDia   , _, _) }
-             '('             { (TokenOB     , _, _) }
-             ')'             { (TokenCB     , _, _) }
-             ';'             { (TokenSC     , _, _) }
+             begin           { (TokenBegin    , _) }
+             end             { (TokenEnd      , _) }
+             at              { (TokenAt       , _) } 
+             at2             { (TokenAt2      , _) } 
+             down            { (TokenDown     , _) }
+             prop            { (TokenProp $$  , _) }
+             nom             { (TokenNom $$   , _) }
+             var             { (TokenVar $$   , _) }
+             true            { (TokenTrue     , _) }
+             false           { (TokenFalse    , _) }
+             neg             { (TokenNeg      , _) }
+             and             { (TokenAnd      , _) }
+             or              { (TokenOr       , _) }
+             dimp            { (TokenDimp     , _) }
+             imp             { (TokenImp      , _) }
+             box             { (TokenBox $$   , _) }
+             boxinv          { (TokenBoxInv $$, _) }
+             dia             { (TokenDia $$   , _) }
+             diainv          { (TokenDiaInv $$, _) }
+             '('             { (TokenOB       , _) }
+             ')'             { (TokenCB       , _) }
+             ';'             { (TokenSC       , _) }
 %right imp
 %right dimp
 %left or
 %left and
-%left box ubox dia udia neg
+%left box dia neg
 
 %%
 
@@ -81,14 +79,14 @@ Formula :
   dia Formula      
 {let (f,l) = $2 in (diamond (read $1) f, 'm':l)}
 
+| diainv Formula      
+{let (f,l) = $2 in (diamondInv (read $1) f, 'm':l)}
+
 | box Formula      
 {let (f,l) = $2 in (box (read $1) f, 'm':l)}
 
-| udia Formula     
-{let (f,l) = $2 in (udiamond f, 'u':l)}
-
-| ubox Formula     
-{let (f,l) = $2 in (ubox f, ('u':l))}
+| boxinv Formula      
+{let (f,l) = $2 in (boxInv (read $1) f, 'm':l)}
 
 | Formula dimp Formula     
 {let {
@@ -161,11 +159,11 @@ Formulas :
 
 
 {
-
-happyError :: [PosToken] -> a
-happyError ((t, l, c):cs) = error ("Parse error near line " ++ 
-				   show l ++ 
-				   ", col. " ++
-				   show c)
+happyError :: [(HyLoToken, FilePos)] -> a
+happyError []          = error "Unexpected end of file!"
+happyError ((_, fp):_) = error ("Parse error near line " ++
+                                   (show $ line fp) ++
+                                   ", col. " ++
+                                   (show $ col fp))
 }
      

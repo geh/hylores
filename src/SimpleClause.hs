@@ -62,11 +62,11 @@ import Data.Map(Map)
 {- Imported Own Types -}
 
 import Base (commaSeparate, atLeastOne, both)
-import FormulaFamily(FormulaFamily(..), isAtNegLit)
-import Formula (Formula, inputNom, at, diamond, disj, taut,
+import FormulaFamily(FormulaFamily(..), isAtNegLit, isAComplexDia)
+import Formula (Formula, inputNom, at, diamondInv, disj, taut,
                 family, familyIs,
                 isComplementaryLiteralOf,
-                prefix, removePrefix, relation, removeModality,
+                prefix, removePrefix, relation, removeModality, modality,
                 renameNominalsFormula)
 
 {- Declared Types -}
@@ -196,13 +196,13 @@ mergeDiamonds cl = fold mergeDiaAdd emptyClause cl
 
 
 mergeDiaAdd f cl
-    | familyIs AtnDiaF f && diaInClause = add f' clNoDia
-    | otherwise                          = add f cl
+    | (isAComplexDia . family $ f) && diaInClause = add f' clNoDia
+    | otherwise                                   = add f cl
     where n                = prefix f
           r                = (relation . removePrefix) f
-          (clDia, clNoDia) = partition (both (familyIs AtnDiaF) matchingDiamond) cl
+          (clDia, clNoDia) = partition (both ((family f ==) . family) matchingDiamond) cl
           diaInClause      = (not . isEmpty) clDia
           b                = US.minElem . asFormulaSet $ clDia
-          f'               = at n (diamond r (disj (removeDia f) (removeDia b)))
+          f'               = at n $ (modality f) (disj (removeDia f) (removeDia b))
           removeDia        = removeModality . removePrefix
           matchingDiamond  = both ((n==).prefix) ((r==).(relation.removePrefix))

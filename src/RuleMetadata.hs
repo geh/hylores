@@ -38,6 +38,7 @@ import Data.Ix
 data RuleId = R_ResP     -- Resolution on propositions
             | R_ResN     -- Resolution on nominals
             | R_ResB     -- Resolution on boxes
+            | R_ResBI    -- Resolution on "past" boxes
             | R_Box      -- ([r]) rule
             | R_Dia      -- (<r>) rule (using nom function)
             | R_Down     -- Down arrow elimination

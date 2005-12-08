@@ -58,7 +58,8 @@ import qualified MinHeap as MH hiding (Min, Maybe2(..))
 
 {- Imported Own Types -}
 import Base(commaSeparateHdr)
-import Formula(FormulaFamily(..), family, countAtoms, formulaDepth, level, prefix)
+import FormulaFamily(FormulaFamily(..), isABox, isAComplexDia)
+import Formula(family, countAtoms, formulaDepth, level, prefix)
 
 import SelClause(SelClause)
 import qualified SelClause as C(size, fold, distFormula)
@@ -188,13 +189,11 @@ buildComplexity p c = map c2v p
                  c2v 'D' = formulaDepth  distF
                  c2v 'l' = C.fold (max . level . prefix) 0 c
                  c2v 'L' = (level . prefix) distF
-                 c2v 'M' = if (family distF == AtnDiaF)
+                 c2v 'M' = if (isAComplexDia . family $ distF)
                                then 1
                                else 0
-                 c2v 'B' = if ( family distF == AtnBoxF )
+                 c2v 'B' = if ( isABox . family $ distF )
                                 then 1
                                 else 0
                  c2v _   = error "Error in string specifying order for selection of given clause\n."
                  distF   = C.distFormula c
-
-
