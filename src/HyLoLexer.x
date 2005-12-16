@@ -13,7 +13,8 @@ $alphaNum = [$alpha$digit]
 
 hyloTokens :-
   $white+                               ;       -- strip whitspaces
-  \%.*                                  ;       -- strip remarks
+  \%.*                                  ;       -- strip comments
+  \{ (~\} | \n)* \}                     ;       -- strip multiple line comments
 
   begin                          { discardValue TokenBegin }
   end                            { discardValue TokenEnd }
@@ -27,12 +28,12 @@ hyloTokens :-
   \<$white*@relName?$white*\>    { storeValue (TokenDia . relName . unenclose) }
   dia                            { discardValue (TokenDia anonRelName) }
 
-  \<$white*@relName?\-$white*\>  { storeValue (TokenDiaInv . relName . init . unenclose) }
+  \<$white*@relName?i$white*\>   { storeValue (TokenDiaInv . relName . init . unenclose) }
 
   \[$white*@relName?$white*\]    { storeValue (TokenBox . relName . unenclose) }
   box                            { discardValue (TokenBox anonRelName) }
 
-  \[$white*@relName?\-$white*\]  { storeValue (TokenBoxInv . relName . init . unenclose) }
+  \[$white*@relName?i$white*\]   { storeValue (TokenBoxInv . relName . init . unenclose) }
 
   \:                             { discardValue TokenAt }
   \@                             { discardValue TokenAt2 }
