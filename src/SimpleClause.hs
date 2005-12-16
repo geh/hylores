@@ -194,7 +194,7 @@ isTaut cl = (any (familyIs TrivTrue) theRest) || (any containsComp atNegLits)
 mergeDiamonds :: SimpleClause -> SimpleClause
 mergeDiamonds cl = fold mergeDiaAdd emptyClause cl
 
-
+mergeDiaAdd :: Formula -> SimpleClause -> SimpleClause
 mergeDiaAdd f cl
     | (isAComplexDia . family $ f) && diaInClause = add f' clNoDia
     | otherwise                                   = add f cl
@@ -203,6 +203,6 @@ mergeDiaAdd f cl
           (clDia, clNoDia) = partition (both ((family f ==) . family) matchingDiamond) cl
           diaInClause      = (not . isEmpty) clDia
           b                = US.minElem . asFormulaSet $ clDia
-          f'               = at n $ (modality f) (disj (removeDia f) (removeDia b))
+          f'               = at n $ (modality . removePrefix $ f) (disj (removeDia f) (removeDia b))
           removeDia        = removeModality . removePrefix
-          matchingDiamond  = both ((n==).prefix) ((r==).(relation.removePrefix))
+          matchingDiamond  = both ((n ==) . prefix) ((r ==) . (relation . removePrefix))
