@@ -44,7 +44,7 @@ module FastClause (
     isEmpty, size, contains, maxFormula, maxFormula', any,
 
     -- other
-    toSimpleClause, fold, fold'
+    toSimpleClause, fold, foldI
 ) where
 
 
@@ -57,6 +57,7 @@ import qualified UnbalancedSet as US
 import qualified MinHeap as MH
 
 {- Imported Own Types -}
+import Base(compareUsing)
 
 import Formula(Formula, admOrdCmp)
 import Fmap(IFormula, FormRep, getIndex, getFormula)
@@ -92,7 +93,7 @@ instance Ord DecoratedFormula where
  but, we have to "invert" it to compensate the min-max issue (see above)
 -}
 instance Ord FastClause where
-  compare cl1 cl2 = compare (toOrdList cl2) (toOrdList cl1)
+  compare = flip (compareUsing toOrdList)
 
 emptyClause :: FastClause
 emptyClause = MH.empty
@@ -147,6 +148,6 @@ toSimpleClause :: FastClause -> SimpleClause
 toSimpleClause = fold (SC.add) SC.emptyClause
 
 fold  :: (Formula -> a -> a) -> a -> FastClause -> a
-fold' :: (IFormula -> a -> a) -> a -> FastClause -> a
+foldI :: (IFormula -> a -> a) -> a -> FastClause -> a
 fold  g = MH.fold (g . formula)
-fold' g = MH.fold (g . iformula)
+foldI g = MH.fold (g . iformula)

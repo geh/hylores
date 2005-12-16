@@ -42,7 +42,10 @@ module PrettyPrint (
 --    mprintSaturatedSet,
 
     -- Print Given
-    logGivenClause, logPremiseSubsumption
+    logGivenClause,
+
+    -- Subsumption
+    logPremiseSubsumption, logSubsumptions
 
 ) where
 
@@ -51,7 +54,12 @@ import Control.Monad (when)
 import SimpleClause(SimpleClause)
 import qualified SimpleClause as SimpCl hiding (SimpleClause)
 
-import ClauseRepository(TaggedClause, ClauseId, tag, printClauseRepository)
+import qualified FastClause as FastCl(toSimpleClause)
+
+import ClauseRepository(TaggedClause, ClauseId, tag, printClauseRepository,
+                        SubsumptionInfo, SubsumptionType(..), subsumptionType,
+                        fwSubsumedClause, subsumerId, subsumedClauses)
+
 
 import Statistics(Statistics, printOutAllMetrics', printOutInspectionMetrics)
 
@@ -70,14 +78,39 @@ logGivenClause cl =
             mOut . show $ cl
             mOut "\n\n"
 
-logPremiseSubsumption :: TaggedClause -> HLRMonad()
+-- Subsumption logging
+
+logPremiseSubsumption :: TaggedClause -> HLRMonad ()
 logPremiseSubsumption cl =
     do
-        logRules <- mshowLogRules
-        when logRules $ do
+        shouldLogState <- mshowLogState
+        when shouldLogState $ do
             mOut "Premise "
             mOut . show . tag $ cl
             mOut " was subsumed!\n\n"
+
+logSubsumptions :: [SubsumptionInfo] -> HLRMonad ()
+logSubsumptions sil =
+    do
+        shouldLogState <- mshowLogState
+        when shouldLogState $ do
+            mapM_ printSubsumption sil
+
+printSubsumption :: SubsumptionInfo -> HLRMonad ()
+printSubsumption si =
+    case subsumptionType si of
+        ForwardSubsumption   -> do
+                                   mOut "Clause "
+                                   mOut . show . FastCl.toSimpleClause . fwSubsumedClause $ si
+                                   mOut " was subsumed by the clause set!\n\n"
+        BackwardSubsumption -> do
+                                   mOut "New clause with id "
+                                   mOut . show . subsumerId $ si
+                                   mOut " subsumed old clause/s with id/s "
+                                   mOut . show . subsumedClauses $ si
+                                   mOut "\n\n"
+
+-- Rule logging
 
 printBinaryRuleHeader :: RuleId -> ClauseId -> ClauseId -> HLRMonad ()
 printBinaryRuleHeader ruleId mainPremiseId sidePremiseId =
@@ -170,14 +203,6 @@ mprintSaturatedSet =
 -}
 
 {- Printing Functions ---------------------------------}
-
-{- mprintState: Given
-
-   - the layered resolution structure
-
-   Shows clauses in Clauses, InUse, New. It also shows
-   the current statistics if necessary
--}
 
 logState ::  HLRMonad ()
 logState =

@@ -31,7 +31,11 @@ USA.
 
 module ClauseRepository (
     -- types
-    CRRecord, ClauseRepository, TaggedClause, ClauseId,
+    CRRecord, ClauseRepository, TaggedClause, ClauseId, SetOfClauseIds,
+
+    SubsumptionType(..), SubsumptionInfo,
+    subsumptionType, fwSubsumedClause, subsumerId, subsumedClauses,
+
     initialClauseRepositoryFor,
 
     -- manipulators
@@ -42,20 +46,24 @@ module ClauseRepository (
     nextClauseId, sizeOfNew, nothingInNew, newContainsEmptyClause, nothingInClauses,
     candidatesTo,
 
-    -- subsumption queries
-    subsumes,
-
     -- other
     asIFormula, ClauseRepository.showSave, printClauseRepository,
-    CCS.tag, CCS.asSelClause
+    tag, asSelClause
 
 ) where
 
-import Control.Monad.State (MonadState, MonadIO, get, gets, put, liftIO, unless)
+import Control.Monad(guard)
+import Control.Monad.State (MonadState, MonadIO, get, gets, put, liftIO)
 
+import Data.Maybe(catMaybes)
+
+import Data.IntMap(IntMap, (!))
+import qualified Data.IntMap as Map(empty, insert, delete)
+
+import qualified Data.IntSet as Set(toList, null)
 
 {- Imported Own Types -}
-import Base(qsortf, printCommaSeparateHdr)
+import Base(qsortf, compareUsing, printCommaSeparateHdr)
 
 import Formula
 
@@ -68,18 +76,24 @@ import qualified FastClause as FastCl hiding (FastClause)
 import SelClause (SelFunc)
 import qualified SelClause as SelCl hiding (SelClause, SelFunc)
 
-import ComplClauseSet (ComplClauseSet, ComplexityParamStr, TaggedClause, ClauseId, Maybe2(..))
-import qualified ComplClauseSet as CCS hiding (ComplClauseSet, ComplexityParamStr, TaggedClause,
-                                               ClauseId, Maybe2(..))
+import ComplClauseSet (ComplClauseSet, ComplexityParamStr,
+                       TaggedClause, ClauseId, tag, asSelClause)
+import qualified ComplClauseSet as CCS(newSet, taggedClause, add, removeById,
+                                       minView, oldView,  isEmpty)
 
 import InUseClauseSet(InUseClauseSet)
 import qualified InUseClauseSet as IUCS(newSet, add, remove, clausesByFamily,
                                         clausesByFamilies, toList, showSave)
 
 import OrderedTree
+import ClausesByFormulaIndex(ClausesByFormulaIndex, SetOfClauseIds)
+import qualified ClausesByFormulaIndex as CbFI(emptyIndex,
+                                               addToIndex,
+                                               addToIndexLookupSubs,
+                                               removeFromIndex)
 
 import Fmap (FormRep,IFormula)
-import qualified Fmap as FR hiding (FormRep,IFormula)
+import qualified Fmap as FR(emptyFR, insertInRep, getIndex)
 
 import RuleMetadata(RuleId(..), PremiseType(..))
 
@@ -90,14 +104,29 @@ type InUse   = InUseClauseSet
 type ClauseRepository a   = forall m. forall b. (MonadState (CRRecord b) m) => m a
 type ClauseRepositoryIO a   = forall m. forall b. (MonadIO m, MonadState (CRRecord b) m) => m a
 
+data ClauseLocation = Clauses | InUse
 
-data CRRecord a = CR{new      :: New,
-                     clauses  :: Clauses,
-                     inUse    :: InUse,
-                     formRep  :: FormRep,
-                     subsTree :: [OTree],
-                     nextClId :: Int,
-                     selFunc  :: SelFunc a}
+data CRRecord a = CR{new              :: New,
+                     clauses          :: Clauses,
+                     inUse            :: InUse,
+                     allTaggedClauses :: IntMap (ClauseLocation, TaggedClause), -- ClauseId is the key
+                     formRep          :: FormRep,
+                     subsTree         :: [OTree],
+                     clausesByFormula :: ClausesByFormulaIndex,
+                     nextClId         :: Int,
+                     selFunc          :: SelFunc a}
+
+data SubsumptionType = ForwardSubsumption
+                     | BackwardSubsumption
+                     deriving Eq
+
+data SubsumptionInfo = FwSubs{fwSubsumedClause :: FastClause }
+                     | BwSubs{subsumerId       :: ClauseId,
+                              subsumedClauses  :: SetOfClauseIds}
+
+subsumptionType :: SubsumptionInfo -> SubsumptionType
+subsumptionType (FwSubs _)   = ForwardSubsumption
+subsumptionType (BwSubs _ _) = BackwardSubsumption
 
 {- emptyRep: Given
 
@@ -108,16 +137,16 @@ data CRRecord a = CR{new      :: New,
   p as the complexity filter of the Clauses set.
 -}
 emptyRep :: ComplexityParamStr -> SelFunc a -> CRRecord a
-emptyRep p s = CR{new =[],
-                  clauses = CCS.newSet p,
-                  inUse = IUCS.newSet,
-                  formRep = FR.emptyFR,
-                  subsTree = emptyCR,
-                  nextClId = 0,
-                  selFunc = s}
+emptyRep p s = CR{new              = [],
+                  clauses          = CCS.newSet p,
+                  inUse            = IUCS.newSet,
+                  allTaggedClauses = Map.empty,
+                  formRep          = FR.emptyFR,
+                  subsTree         = emptyCR,
+                  clausesByFormula = CbFI.emptyIndex,
+                  nextClId         = 0,
+                  selFunc          = s}
 
-
---------------------------- Monadic Statistics functions follow ------------------------------
 
 
 initialClauseRepositoryFor :: (MonadState (CRRecord a) m) => ComplexityParamStr -> SelFunc a -> (m b -> CRRecord a -> c) -> m b -> c
@@ -194,30 +223,47 @@ sizeOfNew = gets $ length . new
   - a ClauseRepository cr
 
   all clauses in New not subsumed by cr are moved to Clauses;
-  subsumed clauses are discarded.
+  subsumed clauses are discarded; clauses (either in Clauses or InUse)
+  subsumed by any of the new clauses are also removed. A list with
+  information on subsumptions is returned
 -}
-newToClauses :: ClauseRepository ()
+newToClauses :: ClauseRepository [SubsumptionInfo]
 newToClauses =
     do
         cr <- get
         let newAsFastCl       = map (FastCl.fromSimpleClause $ formRep cr) (new cr)
-        let sizeCmp cl1 cl2   = compare (FastCl.size cl1) (FastCl.size cl2)
-        let sortedNewAsFastCl = qsortf sizeCmp newAsFastCl
+        let sortedNewAsFastCl = qsortf (compareUsing FastCl.size) newAsFastCl
         put cr{new =[]}
-        mapM_ addToClauses sortedNewAsFastCl
+        subsInfo <- mapM addToClauses sortedNewAsFastCl
+        return . catMaybes $ subsInfo
 
-addToClauses :: FastClause -> ClauseRepository ()
+addToClauses :: FastClause -> ClauseRepository (Maybe SubsumptionInfo)
 addToClauses cl =
     do
-        test <- subsumes cl
-        unless test $ do
-            cr <- get
-            let next     = (nextClId cr) + 1
-            let taggedCl = CCS.taggedClause next (SelCl.fromFastClause (selFunc cr) cl)
-            let c'       = CCS.add taggedCl (clauses cr)
-            let otl'     = insertOTL (subsTree cr) cl
-            put cr{clauses= c', subsTree = otl', nextClId = next}
+        wasSubsumed <- subsumes cl
+        if wasSubsumed
+          then return . Just $ FwSubs cl
+          else do
+            newClauseId    <- gets nextClId
+            cr             <- get
+            taggedCl       <- return $! CCS.taggedClause newClauseId (SelCl.fromFastClause (selFunc cr) cl)
+            (bwSubs, cbF') <- return $! CbFI.addToIndexLookupSubs taggedCl (clausesByFormula  cr)
+            put cr{clauses          = CCS.add taggedCl (clauses cr),
+                   allTaggedClauses = Map.insert newClauseId (Clauses, taggedCl) (allTaggedClauses cr),
+                   subsTree         = insertOTL (subsTree cr) cl,
+                   clausesByFormula = cbF',
+                   nextClId         = newClauseId + 1}
+            mapM_ removeClauseById . Set.toList $ bwSubs
+            return $ do guard ( not $ Set.null bwSubs )
+                        return $ BwSubs newClauseId bwSubs
 
+
+removeFromClauses :: TaggedClause -> ClauseRepository ()
+removeFromClauses cl =
+    do
+        cr <- get
+        put cr{clauses = CCS.removeById (tag cl) (clauses cr)}
+        removeFromIndexes cl
 
 
 {- nothingInClauses: Given
@@ -240,10 +286,11 @@ nothingInClauses = gets (CCS.isEmpty . clauses)
 minInClauses :: ClauseRepository TaggedClause
 minInClauses =
     do
-        cr <- get
-        let Just2 tc c' = CCS.minView (clauses cr)
+        cr            <- get
+        Just (cl, c') <- return $! CCS.minView (clauses cr)
         put cr{clauses = c'}
-        return tc
+        removeFromIndexes cl
+        return cl
 
 
 {- oldestInClauses: Given
@@ -256,9 +303,10 @@ oldestInClauses :: ClauseRepository TaggedClause
 oldestInClauses =
     do
         cr <- get
-        let Just2 tc c' = CCS.oldView (clauses cr)
+        Just (cl, c') <- return $! CCS.oldView (clauses cr)
         put cr{clauses = c'}
-        return tc
+        removeFromIndexes cl
+        return cl
 
 -------------------------------------------------------------------------------
 -- InUse clauses set                                                         --
@@ -274,11 +322,14 @@ oldestInClauses =
   added to the ordered tree list)
 -}
 addToInUse :: TaggedClause -> ClauseRepository ()
-addToInUse tc =
+addToInUse cl =
     do
-        cr <- get
-        let iu' = IUCS.add tc (inUse cr)
-        put cr{inUse = iu'}
+        cr      <- get
+        put cr{inUse            = IUCS.add cl (inUse cr),
+               allTaggedClauses = Map.insert (tag cl) (InUse, cl) (allTaggedClauses cr),
+               clausesByFormula = CbFI.addToIndex cl (clausesByFormula  cr)
+               }
+
 
 
 {- removeFromInUse: Given
@@ -290,12 +341,11 @@ addToInUse tc =
   subsumed by another clause in cr, so we don't remove it from the ordered tree list.
 -}
 removeFromInUse :: TaggedClause -> ClauseRepository ()
-removeFromInUse tc =
+removeFromInUse cl =
     do
         cr <- get
-        let iu' = IUCS.remove tc (inUse cr)
-        put cr{inUse = iu'}
-
+        put cr{inUse = IUCS.remove cl (inUse cr)}
+        removeFromIndexes cl
 
 candidatesTo :: PremiseType -> RuleId -> ClauseRepository [TaggedClause]
 candidatesTo pt rule = gets $ candidatesTo' pt rule . inUse
@@ -335,6 +385,14 @@ candidatesTo' pt   rule    = error $ "Unexpected request 'candidatesTo " ++ (sho
 subsumes :: FastClause -> ClauseRepository Bool
 subsumes cl = gets (\cr -> setSubsCl (subsTree cr) cl)
 
+removeClauseById :: ClauseId -> ClauseRepository ()
+removeClauseById clId =
+    do
+        (location, taggedClause) <- gets $ (! clId) . allTaggedClauses
+        case location of
+            Clauses -> removeFromClauses taggedClause
+            InUse   -> removeFromInUse taggedClause
+
 
 -------------------------------------------------------------------------------
 -- Other                                                                     --
@@ -348,6 +406,16 @@ subsumes cl = gets (\cr -> setSubsCl (subsTree cr) cl)
 -}
 asIFormula :: Formula-> ClauseRepository IFormula
 asIFormula f = gets (\cr -> FR.getIndex (formRep cr) f)
+
+removeFromIndexes :: TaggedClause -> ClauseRepository ()
+removeFromIndexes cl =
+    do
+        cr <- get
+        let clId = tag cl
+        let atc' = Map.delete clId (allTaggedClauses cr)
+        let cbf' = CbFI.removeFromIndex cl (clausesByFormula cr)
+        put cr{allTaggedClauses = atc',
+               clausesByFormula = cbf'}
 
 
 -------------------------------------------------------------------------------

@@ -61,7 +61,7 @@ import Data.Map(Map)
 
 {- Imported Own Types -}
 
-import Base (commaSeparate, atLeastOne, both)
+import Base (compareUsing, commaSeparate, atLeastOne, both)
 import FormulaFamily(FormulaFamily(..), isAtNegLit, isAComplexDia)
 import Formula (Formula, inputNom, at, diamondInv, disj, taut,
                 family, familyIs,
@@ -77,8 +77,7 @@ instance Show SimpleClause where
     show cl = "[" ++ (commaSeparate (fold (:) [] cl)) ++ "]"
 
 instance Ord SimpleClause where
-    compare cl1 cl2 = compare (toOrdList cl1) (toOrdList cl2)
-        where toOrdList = C.toOrdList . asFormulaSet
+    compare = compareUsing (C.toOrdList . asFormulaSet)
 
 showSave :: SimpleClause -> String
 showSave cl = "(" ++ (ors  (map show formulaList)) ++ ")"

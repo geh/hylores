@@ -30,7 +30,7 @@ USA.
 
 module SelClause (
     -- types
-    SelClause, SelFunc,
+    SelClause, SelFunc, IFormula,
 
     -- clause constructors
      emptyClause, fromSimpleClause, fromFastClause,
@@ -48,7 +48,7 @@ module SelClause (
     selFormula,	maxFormula, maxFormula', any,
 
     -- other
-    toSimpleClause, toFastClause, fold, fold'
+    toSimpleClause, toFastClause, fold, foldI
 ) where
 
 
@@ -171,6 +171,6 @@ toFastClause :: SelClause -> FastClause
 toFastClause (SC _ c) = c
 
 fold  :: (Formula -> a -> a) -> a -> SelClause -> a
-fold' :: (IFormula -> a -> a) -> a -> SelClause -> a
+foldI :: (IFormula -> a -> a) -> a -> SelClause -> a
 fold  g b (SC _ c) = FC.fold g b c
-fold' g b (SC _ c) = FC.fold' g b c
+foldI g b (SC _ c) = FC.foldI g b c

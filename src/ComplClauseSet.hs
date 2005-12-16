@@ -39,7 +39,7 @@ module ComplClauseSet (
     newSet,
 
     -- manipulators
-    add, minView, oldView,
+    add, removeById, minView, oldView,
 
     -- observers
     isEmpty, size, minElem,
@@ -57,8 +57,8 @@ import qualified MinHeap as MH hiding (Min, Maybe2(..))
 
 
 {- Imported Own Types -}
-import Base(commaSeparateHdr)
-import FormulaFamily(FormulaFamily(..), isABox, isAComplexDia)
+import Base(commaSeparateHdr, compareUsing)
+import FormulaFamily(isABox, isAComplexDia)
 import Formula(family, countAtoms, formulaDepth, level, prefix)
 
 import SelClause(SelClause)
@@ -83,9 +83,9 @@ data ComplClauseSet = CCS{clauseSet     :: Min Set ComplClause,
 
 instance Ord TaggedClause where
     compare c1 c2  = if ( idCmp == EQ )
-                     then compare (asSelClause c1) (asSelClause c2)
+                     then (compareUsing asSelClause) c1 c2
                      else idCmp
-                        where idCmp = compare (tag c1) (tag c2)
+                        where idCmp = (compareUsing tag) c1 c2
 
 instance Show TaggedClause where
     show c = show (tag c, asSelClause c)
@@ -99,9 +99,9 @@ instance Show TaggedClause where
 -}
 instance Ord ComplClause where
     compare c1 c2 = if (complexityCmp == EQ)
-                    then compare (asTaggedClause c1) (asTaggedClause c2)
+                    then (compareUsing asTaggedClause) c1 c2
                     else complexityCmp
-                        where complexityCmp = (compare (complexity c1) (complexity c2))
+                        where complexityCmp = (compareUsing complexity) c1 c2
 
 
 instance Show ComplClause where
@@ -125,21 +125,25 @@ add tc ccs = ccs{clauseSet = MH.insert complClause (clauseSet ccs)}
                                 complexity     = buildComplexity (complexityStr ccs) (asSelClause tc)}
 
 
-minView :: ComplClauseSet -> Maybe2 TaggedClause ComplClauseSet
+minView :: ComplClauseSet -> Maybe (TaggedClause, ComplClauseSet)
 minView ccs = buildPair . MH.minView . clauseSet $ ccs
-            where buildPair Nothing2      = Nothing2
-                  buildPair (Just2 tc newSet) = Just2 (asTaggedClause tc) ccs{clauseSet = newSet}
+            where buildPair Nothing2          = Nothing
+                  buildPair (Just2 tc newSet) = Just (asTaggedClause tc, ccs{clauseSet = newSet})
 
-oldView :: ComplClauseSet -> Maybe2 TaggedClause ComplClauseSet
+oldView :: ComplClauseSet -> Maybe (TaggedClause, ComplClauseSet)
 oldView ccs = if MH.null ccsAsSet
-                  then Nothing2
-                  else (Just2 oldest' oldestRemoved)
+                  then Nothing
+                  else Just (oldest', oldestRemoved)
     where ccsAsSet       = clauseSet ccs
           oldest         = MH.fold1 older ccsAsSet
           oldest'        = asTaggedClause oldest
           oldestRemoved  = ccs{clauseSet = MH.delete oldest ccsAsSet}
           older c1 c2    = if clauseId c1 < clauseId c2 then c1 else c2
           clauseId       = tag . asTaggedClause
+
+removeById :: ClauseId -> ComplClauseSet -> ComplClauseSet
+removeById clId ccs = ccs{clauseSet = MH.filter ((clId /=) . tag . asTaggedClause) ccsAsSet}
+    where ccsAsSet       = clauseSet ccs
 
 minElem :: ComplClauseSet -> TaggedClause
 minElem = asTaggedClause . MH.minElem . clauseSet

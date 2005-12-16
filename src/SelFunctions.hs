@@ -38,7 +38,7 @@ module SelFunctions(
   sf1, sf2, sf3, sf4, sf5, sf6, sfnboad
 ) where
 
-import Base (atLeastOne)
+import Base (atLeastOne, compareUsing)
 import FormulaFamily(FormulaFamily(..), isAtNegLit, isInLIT_P, isABox, isAComplexDia)
 import Formula (Formula, family, familyIs,
                 level, prefix)
@@ -118,7 +118,7 @@ minLevelInClass' l f st@(Just f', ())
     | otherwise                                      = st
       where idx formula = (length . takeWhile ($ formula)) l
             levelF      = (level . prefix)
-            idxCmp      = compare (idx f') (idx f)
+            idxCmp      = (compareUsing idx) f' f
             lowerLevel  = levelF f < levelF f'
 
 

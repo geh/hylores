@@ -47,7 +47,8 @@ import Rules
 import Statistics
 
 import LR
-import PrettyPrint
+import PrettyPrint(logGivenClause, logState,
+                   logPremiseSubsumption, logSubsumptions)
 
 data Result = SAT | UNSAT | TIMEOUT deriving(Eq, Show)
 
@@ -216,20 +217,19 @@ solveUsing rules =
                 processResult <-  process givenClause
                 --
                 case processResult of
-                    EC_DERIVED    -> return UNSAT
-                    _             ->
-                        do
-                            case processResult of
-                                APPLIED False -> liftClauseRep $ do
-                                                     CR.addToInUse givenClause
-                                                     CR.newToClauses
-                                --
-                                APPLIED True  -> do
-                                                     logPremiseSubsumption givenClause
-                                                     liftClauseRep CR.newToClauses
-                                --
-                                NO_MATCH      -> liftClauseRep . CR.addToInUse $ givenClause
-                                --
-                                _             -> error "This shouldn't have happened, EC_DERIVED was already matched!"
-                            --
-                            solveUsing rules
+                    EC_DERIVED            -> return UNSAT
+                    --
+                    APPLIED givenSubsumed -> do
+                                                 if givenSubsumed
+                                                   then logPremiseSubsumption givenClause
+                                                   else liftClauseRep $ CR.addToInUse givenClause
+                                                 --
+                                                 subsInfo <- liftClauseRep CR.newToClauses
+                                                 logSubsumptions subsInfo
+                                                 --
+                                                 solveUsing rules
+                    --
+                    NO_MATCH              -> do
+                                                 liftClauseRep . CR.addToInUse $ givenClause
+                                                 solveUsing rules
+

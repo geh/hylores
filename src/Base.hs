@@ -76,6 +76,9 @@ partition p [] = ([], [])
 partition p (x:xs) = if p x then (x:posxs, negxs) else (posxs, x:negxs)
                   where (posxs, negxs) = partition p xs
 
+compareUsing :: Ord b => (a -> b) -> a -> a -> Ordering
+compareUsing f x y = compare (f x) (f y)
+
 {- both: Given
 
   - a predicate p1
