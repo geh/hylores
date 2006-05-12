@@ -32,7 +32,7 @@ USA.
 
 module LR (
     -- Types
-    HLRMonadFixed, HLRMonad,
+    HLRMonad,
 
     -- liftings
     liftStats, liftClauseRep,
@@ -120,14 +120,13 @@ initLR :: Params -> LR
 initLR p = LR{lrParams = p,
               lrCycle = 0}
 
-type HLRMonadFixed b a = StateT LR (StateT (CRRecord b) (StateT Statistics IO)) a
-type HLRMonad a = forall b . HLRMonadFixed b a
+type HLRMonad a = StateT LR (StateT CRRecord (StateT Statistics IO)) a
 
 
 liftStats :: (StateT Statistics IO) a -> HLRMonad a
 liftStats = lift . lift
 
-liftClauseRep :: (StateT (CRRecord b) (StateT Statistics IO)) a -> StateT LR (StateT (CRRecord b) (StateT Statistics IO)) a
+liftClauseRep :: (StateT CRRecord (StateT Statistics IO)) a -> StateT LR (StateT CRRecord  (StateT Statistics IO)) a
 liftClauseRep = lift
 
 {- Monadic versions of the functions in LR -}

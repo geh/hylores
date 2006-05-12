@@ -101,20 +101,20 @@ type New     = [SimpleClause]
 type Clauses = ComplClauseSet
 type InUse   = InUseClauseSet
 
-type ClauseRepository a   = forall m. forall b. (MonadState (CRRecord b) m) => m a
-type ClauseRepositoryIO a   = forall m. forall b. (MonadIO m, MonadState (CRRecord b) m) => m a
+type ClauseRepository a   = forall m. (MonadState CRRecord m) => m a
+type ClauseRepositoryIO a   = forall m. (MonadIO m, MonadState CRRecord m) => m a
 
 data ClauseLocation = Clauses | InUse
 
-data CRRecord a = CR{new              :: New,
-                     clauses          :: Clauses,
-                     inUse            :: InUse,
-                     allTaggedClauses :: IntMap (ClauseLocation, TaggedClause), -- ClauseId is the key
-                     formRep          :: FormRep,
-                     subsTree         :: [OTree],
-                     clausesByFormula :: ClausesByFormulaIndex,
-                     nextClId         :: Int,
-                     selFunc          :: SelFunc a}
+data CRRecord = CR{new              :: New,
+                   clauses          :: Clauses,
+                   inUse            :: InUse,
+                   allTaggedClauses :: IntMap (ClauseLocation, TaggedClause), -- ClauseId is the key
+                   formRep          :: FormRep,
+                   subsTree         :: [OTree],
+                   clausesByFormula :: ClausesByFormulaIndex,
+                   nextClId         :: Int,
+                   selFunc          :: SelFunc}
 
 data SubsumptionType = ForwardSubsumption
                      | BackwardSubsumption
@@ -136,7 +136,7 @@ subsumptionType (BwSubs _ _) = BackwardSubsumption
   returns a new, empty, clause repository, with s as its selection function and
   p as the complexity filter of the Clauses set.
 -}
-emptyRep :: ComplexityParamStr -> SelFunc a -> CRRecord a
+emptyRep :: ComplexityParamStr -> SelFunc -> CRRecord
 emptyRep p s = CR{new              = [],
                   clauses          = CCS.newSet p,
                   inUse            = IUCS.newSet,
@@ -149,7 +149,7 @@ emptyRep p s = CR{new              = [],
 
 
 
-initialClauseRepositoryFor :: (MonadState (CRRecord a) m) => ComplexityParamStr -> SelFunc a -> (m b -> CRRecord a -> c) -> m b -> c
+initialClauseRepositoryFor :: (MonadState CRRecord m) => ComplexityParamStr -> SelFunc -> (m a -> CRRecord -> b) -> m a -> b
 initialClauseRepositoryFor p s f = flip f $ emptyRep p s
 
 

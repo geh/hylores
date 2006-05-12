@@ -55,7 +55,7 @@ data Result = SAT | UNSAT | TIMEOUT deriving(Eq, Show)
 {---------------------------------------------------------------}
 {- Generic Rules -----------------------------------------------}
 {---------------------------------------------------------------}
-type RuleRunner b = GivenClause -> HLRMonadFixed b RuleRunnerResult
+type RuleRunner b = GivenClause -> HLRMonad RuleRunnerResult
 
 data RuleRunnerResult = NO_MATCH     -- binary rule can be applied, but no proper clause was found
                       | EC_DERIVED   -- rule was applied, and empty clause derived
@@ -197,7 +197,7 @@ selectGiven =
 solve :: HLRMonad Result
 solve = mactHybr >>= return . clauseHandler >>= solveUsing
 
-solveUsing :: Array FormulaFamily (RuleRunner b) -> HLRMonadFixed b Result
+solveUsing :: Array FormulaFamily (RuleRunner b) -> HLRMonad Result
 solveUsing rules =
     do
         logState

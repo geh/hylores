@@ -97,7 +97,7 @@ wasSubsumed :: PremiseType -> BinaryRuleResult -> Bool
 wasSubsumed Main = mainPremiseWasSubsumed
 wasSubsumed Side = sidePremiseWasSubsumed
 
-onlyIf :: Bool -> HLRMonadFixed b BinaryRuleResult -> HLRMonadFixed b BinaryRuleResult
+onlyIf :: Bool -> HLRMonad BinaryRuleResult -> HLRMonad BinaryRuleResult
 onlyIf b r = if b then r else return PREMISES_DID_NOT_MATCH
 
 

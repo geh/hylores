@@ -54,7 +54,7 @@ type SelFuncString = String
   returns a selection function that selects the first (i.e. the smaller)
   formula in the clauses that satisfies f
 -}
-firstMatch :: (Formula -> Bool) -> SelFunc ()
+firstMatch :: (Formula -> Bool) -> SelFunc
 firstMatch p = selFunc sf ()
               where sf f (Nothing, x) = (pickOrNothing f, x)
                     sf _  r           = r
@@ -81,7 +81,7 @@ makeClass l f = any ($ f) l
   1. f is the smallest function that satisfies the n-th function of l
   2. no formula in c satisfies the m-th function of l, for m < n
 -}
-minInClass:: [ (Formula -> Bool) ] -> SelFunc ()
+minInClass:: [ (Formula -> Bool) ] -> SelFunc
 minInClass l = selFunc ((minInClass'. reverse . map (not .)) l) ()
 
 minInClass' :: [ (Formula -> Bool) ] -> (Formula->(Maybe Formula, ())->(Maybe Formula, ()))
@@ -105,7 +105,7 @@ minInClass' l f st@(Just f', ())
      prefix is closest to 0) that satisfies the n-th function of l
   2. no formula in c satisfies the m-th function of l, for m < n
 -}
-minLevelInClass:: [ (Formula -> Bool) ] -> SelFunc ()
+minLevelInClass:: [ (Formula -> Bool) ] -> SelFunc
 minLevelInClass l = selFunc ((minLevelInClass'. reverse . map (not .)) l) ()
 
 minLevelInClass' :: [ (Formula -> Bool) ] -> (Formula->(Maybe Formula, ())->(Maybe Formula, ()))
@@ -128,11 +128,11 @@ minLevelInClass' l f st@(Just f', ())
 
   returns an appropiate selection function.
 -}
-fromSelFuncString :: SelFuncString -> SelFunc ()
+fromSelFuncString :: SelFuncString -> SelFunc
 fromSelFuncString ('L':xs) = fromSelFuncString' minLevelInClass xs
 fromSelFuncString  xs      = fromSelFuncString' minInClass xs
 
-fromSelFuncString' :: ([ (Formula -> Bool) ] -> SelFunc ()) -> SelFuncString -> SelFunc ()
+fromSelFuncString' :: ([ (Formula -> Bool) ] -> SelFunc) -> SelFuncString -> SelFunc
 fromSelFuncString' f l = f (map c2f l)
     where c2f 'n' = isAtNegLit . family
           c2f 'a' = familyIs AtnConjF

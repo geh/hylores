@@ -77,8 +77,8 @@ data SelClause = SC (Maybe Formula) FastClause
  N is a special selection function that selects nothing. We use it to avoid
  folding the clause when nothing will be selected anyway.
 -}
-data SelFunc a = N
-               | F (Formula -> (Maybe Formula, a) -> (Maybe Formula, a)) a
+data SelFunc = N
+             | forall a . F (Formula -> (Maybe Formula, a) -> (Maybe Formula, a)) a
 
 instance Eq SelClause where
     (SC _ cl1) == (SC _ cl2) = cl1 == cl2
@@ -104,21 +104,21 @@ instance Show SelClause where
 emptyClause :: SelClause
 emptyClause = SC Nothing FC.emptyClause
 
-fromSimpleClause :: FormRep -> SelFunc a -> SimpleClause -> SelClause
+fromSimpleClause :: FormRep -> SelFunc -> SimpleClause -> SelClause
 fromSimpleClause r s = (fromFastClause s) . (FC.fromSimpleClause r)
 
-fromFastClause :: SelFunc a -> FastClause -> SelClause
+fromFastClause :: SelFunc -> FastClause -> SelClause
 fromFastClause  N      c = SC Nothing c
 fromFastClause (F s b) c = SC selectedFormula c
                     where selectedFormula = fst (FC.fold s (Nothing, b) c)
 
-nil :: SelFunc ()
+nil :: SelFunc
 nil = N
 
-selFunc :: (Formula->(Maybe Formula,a)->(Maybe Formula,a)) -> a -> SelFunc a
+selFunc :: (Formula->(Maybe Formula,a)->(Maybe Formula,a)) -> a -> SelFunc
 selFunc s b = F s b
 
-firstMatch :: (Formula -> Bool) -> SelFunc ()
+firstMatch :: (Formula -> Bool) -> SelFunc
 firstMatch p = F sf ()
               where sf f (Nothing, x) = (pickOrNothing f, x)
                     sf _  r           = r
