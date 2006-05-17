@@ -74,7 +74,7 @@ import FastClause (FastClause)
 import qualified FastClause as FastCl hiding (FastClause)
 
 import SelClause (SelFunc)
-import qualified SelClause as SelCl hiding (SelClause, SelFunc)
+import qualified SelClause as SelCl(fromFastClause)
 
 import ComplClauseSet (ComplClauseSet, ComplexityParamStr,
                        TaggedClause, ClauseId, tag, asSelClause)
@@ -85,7 +85,9 @@ import InUseClauseSet(InUseClauseSet)
 import qualified InUseClauseSet as IUCS(newSet, add, remove, clausesByFamily,
                                         clausesByFamilies, toList, showSave)
 
-import OrderedTree
+import SubsumptionTrie(SubsumptionTrie)
+import qualified SubsumptionTrie as ST(empty, add, subsumes)
+
 import ClausesByFormulaIndex(ClausesByFormulaIndex, SetOfClauseIds)
 import qualified ClausesByFormulaIndex as CbFI(emptyIndex,
                                                addToIndex,
@@ -111,7 +113,7 @@ data CRRecord = CR{new              :: New,
                    inUse            :: InUse,
                    allTaggedClauses :: IntMap (ClauseLocation, TaggedClause), -- ClauseId is the key
                    formRep          :: FormRep,
-                   subsTree         :: [OTree],
+                   subsTrie         :: SubsumptionTrie,
                    clausesByFormula :: ClausesByFormulaIndex,
                    nextClId         :: Int,
                    selFunc          :: SelFunc}
@@ -142,7 +144,7 @@ emptyRep p s = CR{new              = [],
                   inUse            = IUCS.newSet,
                   allTaggedClauses = Map.empty,
                   formRep          = FR.emptyFR,
-                  subsTree         = emptyCR,
+                  subsTrie         = ST.empty,
                   clausesByFormula = CbFI.emptyIndex,
                   nextClId         = 0,
                   selFunc          = s}
@@ -250,7 +252,7 @@ addToClauses cl =
             (bwSubs, cbF') <- return $! CbFI.addToIndexLookupSubs taggedCl (clausesByFormula  cr)
             put cr{clauses          = CCS.add taggedCl (clauses cr),
                    allTaggedClauses = Map.insert newClauseId (Clauses, taggedCl) (allTaggedClauses cr),
-                   subsTree         = insertOTL (subsTree cr) cl,
+                   subsTrie         = ST.add cl (subsTrie cr),
                    clausesByFormula = cbF',
                    nextClId         = newClauseId + 1}
             mapM_ removeClauseById . Set.toList $ bwSubs
@@ -383,7 +385,7 @@ candidatesTo' pt   rule    = error $ "Unexpected request 'candidatesTo " ++ (sho
   returns True iff cl is subsumed by a a clause in Clauses or InUse.
 -}
 subsumes :: FastClause -> ClauseRepository Bool
-subsumes cl = gets (\cr -> setSubsCl (subsTree cr) cl)
+subsumes cl = gets (\cr -> ST.subsumes (subsTrie cr) cl)
 
 removeClauseById :: ClauseId -> ClauseRepository ()
 removeClauseById clId =
