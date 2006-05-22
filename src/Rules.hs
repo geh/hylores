@@ -49,6 +49,7 @@ module Rules(
 ) where
 
 import Control.Monad(guard)
+import Data.List(foldl')
 import Data.Maybe(isJust, fromJust, maybeToList, fromMaybe)
 
 import RuleMetadata
@@ -206,7 +207,7 @@ disjRuleImpl :: UnaryRuleImplementation
 disjRuleImpl mainP =
     do
         let (dist, mainP') = splitByDist . asSelClause $ mainP
-        let consequent     = foldr add mainP' (listAtDis dist)
+        let consequent     = foldl' (flip add) mainP' (listAtDis dist)
         liftClauseRep $ addToNew consequent
         liftStats     $ recordFiredRule R_Disj [consequent]
         logConsequentForUnaryRule R_Disj (tag mainP) consequent

@@ -33,7 +33,7 @@ module SelClause (
     SelClause, SelFunc, IFormula,
 
     -- clause constructors
-     emptyClause, fromSimpleClause, fromFastClause,
+    fromSimpleClause, fromFastClause,
 
     -- SelFunc constructors
     selFunc,
@@ -45,14 +45,12 @@ module SelClause (
 
     -- observers
     isEmpty, size, contains, distFormula, nothingSelected,
-    selFormula,	maxFormula, maxFormula', any,
+    selFormula,	maxFormula, maxFormula',
 
     -- other
-    toSimpleClause, toFastClause, fold, foldI
+    toSimpleClause, toFastClause, asIFormulaList, toOrdList -- fold
 ) where
 
-
-import Prelude hiding (any)
 
 {- Imported Own Types -}
 
@@ -61,7 +59,10 @@ import Fmap (FormRep, IFormula)
 import SimpleClause (SimpleClause)
 
 import FastClause (FastClause)
-import qualified FastClause as FC hiding (FastClause)
+import qualified FastClause as FC(fromSimpleClause, toSimpleClause,
+                                  delete, deleteMax, maxFormula, maxFormula',
+                                  fold, asIFormulaList, toOrdList,
+                                  isEmpty, size, contains)
 
 {- Declared Types -}
 
@@ -100,9 +101,6 @@ instance Show SelClause where
               commas [x]    = x
               commas (x:xs) = x ++ ", " ++ (commas xs)
 
-
-emptyClause :: SelClause
-emptyClause = SC Nothing FC.emptyClause
 
 fromSimpleClause :: FormRep -> SelFunc -> SimpleClause -> SelClause
 fromSimpleClause r s = (fromFastClause s) . (FC.fromSimpleClause r)
@@ -160,17 +158,17 @@ maxFormula' :: SelClause -> IFormula
 maxFormula  (SC _ c) = FC.maxFormula c
 maxFormula' (SC _ c) = FC.maxFormula' c
 
-any ::  (Formula -> Bool) -> SelClause -> Bool
-any p (SC _ c) = FC.any p c
-
-
 toSimpleClause :: SelClause -> SimpleClause
 toSimpleClause = FC.toSimpleClause . toFastClause
 
 toFastClause :: SelClause -> FastClause
 toFastClause (SC _ c) = c
 
+toOrdList :: SelClause -> [Formula]
+toOrdList = FC.toOrdList . toFastClause
+
+asIFormulaList :: SelClause -> [IFormula]
+asIFormulaList = FC.asIFormulaList . toFastClause
+
 fold  :: (Formula -> a -> a) -> a -> SelClause -> a
-foldI :: (IFormula -> a -> a) -> a -> SelClause -> a
 fold  g b (SC _ c) = FC.fold g b c
-foldI g b (SC _ c) = FC.foldI g b c

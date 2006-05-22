@@ -37,26 +37,25 @@ module SimpleClause (
     emptyClause, singletonClause,
 
     -- manipulators
-    add, delete, normalizeClause, union, filter, partition,
+    add, delete, normalizeClause, union,
 
     -- observers
-    isEmpty, size, contains, any, subset, subsetEq,
+    isEmpty, size, contains,
+    subset, subsetEq,
 
     -- other
-    fold, foldl,
-
-    -- to Save to File
-    showSave, renameNominalsClause
+    toOrdList
 ) where
 
-import Prelude hiding(filter, any, foldl)
+import Prelude hiding(foldl)
+
+import Data.List(partition)
 
 {- Imported Types from Edision -}
 
-import qualified Collection as C (toOrdList)
 import qualified UnbalancedSet as US (Set, empty, single, insert, delete, union,
-                                      filter, null, size, member, subset, subsetEq,
-                                      fold, foldl, partition, minElem)
+                                      null, size, member, subset, subsetEq,
+                                      fold, foldl, minElem, toOrdSeq, partition)
 import Data.Map(Map)
 
 {- Imported Own Types -}
@@ -66,34 +65,33 @@ import FormulaFamily(FormulaFamily(..), isAtNegLit, isAComplexDia)
 import Formula (Formula, inputNom, at, diamondInv, disj, taut,
                 family, familyIs,
                 isComplementaryLiteralOf,
-                prefix, removePrefix, relation, removeModality, modality,
-                renameNominalsFormula)
+                prefix, removePrefix, relation, removeModality, modality)
 
 {- Declared Types -}
 
 newtype SimpleClause = SC{asFormulaSet :: US.Set Formula} deriving(Eq)
 
 instance Show SimpleClause where
-    show cl = "[" ++ (commaSeparate (fold (:) [] cl)) ++ "]"
+    show cl = "[" ++ (commaSeparate (toOrdList cl)) ++ "]"
 
 instance Ord SimpleClause where
-    compare = compareUsing (C.toOrdList . asFormulaSet)
+    compare = compareUsing toOrdList
 
-showSave :: SimpleClause -> String
-showSave cl = "(" ++ (ors  (map show formulaList)) ++ ")"
-        where formulaList   = fold (:) [] cl
-              ors []     = []
-              ors [x]    = x
-              ors (x:xs) = x ++ " | " ++ (ors xs)
+-- showSave :: SimpleClause -> String
+-- showSave cl = "(" ++ (ors  (map show formulaList)) ++ ")"
+--         where formulaList   = toOrdList cl
+--               ors []     = []
+--               ors [x]    = x
+--               ors (x:xs) = x ++ " | " ++ (ors xs)
 
-renameNominalsClause :: Int -> Map Formula Int -> SimpleClause ->  (Int, Map Formula Int, SimpleClause)
-renameNominalsClause n f cl =
-    fold (\frm -> \ (nb,fb,cl') ->
-          let (n', f', frm') = renameNominalsFormula nb fb frm
-          in (n', f', add frm' cl')
-         )
-         (n, f, emptyClause)
-         cl
+-- renameNominalsClause :: Int -> Map Formula Int -> SimpleClause ->  (Int, Map Formula Int, SimpleClause)
+-- renameNominalsClause n f cl =
+--     fold (\frm -> \ (nb,fb,cl') ->
+--           let (n', f', frm') = renameNominalsFormula nb fb frm
+--           in (n', f', add frm' cl')
+--          )
+--          (n, f, emptyClause)
+--          cl
 
 modifyFormulaSet :: (US.Set Formula -> US.Set Formula) -> SimpleClause -> SimpleClause
 modifyFormulaSet f = SC . f . asFormulaSet
@@ -118,9 +116,6 @@ delete f = modifyFormulaSet (US.delete f)
 union :: SimpleClause -> SimpleClause -> SimpleClause
 union c = modifyFormulaSet (US.union . asFormulaSet $ c)
 
-filter :: (Formula -> Bool) -> SimpleClause -> SimpleClause
-filter f = modifyFormulaSet (US.filter f)
-
 isEmpty :: SimpleClause -> Bool
 isEmpty = US.null . asFormulaSet
 
@@ -129,13 +124,6 @@ size = US.size . asFormulaSet
 
 contains :: SimpleClause -> Formula -> Bool
 contains = US.member . asFormulaSet
-
-any :: (Formula -> Bool) -> SimpleClause -> Bool
-any p cl = fold (\f -> \b -> (b || p f)) False cl
-
-partition :: (Formula -> Bool) -> SimpleClause -> (SimpleClause, SimpleClause)
-partition f c = (SC neg, SC pos)
-    where (neg, pos) = US.partition f . asFormulaSet $ c
 
 subset, subsetEq :: SimpleClause -> SimpleClause -> Bool
 subset   c c' = US.subset (asFormulaSet c) (asFormulaSet c')
@@ -148,6 +136,8 @@ fold f x = US.fold f x . asFormulaSet
 foldl :: (a -> Formula -> a) -> a -> SimpleClause -> a
 foldl f x = US.foldl f x . asFormulaSet
 
+toOrdList :: SimpleClause -> [Formula]
+toOrdList = US.toOrdSeq . asFormulaSet
 
 {- normalizeClause: Given
 
@@ -179,8 +169,8 @@ normalizeClause cl
 -}
 isTaut :: SimpleClause -> Bool
 isTaut cl = (any (familyIs TrivTrue) theRest) || (any containsComp atNegLits)
-            where (atNegLits, theRest)  = partition (isAtNegLit . family) cl
-                  containsComp f    = any (f `isComplementaryLiteralOf`) theRest
+            where (atNegLits, theRest) = partition (isAtNegLit . family) . toOrdList $ cl
+                  containsComp f       = any (f `isComplementaryLiteralOf`) theRest
 
 {- mergeDiamonds: Given
 
@@ -195,13 +185,13 @@ mergeDiamonds cl = fold mergeDiaAdd emptyClause cl
 
 mergeDiaAdd :: Formula -> SimpleClause -> SimpleClause
 mergeDiaAdd f cl
-    | (isAComplexDia . family $ f) && diaInClause = add f' clNoDia
+    | (isAComplexDia . family $ f) && diaInClause = add f' (SC clNoDia)
     | otherwise                                   = add f cl
     where n                = prefix f
           r                = (relation . removePrefix) f
-          (clDia, clNoDia) = partition (both ((family f ==) . family) matchingDiamond) cl
-          diaInClause      = (not . isEmpty) clDia
-          b                = US.minElem . asFormulaSet $ clDia
+          (clDia, clNoDia) = US.partition (both ((family f ==) . family) matchingDiamond) (asFormulaSet cl)
+          diaInClause      = (not . US.null) clDia
+          b                = US.minElem clDia
           f'               = at n $ (modality . removePrefix $ f) (disj (removeDia f) (removeDia b))
           removeDia        = removeModality . removePrefix
           matchingDiamond  = both ((n ==) . prefix) ((r ==) . (relation . removePrefix))

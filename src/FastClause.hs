@@ -35,24 +35,24 @@ module FastClause (
     FastClause,
 
     -- constructors
-    emptyClause, add, add', fromSimpleClause,
+    fromSimpleClause,
 
     -- manipulators
-    deleteMax, delete, union, filter, filter',
+    deleteMax, delete,
 
     -- observers
-    isEmpty, size, contains, maxFormula, maxFormula', any,
+    isEmpty, size, contains, maxFormula, maxFormula',
 
     -- other
-    toSimpleClause, fold, foldI
+    toSimpleClause, asIFormulaList, toOrdList, fold
 ) where
 
 
-import Prelude hiding(any, filter)
+import Data.List(foldl')
 
 {- Imported Types from Edision -}
 
-import Collection(toOrdList)
+import qualified Collection as Coll(toOrdList)
 import qualified UnbalancedSet as US
 import qualified MinHeap as MH
 
@@ -63,7 +63,7 @@ import Formula(Formula, admOrdCmp)
 import Fmap(IFormula, FormRep, getIndex, getFormula)
 
 import SimpleClause(SimpleClause)
-import qualified SimpleClause as SC hiding (SimpleClause)
+import qualified SimpleClause as SC(emptyClause, add, toOrdList)
 
 {- Declared Types -}
 data DecoratedFormula = DF{formula  :: Formula,
@@ -102,13 +102,10 @@ decoratedFormula :: Formula -> IFormula -> DecoratedFormula
 decoratedFormula f i = DF{formula = f, iformula = i}
 
 add  :: FormRep -> Formula -> FastClause -> FastClause
-add' :: FormRep -> IFormula -> FastClause -> FastClause
 add  fr f = MH.insert $ decoratedFormula f (getIndex fr f)
-add' fr i = MH.insert $ decoratedFormula (getFormula fr i) i
 
 fromSimpleClause :: FormRep -> SimpleClause -> FastClause
-fromSimpleClause fr = SC.fold (add fr) emptyClause
-
+fromSimpleClause fr = foldl' (flip $ add fr) emptyClause . SC.toOrdList
 
 deleteMax :: FastClause -> FastClause
 deleteMax = MH.deleteMin
@@ -116,15 +113,6 @@ deleteMax = MH.deleteMin
 -- delete' is not provided to encourage the use of delete
 delete  :: Formula -> FastClause -> FastClause
 delete  f = MH.delete $ decoratedFormula f 0   -- only f is used to compute the ordering!
-
-union :: FastClause -> FastClause -> FastClause
-union = MH.union
-
-filter  :: (Formula -> Bool) -> FastClause -> FastClause
-filter' :: (IFormula -> Bool) -> FastClause -> FastClause
-filter  g = MH.filter (g . formula)
-filter' g = MH.filter (g . iformula)
-
 
 isEmpty :: FastClause -> Bool
 isEmpty = MH.null
@@ -140,14 +128,14 @@ maxFormula' :: FastClause -> IFormula
 maxFormula  = formula . MH.minElem
 maxFormula' = iformula . MH.minElem
 
-any :: (Formula -> Bool) -> FastClause -> Bool
-any p cl = fold (\f -> \b -> (b || p f)) False cl
-
-
 toSimpleClause :: FastClause -> SimpleClause
 toSimpleClause = fold (SC.add) SC.emptyClause
 
+toOrdList :: FastClause -> [Formula]
+toOrdList = map formula . Coll.toOrdList
+
+asIFormulaList :: FastClause -> [IFormula]
+asIFormulaList = map iformula . MH.toSeq
+
 fold  :: (Formula -> a -> a) -> a -> FastClause -> a
-foldI :: (IFormula -> a -> a) -> a -> FastClause -> a
 fold  g = MH.fold (g . formula)
-foldI g = MH.fold (g . iformula)

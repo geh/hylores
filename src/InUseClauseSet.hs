@@ -41,25 +41,20 @@ module InUseClauseSet (
     clausesByFamily, clausesByFamilies, toList, allClauses,
 
     --other
-    showSave
+--     showSave
 
 ) where
 
 import Data.Map(Map)
 import qualified Data.Map as Map(empty, insertWith, adjust, findWithDefault, toList, elems)
 
-import Data.List(intersperse)
-
 import Base(filterFirst)
 
 import FormulaFamily(FormulaFamily)
-import Formula(Formula, family)
+import Formula(family)
 
-import SelClause(distFormula, toSimpleClause)
+import SelClause(distFormula)
 import ComplClauseSet(TaggedClause, tag, asSelClause)
-
-import SimpleClause(SimpleClause)
-import qualified SimpleClause as SC(showSave, renameNominalsClause)
 
 newtype InUseClauseSet = IU (Map FormulaFamily [TaggedClause])
 
@@ -112,17 +107,17 @@ allClauses (IU cs) = concat . Map.elems $ cs
 toList :: InUseClauseSet -> [(FormulaFamily, [TaggedClause])]
 toList (IU cs) = Map.toList cs
 
-showSave :: InUseClauseSet -> String
-showSave cs = "begin\n" ++
-              (concat (intersperse ";\n" (map (SC.showSave) lc'))) ++
-              "\nend\n"
-    where lc  = map (toSimpleClause . asSelClause) .  allClauses $ cs
-          lc' = renameNominals (-1) Map.empty lc
-
-
-renameNominals :: Int -> Map Formula Int -> [SimpleClause] -> [SimpleClause]
-renameNominals _ _ [] = []
-renameNominals n f (cl:lcl) = let
-                               (nn, fn, cln) = SC.renameNominalsClause n f cl
-                               in cln:(renameNominals nn fn lcl)
+-- showSave :: InUseClauseSet -> String
+-- showSave cs = "begin\n" ++
+--               (concat (intersperse ";\n" (map (SC.showSave) lc'))) ++
+--               "\nend\n"
+--     where lc  = map (toSimpleClause . asSelClause) .  allClauses $ cs
+--           lc' = renameNominals (-1) Map.empty lc
+--
+--
+-- renameNominals :: Int -> Map Formula Int -> [SimpleClause] -> [SimpleClause]
+-- renameNominals _ _ [] = []
+-- renameNominals n f (cl:lcl) = let
+--                                (nn, fn, cln) = SC.renameNominalsClause n f cl
+--                                in cln:(renameNominals nn fn lcl)
 

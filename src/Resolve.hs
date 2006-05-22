@@ -32,6 +32,8 @@ module Resolve(solve, Result(..)) where
 
 import Control.Monad(when, liftM)
 
+import Data.List(foldl')
+
 import Data.Array.IArray(Array, array, range, (!))
 
 import FormulaFamily(FormulaFamily(..), fullRange)
@@ -91,7 +93,7 @@ rulePostProccessing givenClauseRole nonGiven ruleResult              =
                      return . APPLIED  $ wasSubsumed givenClauseRole ruleResult
 
 sumUpResults :: [RuleRunnerResult] -> RuleRunnerResult
-sumUpResults = foldl pick NO_MATCH
+sumUpResults = foldl' pick NO_MATCH
 
 pick :: RuleRunnerResult -> RuleRunnerResult -> RuleRunnerResult
 pick  x            NO_MATCH    = x

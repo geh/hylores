@@ -52,7 +52,6 @@ module PrettyPrint (
 import Control.Monad (when)
 
 import SimpleClause(SimpleClause)
-import qualified SimpleClause as SimpCl hiding (SimpleClause)
 
 import qualified FastClause as FastCl(toSimpleClause)
 
@@ -66,8 +65,6 @@ import Statistics(Statistics, printOutAllMetrics', printOutInspectionMetrics)
 import RuleMetadata(RuleId)
 
 import LR
-
--- import IO(hPrint, hClose, openFile, IOMode(WriteMode))
 
 logGivenClause :: TaggedClause -> HLRMonad ()
 logGivenClause cl =

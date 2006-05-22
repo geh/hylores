@@ -46,6 +46,8 @@ module ComplClauseSet (
 
 ) where
 
+import Data.List(foldl')
+
 {- Imported Types from Edison -}
 
 import EdisonPrelude(Maybe2(..))
@@ -62,7 +64,7 @@ import FormulaFamily(isABox, isAComplexDia)
 import Formula(family, countAtoms, formulaDepth, level, prefix)
 
 import SelClause(SelClause)
-import qualified SelClause as C(size, fold, distFormula)
+import qualified SelClause as C(size, toOrdList, distFormula)
 
 
 {- Declared Types -}
@@ -187,11 +189,11 @@ size = MH.size . clauseSet
 buildComplexity :: ComplexityParamStr -> SelClause -> ClauseComplexity
 buildComplexity p c = map c2v p
            where c2v 's' = C.size c
-                 c2v 'v' = C.fold ((+) . countAtoms) 0 c
+                 c2v 'v' = foldl' (flip $ (+) . countAtoms) 0 (C.toOrdList c)
                  c2v 'V' = countAtoms distF
-                 c2v 'd' = C.fold (max . formulaDepth) 0 c
+                 c2v 'd' = foldl' (flip $ max . formulaDepth) 0 (C.toOrdList c)
                  c2v 'D' = formulaDepth  distF
-                 c2v 'l' = C.fold (max . level . prefix) 0 c
+                 c2v 'l' = foldl' (flip $ max . level . prefix) 0 (C.toOrdList c)
                  c2v 'L' = (level . prefix) distF
                  c2v 'M' = if (isAComplexDia . family $ distF)
                                then 1

@@ -54,16 +54,16 @@ module Formula (
     isComplementaryLiteralOf, countAtoms,
     formulaDepth, removeModality, modality, removePrefix, prefix, targetNom, relation,
     formulaSize, splitDia, boxConsequent, arrConsequent, replaceNom, replaceVar,
-    hasNom, admOrdCmp, renameNominalsFormula
+    hasNom, admOrdCmp
 ) where
+
+import Data.List(foldl')
 
 import Control.Monad(guard)
 
 import qualified Data.Map as Map (Map, lookup, insert)
 
 {- Imported Own Modules -}
-import Base(qsort)
-
 import FormulaFamily(FormulaFamily(..))
 
 type NomId  = Int
@@ -172,37 +172,57 @@ down n f   = Down n f
 conj, disj :: Formula -> Formula -> Formula
 
 {- conjunctions and disjunctions are sorted to obtain a normal representation -}
-conj    (Con xs) (Con ys) = skipSingleton Con (qsort (xs ++ ys))
+conj    (Con xs) (Con ys) = Con (mergeAndNub xs ys)
 conj     f     c@(Con xs) = conj c f
 conj c@(Con xs)   f
     | isTrue f            = c
     | isFalse f           = neg taut
-    | otherwise           = skipSingleton Con (qsort (f:xs))
+    | otherwise           = Con (insertAndNub f xs)
 conj     f        f'
     | isTrue f            = f'
     | isFalse f           = neg taut
     | isTrue f'           = f
     | isFalse f'          = neg taut
-    | otherwise           = skipSingleton Con (qsort [f, f'])
+    | otherwise           = skipSingleton Con (sortAndNub2 f f')
 
-
-
-disj   (Dis xs)   (Dis ys) = skipSingleton Dis (qsort (xs ++ ys))
+disj   (Dis xs)   (Dis ys) = Dis (mergeAndNub xs ys)
 disj    f       c@(Dis xs) = disj c f
 disj c@(Dis xs)    f
     | isTrue f             = taut
     | isFalse f            = c
-    | otherwise            = skipSingleton Dis (qsort (f:xs))
+    | otherwise            = Dis (insertAndNub f xs)
 disj    f          f'
     | isTrue f             = taut
     | isFalse f            = f'
     | isTrue f'            = taut
     | isFalse f'           = f
-    | otherwise            = skipSingleton Dis (qsort [f, f'])
+    | otherwise            = skipSingleton Dis (sortAndNub2 f f')
 
 skipSingleton :: ([Formula] -> Formula) -> [Formula] -> Formula
 skipSingleton _ [x] = x
 skipSingleton c xs  = c xs
+
+mergeAndNub :: [Formula] -> [Formula] -> [Formula]
+mergeAndNub xs         []         = xs
+mergeAndNub []         ys         = ys
+mergeAndNub xs@(x:xs') ys@(y:ys') = case compare x y of
+                                      LT -> x:mergeAndNub xs' ys
+                                      EQ -> x:mergeAndNub xs' ys'
+                                      GT -> y:mergeAndNub xs  ys'
+
+insertAndNub :: Formula -> [Formula] -> [Formula]
+insertAndNub x []         = [x]
+insertAndNub x ys@(y:ys') = case compare x y of
+                              LT -> x:ys
+                              EQ -> ys
+                              GT -> y:insertAndNub x ys'
+
+
+sortAndNub2 :: Formula -> Formula -> [Formula]
+sortAndNub2 x y = case compare x y of
+                    LT -> [x,y]
+                    EQ -> [x]
+                    GT -> [y,x]
 
 {- Negation -}
 neg :: Formula -> Formula
@@ -566,8 +586,8 @@ countAtoms (PosLit Taut) = 0
 countAtoms (PosLit _)    = 1
 countAtoms (NegLit Taut) = 0
 countAtoms (NegLit _)    = 1
-countAtoms (Con l)       = foldr ((+) . countAtoms) 0 l
-countAtoms (Dis l)       = foldr ((+) . countAtoms) 0 l
+countAtoms (Con l)       = foldl' (flip $ (+) . countAtoms) 0 l
+countAtoms (Dis l)       = foldl' (flip $ (+) . countAtoms) 0 l
 countAtoms (At n f)      = countAtoms f
 countAtoms (Atv v f)     = countAtoms f
 countAtoms (Down v f)    = countAtoms f
@@ -605,8 +625,8 @@ formulaDepth (DiaInv _ f) = (formulaDepth f) + 1
 formulaSize :: Formula -> Int
 formulaSize (PosLit _)   = 1
 formulaSize (NegLit _)   = 2
-formulaSize (Con l)      = foldr ((+) . formulaSize) 1 l
-formulaSize (Dis l)      = foldr ((+) . formulaSize) 1 l
+formulaSize (Con l)      = foldl' (flip $ (+) . formulaSize) 1 l
+formulaSize (Dis l)      = foldl' (flip $ (+) . formulaSize) 1 l
 formulaSize (At _ f)     = (formulaSize f) + 2
 formulaSize (Atv _ f)    = (formulaSize f) + 2
 formulaSize (Down _ f)   = (formulaSize f) + 2
@@ -621,8 +641,8 @@ weight (PosLit (P _)) = 3
 weight (PosLit  _)    = 1
 weight (NegLit (P _)) = 4
 weight (NegLit  _)    = 2
-weight (Con l)        = foldr ((+) . weight) 1 l
-weight (Dis l)        = foldr ((+) . weight) 1 l
+weight (Con l)        = foldl' (flip $ (+) . weight) 1 l
+weight (Dis l)        = foldl' (flip $ (+) . weight) 1 l
 weight (At _n f)       = (weight f) + 2
 weight (Atv _ f)      = (weight f) + 2
 weight (Down _ f)     = (weight f) + 2
@@ -808,71 +828,71 @@ hasNom n  (DiaInv _ f)    = hasNom n f
 hasNom n  (Down _ f)      = hasNom n f
 
 
-renameNominalsFormula :: Int -> Map.Map Formula Int -> Formula ->
-                         (Int, Map.Map Formula Int, Formula)
-
-renameNominalsFormula n f (PosLit (N (Nc l frm))) =
-    let
-       (newn, f', n') = case (Map.lookup frm f)
-                       of Just v  -> (v, f, n)
-                          Nothing -> (n, Map.insert frm n f, (n-1))
-    in (n', f', PosLit (N (Ni newn)))
-renameNominalsFormula n f frm@(PosLit _) =
-    (n, f, frm)
-renameNominalsFormula n f (NegLit (N (Nc l frm))) =
-    let
-       (newn, f', n') = case (Map.lookup frm f)
-                       of Just v  -> (v, f, n)
-                          Nothing -> (n, Map.insert frm n f, (n-1))
-    in (n', f', NegLit (N (Ni newn)))
-renameNominalsFormula n f frm@(NegLit _)
-    = (n, f, frm)
-renameNominalsFormula n f (Con l)
-    = let (r1, r2, r3) = foldr (\frm -> \ (nb,fb,lb) ->
-                                let (n', f', frm') = renameNominalsFormula nb fb frm
-                                in (n', f', frm':lb) )
-                         (n, f, [])
-                         l
-      in (r1, r2, Con r3)
-renameNominalsFormula n f (Dis l)
-    = let (r1, r2, r3) = foldr (\frm -> \ (nb,fb,lb) ->
-                                let (n', f', frm') = renameNominalsFormula nb fb frm
-                                in (n', f', frm':lb) )
-                         (n, f, [])
-                         l
-      in (r1, r2, Dis r3)
-renameNominalsFormula n f (At (Nc l frm1) frm2) =
-    let
-       (newn, f', n') = case (Map.lookup frm1 f)
-                       of Just v  -> (v, f, n)
-                          Nothing -> (n, Map.insert frm1 n f, (n-1))
-       (n'', f'', frm3) = renameNominalsFormula n' f' frm2
-    in (n'', f'', At (Ni newn) frm3)
-renameNominalsFormula n f (At nom frm1) =
-    let
-       (n', f', frm2) = renameNominalsFormula n f frm1
-    in (n', f', At nom frm2)
-renameNominalsFormula n f (Atv v frm1) =
-    let
-       (n', f', frm2) = renameNominalsFormula n f frm1
-    in (n', f', Atv v frm2)
-renameNominalsFormula n f (Box r frm1) =
-    let
-       (n', f', frm2) = renameNominalsFormula n f frm1
-    in (n', f', Box r frm2)
-renameNominalsFormula n f (BoxInv r frm1) =
-    let
-       (n', f', frm2) = renameNominalsFormula n f frm1
-    in (n', f', BoxInv r frm2)
-renameNominalsFormula n f (Dia r frm1) =
-    let
-       (n', f', frm2) = renameNominalsFormula n f frm1
-    in (n', f', Dia r frm2)
-renameNominalsFormula n f (DiaInv r frm1) =
-    let
-       (n', f', frm2) = renameNominalsFormula n f frm1
-    in (n', f', DiaInv r frm2)
-renameNominalsFormula n f (Down v frm1) =
-    let
-       (n', f', frm2) = renameNominalsFormula n f frm1
-    in (n', f', Down v frm2)
+-- renameNominalsFormula :: Int -> Map.Map Formula Int -> Formula ->
+--                          (Int, Map.Map Formula Int, Formula)
+--
+-- renameNominalsFormula n f (PosLit (N (Nc l frm))) =
+--     let
+--        (newn, f', n') = case (Map.lookup frm f)
+--                        of Just v  -> (v, f, n)
+--                           Nothing -> (n, Map.insert frm n f, (n-1))
+--     in (n', f', PosLit (N (Ni newn)))
+-- renameNominalsFormula n f frm@(PosLit _) =
+--     (n, f, frm)
+-- renameNominalsFormula n f (NegLit (N (Nc l frm))) =
+--     let
+--        (newn, f', n') = case (Map.lookup frm f)
+--                        of Just v  -> (v, f, n)
+--                           Nothing -> (n, Map.insert frm n f, (n-1))
+--     in (n', f', NegLit (N (Ni newn)))
+-- renameNominalsFormula n f frm@(NegLit _)
+--     = (n, f, frm)
+-- renameNominalsFormula n f (Con l)
+--     = let (r1, r2, r3) = foldr (\frm -> \ (nb,fb,lb) ->
+--                                 let (n', f', frm') = renameNominalsFormula nb fb frm
+--                                 in (n', f', frm':lb) )
+--                          (n, f, [])
+--                          l
+--       in (r1, r2, Con r3)
+-- renameNominalsFormula n f (Dis l)
+--     = let (r1, r2, r3) = foldr (\frm -> \ (nb,fb,lb) ->
+--                                 let (n', f', frm') = renameNominalsFormula nb fb frm
+--                                 in (n', f', frm':lb) )
+--                          (n, f, [])
+--                          l
+--       in (r1, r2, Dis r3)
+-- renameNominalsFormula n f (At (Nc l frm1) frm2) =
+--     let
+--        (newn, f', n') = case (Map.lookup frm1 f)
+--                        of Just v  -> (v, f, n)
+--                           Nothing -> (n, Map.insert frm1 n f, (n-1))
+--        (n'', f'', frm3) = renameNominalsFormula n' f' frm2
+--     in (n'', f'', At (Ni newn) frm3)
+-- renameNominalsFormula n f (At nom frm1) =
+--     let
+--        (n', f', frm2) = renameNominalsFormula n f frm1
+--     in (n', f', At nom frm2)
+-- renameNominalsFormula n f (Atv v frm1) =
+--     let
+--        (n', f', frm2) = renameNominalsFormula n f frm1
+--     in (n', f', Atv v frm2)
+-- renameNominalsFormula n f (Box r frm1) =
+--     let
+--        (n', f', frm2) = renameNominalsFormula n f frm1
+--     in (n', f', Box r frm2)
+-- renameNominalsFormula n f (BoxInv r frm1) =
+--     let
+--        (n', f', frm2) = renameNominalsFormula n f frm1
+--     in (n', f', BoxInv r frm2)
+-- renameNominalsFormula n f (Dia r frm1) =
+--     let
+--        (n', f', frm2) = renameNominalsFormula n f frm1
+--     in (n', f', Dia r frm2)
+-- renameNominalsFormula n f (DiaInv r frm1) =
+--     let
+--        (n', f', frm2) = renameNominalsFormula n f frm1
+--     in (n', f', DiaInv r frm2)
+-- renameNominalsFormula n f (Down v frm1) =
+--     let
+--        (n', f', frm2) = renameNominalsFormula n f frm1
+--     in (n', f', Down v frm2)

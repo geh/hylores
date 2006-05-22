@@ -47,7 +47,7 @@ module ClauseRepository (
     candidatesTo,
 
     -- other
-    asIFormula, ClauseRepository.showSave, printClauseRepository,
+    asIFormula, printClauseRepository,
     tag, asSelClause
 
 ) where
@@ -55,6 +55,7 @@ module ClauseRepository (
 import Control.Monad(guard)
 import Control.Monad.State (MonadState, MonadIO, get, gets, put, liftIO)
 
+import Data.List(foldl')
 import Data.Maybe(catMaybes)
 
 import Data.IntMap(IntMap, (!))
@@ -68,10 +69,10 @@ import Base(qsortf, compareUsing, printCommaSeparateHdr)
 import Formula
 
 import SimpleClause (SimpleClause)
-import qualified SimpleClause as SimpCl hiding (SimpleClause)
+import qualified SimpleClause as SimpCl(isEmpty, normalizeClause, toOrdList)
 
 import FastClause (FastClause)
-import qualified FastClause as FastCl hiding (FastClause)
+import qualified FastClause as FastCl(fromSimpleClause, size)
 
 import SelClause (SelFunc)
 import qualified SelClause as SelCl(fromFastClause)
@@ -83,7 +84,7 @@ import qualified ComplClauseSet as CCS(newSet, taggedClause, add, removeById,
 
 import InUseClauseSet(InUseClauseSet)
 import qualified InUseClauseSet as IUCS(newSet, add, remove, clausesByFamily,
-                                        clausesByFamilies, toList, showSave)
+                                        clausesByFamilies, toList)
 
 import SubsumptionTrie(SubsumptionTrie)
 import qualified SubsumptionTrie as ST(empty, add, subsumes)
@@ -172,7 +173,7 @@ addToNew cl = do
                 cr <- get
                 let oldNew = new cr
                 let cl' = SimpCl.normalizeClause cl
-                let fr' = SimpCl.foldl FR.insertInRep (formRep cr)  cl'
+                fr' <- return $! foldl' FR.insertInRep (formRep cr)  (SimpCl.toOrdList cl')
                 put cr{new = cl':oldNew, formRep = fr'}
 
 
@@ -463,5 +464,5 @@ printInUse =
         liftIO $ putStr "}"
 
 
-showSave :: ClauseRepository String
-showSave = gets (IUCS.showSave . inUse)
+-- showSave :: ClauseRepository String
+-- showSave = gets (IUCS.showSave . inUse)

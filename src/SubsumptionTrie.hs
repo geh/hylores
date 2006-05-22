@@ -9,13 +9,13 @@ import Data.List(sort, nub)
 import Test.QuickCheck
 
 import Fmap(IFormula)
-import FastClause(FastClause, foldI)
+import FastClause(FastClause, asIFormulaList)
 
 data SubsumptionTrie = Nil
-                     | Node{val   :: IFormula,
-                            left  :: SubsumptionTrie,
-                            right :: SubsumptionTrie,
-                            next  :: SubsumptionTrie}
+                     | Node{val   :: !IFormula,
+                            left  :: !SubsumptionTrie,
+                            right :: !SubsumptionTrie,
+                            next  :: !SubsumptionTrie}
 
 instance Show SubsumptionTrie where
     showsPrec _ Nil = showChar 'o'
@@ -32,7 +32,7 @@ add :: FastClause -> SubsumptionTrie -> SubsumptionTrie
 add = addSortedList . asSortedList
 
 asSortedList :: FastClause -> [IFormula]
-asSortedList = sort . foldI (:) []
+asSortedList = sort . asIFormulaList
 
 addSortedList :: [IFormula] -> SubsumptionTrie -> SubsumptionTrie
 addSortedList []       _   = Nil -- the empty clause subsumes all! (possible trie prunning)

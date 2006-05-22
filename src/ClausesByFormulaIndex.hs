@@ -45,11 +45,11 @@ import Control.Monad(guard)
 import Control.Monad.State(State, runState, get, put)
 
 import Data.Maybe(fromMaybe)
-import Data.List(sortBy)
+import Data.List(sortBy, foldl', foldl1')
 
 import Base(compareUsing)
 
-import SelClause(IFormula, foldI)
+import SelClause(IFormula, asIFormulaList)
 import ComplClauseSet(TaggedClause, ClauseId, tag, asSelClause)
 
 type SetOfClauseIds = IntSet
@@ -61,22 +61,22 @@ emptyIndex :: ClausesByFormulaIndex
 emptyIndex = I Map.empty
 
 addToIndex :: TaggedClause -> ClausesByFormulaIndex -> ClausesByFormulaIndex
-addToIndex cl (I cbf) = I $ foldI f cbf selCl
+addToIndex cl (I cbf) = I (foldl' (flip f) cbf iForms)
     where f ifrm = Map.insertWith (const $ Set.insert clId) ifrm (Set.singleton clId)
-          selCl  = asSelClause cl
+          iForms = asIFormulaList . asSelClause $ cl
           clId   = tag cl
 
 addToIndexLookupSubs :: TaggedClause -> ClausesByFormulaIndex -> (SetOfClauseIds, ClausesByFormulaIndex)
 addToIndexLookupSubs cl = runState $
                               do
                                   let clId = tag cl
-                                  let iformulaList = foldI (:) []  $ asSelClause cl
+                                  let iformulaList = asIFormulaList . asSelClause $ cl
                                   subsCandidates <- mapM (insertLookupClause clId) iformulaList
                                   -- I will be using the fact that:
                                   -- "Intersection is more efficient on (bigset intersection smallset)."
                                   -- (from the Data.Set documentation)
                                   let sortedCandidates = sortBy (compareUsing Set.size) subsCandidates
-                                  return $ foldl1 (flip Set.intersection) sortedCandidates
+                                  return $! foldl1' (flip Set.intersection) sortedCandidates
 
 
 
@@ -89,12 +89,12 @@ insertLookupClause c f =
         return $ fromMaybe Set.empty prev
 
 removeFromIndex :: TaggedClause -> ClausesByFormulaIndex -> ClausesByFormulaIndex
-removeFromIndex cl idx = foldr (remove clId) idx iFormulaList
+removeFromIndex cl idx = foldl' (remove clId) idx iFormulaList
     where clId         = tag cl
-          iFormulaList = foldI (:) [] . asSelClause $ cl
+          iFormulaList = asIFormulaList . asSelClause $ cl
 
-remove :: ClauseId -> IFormula -> ClausesByFormulaIndex -> ClausesByFormulaIndex
-remove clauseId formulaId = I . Map.update removeFromSet formulaId . asDict
+remove :: ClauseId -> ClausesByFormulaIndex -> IFormula -> ClausesByFormulaIndex
+remove clauseId cbfi formulaId = I . Map.update removeFromSet formulaId . asDict $ cbfi
     where removeFromSet s = do
                                 let s' = Set.delete clauseId s
                                 guard ( not . Set.null $ s' )
