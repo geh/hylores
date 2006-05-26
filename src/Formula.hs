@@ -8,7 +8,7 @@
 ----------------------------------------------------
 
 {-
-Copyright (C) HyLoRes 2002-2005
+Copyright (C) HyLoRes 2002-2006
 Carlos Areces     - areces@loria.fr      - http://www.loria.fr/~areces
 Daniel Gorin      - dgorin@dc.uba.ar
 Juan Heguiabehere - juanh@inf.unibz.it - http://www.inf.unibz.it/~juanh/
@@ -57,9 +57,11 @@ module Formula (
     hasNom, admOrdCmp
 ) where
 
+import Test.QuickCheck(Arbitrary(..), oneof, elements)
+
 import Data.List(foldl')
 
-import Control.Monad(guard)
+import Control.Monad(guard, liftM, liftM2)
 
 import qualified Data.Map as Map (Map, lookup, insert)
 
@@ -896,3 +898,34 @@ hasNom n  (Down _ f)      = hasNom n f
 --     let
 --        (n', f', frm2) = renameNominalsFormula n f frm1
 --     in (n', f', Down v frm2)
+
+---------------------------------------
+-- QuickCheck stuff                   -
+---------------------------------------
+
+instance Arbitrary Nominal where
+    arbitrary = oneof [liftM inputNom arbitrary,
+                       liftM toNom atDiaForm]
+        where atDiaForm = do
+                            i   <- arbitrary
+                            r   <- arbitrary
+                            dia <- elements [diamond, diamondInv]
+                            f   <- arbitrary
+                            return $ at i (dia r f)
+    coarbitrary = undefined
+
+instance Arbitrary Formula where
+    arbitrary   = oneof [return taut,
+                         liftM prop arbitrary,
+                         liftM var arbitrary,
+                         liftM nom arbitrary,
+                         liftM2 boxInv arbitrary arbitrary,
+                         liftM2 diamond arbitrary arbitrary,
+                         liftM2 diamondInv arbitrary arbitrary,
+                         liftM2 at arbitrary arbitrary,
+                         liftM2 atv arbitrary arbitrary,
+                         liftM2 down arbitrary arbitrary,
+                         liftM2 conj arbitrary arbitrary,
+                         liftM2 disj arbitrary arbitrary,
+                         liftM neg arbitrary]
+    coarbitrary = undefined
