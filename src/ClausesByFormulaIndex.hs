@@ -9,7 +9,7 @@
 ----------------------------------------------------
 
 {-
-Copyright (C) HyLoRes 2002-2005
+Copyright (C) HyLoRes 2002-2006
 Carlos Areces     - areces@loria.fr      - http://www.loria.fr/~areces
 Daniel Gorin      - dgorin@dc.uba.ar
 Juan Heguiabehere - juanh@inf.unibz.it - http://www.inf.unibz.it/~juanh/
@@ -49,8 +49,7 @@ import Data.List(sortBy, foldl', foldl1')
 
 import Base(compareUsing)
 
-import SelClause(IFormula, asIFormulaList)
-import ComplClauseSet(TaggedClause, ClauseId, tag, asSelClause)
+import FullClause(FullClause, IFormula, ClauseId, clauseId, toIFormulaList)
 
 type SetOfClauseIds = IntSet
 
@@ -60,25 +59,23 @@ newtype ClausesByFormulaIndex = I{asDict :: IntMap SetOfClauseIds}
 emptyIndex :: ClausesByFormulaIndex
 emptyIndex = I Map.empty
 
-addToIndex :: TaggedClause -> ClausesByFormulaIndex -> ClausesByFormulaIndex
+addToIndex :: FullClause -> ClausesByFormulaIndex -> ClausesByFormulaIndex
 addToIndex cl (I cbf) = I (foldl' (flip f) cbf iForms)
     where f ifrm = Map.insertWith (const $ Set.insert clId) ifrm (Set.singleton clId)
-          iForms = asIFormulaList . asSelClause $ cl
-          clId   = tag cl
+          iForms = toIFormulaList cl
+          clId   = clauseId cl
 
-addToIndexLookupSubs :: TaggedClause -> ClausesByFormulaIndex -> (SetOfClauseIds, ClausesByFormulaIndex)
+addToIndexLookupSubs :: FullClause -> ClausesByFormulaIndex -> (SetOfClauseIds, ClausesByFormulaIndex)
 addToIndexLookupSubs cl = runState $
                               do
-                                  let clId = tag cl
-                                  let iformulaList = asIFormulaList . asSelClause $ cl
+                                  let clId = clauseId cl
+                                  let iformulaList = toIFormulaList cl
                                   subsCandidates <- mapM (insertLookupClause clId) iformulaList
                                   -- I will be using the fact that:
                                   -- "Intersection is more efficient on (bigset intersection smallset)."
                                   -- (from the Data.Set documentation)
                                   let sortedCandidates = sortBy (compareUsing Set.size) subsCandidates
                                   return $! foldl1' (flip Set.intersection) sortedCandidates
-
-
 
 insertLookupClause :: ClauseId -> IFormula -> State ClausesByFormulaIndex SetOfClauseIds
 insertLookupClause c f =
@@ -88,10 +85,10 @@ insertLookupClause c f =
         put (I st')
         return $ fromMaybe Set.empty prev
 
-removeFromIndex :: TaggedClause -> ClausesByFormulaIndex -> ClausesByFormulaIndex
+removeFromIndex :: FullClause -> ClausesByFormulaIndex -> ClausesByFormulaIndex
 removeFromIndex cl idx = foldl' (remove clId) idx iFormulaList
-    where clId         = tag cl
-          iFormulaList = asIFormulaList . asSelClause $ cl
+    where clId         = clauseId cl
+          iFormulaList = toIFormulaList cl
 
 remove :: ClauseId -> ClausesByFormulaIndex -> IFormula -> ClausesByFormulaIndex
 remove clauseId cbfi formulaId = I . Map.update removeFromSet formulaId . asDict $ cbfi

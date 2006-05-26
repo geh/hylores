@@ -1,13 +1,12 @@
 ----------------------------------------------------
 --                                                --
 -- Resolve.hs:                                    --
--- Resolution loop, including the implementation  --
--- of all the rules.                              --
+-- Implementation of the given clause algorithm   --
 --                                                --
 ----------------------------------------------------
 
 {-
-Copyright (C) HyLoRes 2002-2005
+Copyright (C) HyLoRes 2002-2006
 Carlos Areces     - areces@loria.fr      - http://www.loria.fr/~areces
 Daniel Gorin      - dgorin@dc.uba.ar
 Juan Heguiabehere - juanh@inf.unibz.it - http://www.inf.unibz.it/~juanh/
@@ -39,10 +38,13 @@ import Data.Array.IArray(Array, array, range, (!))
 import FormulaFamily(FormulaFamily(..), fullRange)
 import Formula(family)
 
-import SelClause(distFormula)
+import FullClause(FullClause, distFormula)
 
-import ClauseRepository(TaggedClause, asSelClause, candidatesTo)
-import qualified ClauseRepository as CR hiding(TaggedClause, tag, asSelClause, candidatesTo)
+import ClauseRepository(candidatesTo)
+import qualified ClauseRepository as CR(addToInUse, removeFromInUse,
+                                        oldestInClauses, minInClauses,
+                                        newToClauses, nothingInClauses,
+                                        nextClauseId)
 
 import Rules
 
@@ -67,10 +69,10 @@ data RuleRunnerResult = NO_MATCH     -- binary rule can be applied, but no prope
                 deriving(Eq, Show)
 
 
-type GivenClause     = TaggedClause
+type GivenClause     = FullClause
 type GivenClauseRole = PremiseType
 
-type NonGivenClause = TaggedClause
+type NonGivenClause = FullClause
 
 ranWithGivenAs :: BinaryRule -> GivenClauseRole -> GivenClause -> HLRMonad RuleRunnerResult
 ranWithGivenAs rule givenClauseRole givenClause =
@@ -162,7 +164,7 @@ runnerFor _     TrivTrue   = const . return . APPLIED $ True -- The "true" claus
 runnerFor _     TrivFalse  = error "Given clause contains a false formula!"
 
 
-disableSubsumedPremise :: TaggedClause -> HLRMonad ()
+disableSubsumedPremise :: FullClause -> HLRMonad ()
 disableSubsumedPremise c =
     do
         logPremiseSubsumption c
@@ -176,7 +178,7 @@ Return "the best" clause in Clauses, given the complexity criterium
 fixed in the LR monad. Once every 6 cycles, it choses the oldest
 formula from Clauses, so that formulas are not delayed for ever.  -}
 
-selectGiven :: HLRMonad TaggedClause
+selectGiven :: HLRMonad FullClause
 selectGiven =
     do
         cy <- mshowCycle
@@ -215,7 +217,7 @@ solveUsing rules =
                     recordGivenClause givenClause
                     recordNewClauseRep nextId
                 --
-                let process = rules ! (family . distFormula . asSelClause $ givenClause)
+                let process = rules ! (family . distFormula $ givenClause)
                 processResult <-  process givenClause
                 --
                 case processResult of
@@ -234,4 +236,3 @@ solveUsing rules =
                     NO_MATCH              -> do
                                                  liftClauseRep . CR.addToInUse $ givenClause
                                                  solveUsing rules
-

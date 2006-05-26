@@ -7,7 +7,7 @@
 ----------------------------------------------------
 
 {-
-Copyright (C) HyLoRes 2002-2005
+Copyright (C) HyLoRes 2002-2006
 Carlos Areces     - areces@loria.fr      - http://www.loria.fr/~areces
 Daniel Gorin      - dgorin@dc.uba.ar
 Juan Heguiabehere - juanh@inf.unibz.it - http://www.inf.unibz.it/~juanh/
@@ -50,9 +50,9 @@ import Control.Monad.State
 import Data.FiniteMap (FiniteMap, addToFM_C, fmToList, emptyFM)
 
 import Base (separate)
-import SimpleClause (SimpleClause)
-import qualified SelClause as SelCl (size)
-import ClauseRepository (TaggedClause, asSelClause)
+import Clause(Clause(..))
+import BasicClause(BasicClause)
+import FullClause(FullClause)
 
 import RuleMetadata(RuleId(..))
 
@@ -114,11 +114,11 @@ setPrintOutInterval i = modify (resetInterval i)
     where resetInterval 0 stat = stat{step = Nothing}
           resetInterval i stat = stat{step = Just i}
 
-recordGivenClause :: TaggedClause -> StatisticsState ()
+recordGivenClause :: FullClause -> StatisticsState ()
 recordGivenClause cl  = do  modify (updateMetrics (recordGivenClauseM cl));
                             modify updateStep;
 
-recordFiredRule :: RuleId -> [SimpleClause] -> StatisticsState ()
+recordFiredRule :: RuleId -> [BasicClause] -> StatisticsState ()
 recordFiredRule rule cls = modify (updateMetrics $ recordFiredRuleM rule cls)
 
 recordSubsumedPremise :: StatisticsState ()
@@ -176,15 +176,15 @@ instance Show Metric where
   show (RC  x)   = "Rule applications:" ++ concatMap p (fmToList x)
       where p (id,count) = "\n  " ++ (show id) ++ " rule: " ++ (show count)
 
-recordGivenClauseM :: TaggedClause -> Metric -> Metric
-recordGivenClauseM cl (GS s c) = GS (((s +) . SelCl.size . asSelClause) cl) (c+1)
+recordGivenClauseM :: FullClause -> Metric -> Metric
+recordGivenClauseM cl (GS s c) = GS ((s +) . size $ cl) (c+1)
 recordGivenClauseM _ m = m
 
 recordNewClauseRepM :: Int -> Metric -> Metric
 recordNewClauseRepM nextId (CG' _) = CG' (nextId - 1)
 recordNewClauseRepM _   m      = m
 
-recordFiredRuleM :: RuleId -> [SimpleClause] -> Metric -> Metric
+recordFiredRuleM :: RuleId -> [BasicClause] -> Metric -> Metric
 recordFiredRuleM _    cls (CG x)  = CG (x + length(cls))
 recordFiredRuleM rule _   (RC fm) = RC (addToFM_C (+) fm rule 1)
 recordFiredRuleM _    _    m      = m

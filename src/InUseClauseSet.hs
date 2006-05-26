@@ -1,13 +1,13 @@
 ----------------------------------------------------
 --                                                --
 -- InUseClauseSet.hs:                             --
--- A set of TaggedClauses classified by the       --
+-- A set of FullClauses classified by the         --
 -- family of the distinguished formula            --
 --                                                --
 ----------------------------------------------------
 
 {-
-Copyright (C) HyLoRes 2002-2005
+Copyright (C) HyLoRes 2002-2006
 Carlos Areces     - areces@loria.fr      - http://www.loria.fr/~areces
 Daniel Gorin      - dgorin@dc.uba.ar
 Juan Heguiabehere - juanh@inf.unibz.it - http://www.inf.unibz.it/~juanh/
@@ -38,11 +38,7 @@ module InUseClauseSet (
     add, remove,
 
     -- observers
-    clausesByFamily, clausesByFamilies, toList, allClauses,
-
-    --other
---     showSave
-
+    clausesByFamily, clausesByFamilies, toList, allClauses
 ) where
 
 import Data.Map(Map)
@@ -53,10 +49,9 @@ import Base(filterFirst)
 import FormulaFamily(FormulaFamily)
 import Formula(family)
 
-import SelClause(distFormula)
-import ComplClauseSet(TaggedClause, tag, asSelClause)
+import FullClause(FullClause, clauseId, distFormula)
 
-newtype InUseClauseSet = IU (Map FormulaFamily [TaggedClause])
+newtype InUseClauseSet = IU (Map FormulaFamily [FullClause])
 
 
 newSet :: InUseClauseSet
@@ -64,29 +59,29 @@ newSet = IU Map.empty
 
 {- add: Given
 
-  - a tagged clause cl
+  - a FullClause cl
   - an InUseClauseSet cs
 
   adds the given clause to the clause set, indexed by the FormulaFamily
   of the distinguished formula. As a precondition, the new clause
   shouldn't be already in the set.
 -}
-add :: TaggedClause -> InUseClauseSet -> InUseClauseSet
+add :: FullClause -> InUseClauseSet -> InUseClauseSet
 add cl (IU cs) = IU $ Map.insertWith (const (cl:)) distFamily [cl] cs
-    where distFamily = family . distFormula . asSelClause $ cl
+    where distFamily = family . distFormula $ cl
 
 {- remove: Given
 
-  - a tagged clause cl
+  - a FullClause cl
   - an InUseClauseSet cs
 
-  removes from cs the (first) clause with a tag matching cl's, if any.
+  removes from cs the (first) clause with an id matching cl's, if any.
 -}
-remove :: TaggedClause -> InUseClauseSet -> InUseClauseSet
+remove :: FullClause -> InUseClauseSet -> InUseClauseSet
 remove cl (IU cs) = IU $ Map.adjust removeFirstMatch distFamily cs
-    where removeFirstMatch = filterFirst ((tagCl ==) . tag)
-          distFamily       = family . distFormula . asSelClause $ cl
-          tagCl            = tag cl
+    where removeFirstMatch = filterFirst ((clId ==) . clauseId)
+          distFamily       = family . distFormula $ cl
+          clId             = clauseId cl
 
 {- clausesByFamily: Given
 
@@ -95,16 +90,16 @@ remove cl (IU cs) = IU $ Map.adjust removeFirstMatch distFamily cs
 
   returns a list with all the clauses whose distinguished formula belongs to
   the family fam -}
-clausesByFamily :: FormulaFamily -> InUseClauseSet -> [TaggedClause]
+clausesByFamily :: FormulaFamily -> InUseClauseSet -> [FullClause]
 clausesByFamily fam (IU cs) = Map.findWithDefault [] fam cs
 
-clausesByFamilies :: [FormulaFamily] -> InUseClauseSet -> [TaggedClause]
+clausesByFamilies :: [FormulaFamily] -> InUseClauseSet -> [FullClause]
 clausesByFamilies families iu = concatMap (flip clausesByFamily iu) families
 
-allClauses :: InUseClauseSet -> [TaggedClause]
+allClauses :: InUseClauseSet -> [FullClause]
 allClauses (IU cs) = concat . Map.elems $ cs
 
-toList :: InUseClauseSet -> [(FormulaFamily, [TaggedClause])]
+toList :: InUseClauseSet -> [(FormulaFamily, [FullClause])]
 toList (IU cs) = Map.toList cs
 
 -- showSave :: InUseClauseSet -> String

@@ -7,7 +7,7 @@
 ----------------------------------------------------
 
 {-
-Copyright (C) HyLoRes 2002-2005
+Copyright (C) HyLoRes 2002-2006
 Carlos Areces     - areces@loria.fr      - http://www.loria.fr/~areces
 Daniel Gorin      - dgorin@dc.uba.ar
 Juan Heguiabehere - juanh@inf.unibz.it - http://www.inf.unibz.it/~juanh/
@@ -42,7 +42,7 @@ import Base (atLeastOne, compareUsing)
 import FormulaFamily(FormulaFamily(..), isAtNegLit, isInLIT_P, isABox, isAComplexDia)
 import Formula (Formula, family, familyIs,
                 level, prefix)
-import SelClause(SelFunc, selFunc)
+import FullClause(SelFunc, selFunc)
 
 
 type SelFuncString = String

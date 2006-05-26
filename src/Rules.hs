@@ -65,10 +65,11 @@ import Formula(Formula, FormulaFamily(..), familyIs,
                splitDia,
                listAtDis, listAtCon)
 
-import SimpleClause(union, add, isEmpty, subsetEq, contains)
-import SelClause(splitByDist)
+import Clause(Clause(isEmpty, subsetEq, contains))
+import BasicClause(union, add)
+import FullClause(FullClause, clauseId, splitByDist)
 
-import ClauseRepository(TaggedClause, tag, asSelClause, addToNew, addAllToNew)
+import ClauseRepository(addToNew, addAllToNew)
 
 import Statistics(recordFiredRule)
 import PrettyPrint(logConsequentForBinaryRule, logConsequentsForBinaryRule,
@@ -77,8 +78,8 @@ import PrettyPrint(logConsequentForBinaryRule, logConsequentsForBinaryRule,
 import LR
 
 
-type MainPremise = TaggedClause
-type SidePremise = TaggedClause
+type MainPremise = FullClause
+type SidePremise = FullClause
 
 type UnaryRuleImplementation = MainPremise -> HLRMonad UnaryRuleResult
 data UnaryRule  = UnaryRule{unaryRuleId :: RuleId, runUnaryRule :: UnaryRuleImplementation}
@@ -110,14 +111,14 @@ resNomRule  = BinaryRule{binaryRuleId = R_ResN, runBinaryRule = resRuleImpl R_Re
 resRuleImpl :: RuleId -> BinaryRuleImplementation
 resRuleImpl ruleId mainP sideP =
     do
-        let (distMain, mainP') = splitByDist . asSelClause $ mainP
-        let (distSide, sideP') = splitByDist . asSelClause $ sideP
+        let (distMain, mainP') = splitByDist mainP
+        let (distSide, sideP') = splitByDist sideP
         --
         onlyIf (distMain `isComplementaryLiteralOf` distSide) $ do
             let resolvent = mainP' `union` sideP'
             liftClauseRep $ addToNew resolvent
             liftStats     $ recordFiredRule ruleId [resolvent]
-            logConsequentForBinaryRule ruleId (tag mainP) (tag sideP) resolvent
+            logConsequentForBinaryRule ruleId (clauseId mainP) (clauseId sideP) resolvent
             return B_RULE_APPLIED{mainPremiseWasSubsumed = sideP' `subsetEq` mainP',
                                   sidePremiseWasSubsumed = mainP' `subsetEq` sideP',
                                   emptyClauseWasDerivedB = isEmpty resolvent}
@@ -130,15 +131,15 @@ boxRule = BinaryRule{binaryRuleId = R_Box, runBinaryRule = boxRuleImpl}
 boxRuleImpl :: BinaryRuleImplementation
 boxRuleImpl mainP sideP =
     do
-        let (distMain, mainP') = splitByDist . asSelClause $ mainP
-        let (distSide, sideP') = splitByDist . asSelClause $ sideP
+        let (distMain, mainP') = splitByDist mainP
+        let (distSide, sideP') = splitByDist sideP
         let maybeNewFormula    = boxConsequent distMain distSide
         onlyIf (isJust maybeNewFormula) $ do
             let newFormula = fromJust maybeNewFormula
             let consequent = add newFormula (mainP' `union` sideP')
             liftClauseRep $ addToNew consequent
             liftStats $ recordFiredRule R_Box [consequent]
-            logConsequentForBinaryRule R_Box (tag mainP) (tag sideP) consequent
+            logConsequentForBinaryRule R_Box (clauseId mainP) (clauseId sideP) consequent
             return B_RULE_APPLIED{mainPremiseWasSubsumed = mainP' `contains` newFormula &&
                                                            sideP' `subsetEq` mainP',
                                   sidePremiseWasSubsumed = sideP' `contains` newFormula &&
@@ -154,13 +155,13 @@ resBoxInvRule = BinaryRule{binaryRuleId = R_ResBI, runBinaryRule = resBoxRuleImp
 resBoxRuleImpl :: BinaryRuleImplementation
 resBoxRuleImpl mainP sideP =
     do
-        let (distMain, mainP') = splitByDist . asSelClause $ mainP
-        let (distSide, sideP') = splitByDist . asSelClause $ sideP
+        let (distMain, mainP') = splitByDist mainP
+        let (distSide, sideP') = splitByDist sideP
         onlyIf (neg distMain == distSide) $ do
             let resolvent = mainP' `union` sideP'
             liftClauseRep $ addToNew resolvent
             liftStats     $ recordFiredRule R_ResB [resolvent]
-            logConsequentForBinaryRule R_ResB (tag mainP) (tag sideP) resolvent
+            logConsequentForBinaryRule R_ResB (clauseId mainP) (clauseId sideP) resolvent
             return B_RULE_APPLIED{mainPremiseWasSubsumed = sideP' `subsetEq` mainP',
                                   sidePremiseWasSubsumed = mainP' `subsetEq` sideP',
                                   emptyClauseWasDerivedB = isEmpty resolvent}
@@ -173,13 +174,13 @@ diaRule = UnaryRule{unaryRuleId = R_Dia, runUnaryRule = diaRuleImpl}
 diaRuleImpl :: UnaryRuleImplementation
 diaRuleImpl mainP =
     do
-        let (dist, mainP') = splitByDist . asSelClause $ mainP
+        let (dist, mainP') = splitByDist mainP
         let newNom         = toNom dist
         let (relij, atjF)  = splitDia dist newNom
         let consequents    = [add relij mainP', add atjF mainP']
         liftClauseRep $ addAllToNew consequents
         liftStats     $ recordFiredRule R_Dia consequents
-        logConsequentsForUnaryRule R_Dia (tag mainP) consequents
+        logConsequentsForUnaryRule R_Dia (clauseId mainP) consequents
         return U_RULE_APPLIED{emptyClauseWasDerivedU = isEmpty mainP' &&
                                                        familyIs TrivFalse atjF}
 
@@ -190,12 +191,12 @@ downRule = UnaryRule{unaryRuleId = R_Down, runUnaryRule = downRuleImpl}
 downRuleImpl :: UnaryRuleImplementation
 downRuleImpl mainP =
     do
-        let (dist, mainP') = splitByDist . asSelClause $ mainP
+        let (dist, mainP') = splitByDist mainP
         let newFormula     = arrConsequent dist
         let consequent     = add newFormula mainP'
         liftClauseRep $ addToNew consequent
         liftStats     $ recordFiredRule R_Down [consequent]
-        logConsequentForUnaryRule R_Down (tag mainP) consequent
+        logConsequentForUnaryRule R_Down (clauseId mainP) consequent
         return U_RULE_APPLIED{emptyClauseWasDerivedU = isEmpty consequent}
 
 
@@ -206,11 +207,11 @@ disjRule = UnaryRule{unaryRuleId = R_Disj, runUnaryRule = disjRuleImpl}
 disjRuleImpl :: UnaryRuleImplementation
 disjRuleImpl mainP =
     do
-        let (dist, mainP') = splitByDist . asSelClause $ mainP
+        let (dist, mainP') = splitByDist mainP
         let consequent     = foldl' (flip add) mainP' (listAtDis dist)
         liftClauseRep $ addToNew consequent
         liftStats     $ recordFiredRule R_Disj [consequent]
-        logConsequentForUnaryRule R_Disj (tag mainP) consequent
+        logConsequentForUnaryRule R_Disj (clauseId mainP) consequent
         return U_RULE_APPLIED{emptyClauseWasDerivedU = isEmpty consequent}
 
 
@@ -221,11 +222,11 @@ conjRule = UnaryRule{unaryRuleId = R_Conj, runUnaryRule = conjRuleImpl}
 conjRuleImpl :: UnaryRuleImplementation
 conjRuleImpl mainP =
     do
-        let (dist, mainP') = splitByDist . asSelClause $ mainP
+        let (dist, mainP') = splitByDist mainP
         let consequents    = map (flip add mainP') (listAtCon dist)
         liftClauseRep $ addAllToNew consequents
         liftStats     $ recordFiredRule R_Conj consequents
-        logConsequentsForUnaryRule R_Conj (tag mainP) consequents
+        logConsequentsForUnaryRule R_Conj (clauseId mainP) consequents
         return U_RULE_APPLIED{emptyClauseWasDerivedU = isEmpty mainP' &&
                                                        any isEmpty consequents}
 
@@ -243,8 +244,8 @@ doFullParam distMain distSide =
 paramRuleSubsAndNonSubsImpl :: (RuleId, Paramodulator) -> (RuleId, Paramodulator) -> BinaryRuleImplementation
 paramRuleSubsAndNonSubsImpl subsParam nonSubsParam mainP sideP =
     do
-        let (distMain, mainP') = splitByDist . asSelClause $ mainP
-        let (distSide, sideP') = splitByDist . asSelClause $ sideP
+        let (distMain, mainP') = splitByDist mainP
+        let (distSide, sideP') = splitByDist sideP
         let mainIsSubsumed     = sideP' `subsetEq` mainP'
         let (paramId, doParam) = if mainIsSubsumed then subsParam else nonSubsParam
         paramodulatedFormula <- return $ doParam distMain distSide
@@ -254,7 +255,7 @@ paramRuleSubsAndNonSubsImpl subsParam nonSubsParam mainP sideP =
             --
             liftClauseRep . addToNew $ consequent
             liftStats $ recordFiredRule paramId [consequent]
-            logConsequentForBinaryRule paramId (tag mainP) (tag sideP) consequent
+            logConsequentForBinaryRule paramId (clauseId mainP) (clauseId sideP) consequent
             --
             return B_RULE_APPLIED{mainPremiseWasSubsumed = mainIsSubsumed,
                                     sidePremiseWasSubsumed = familyIs Eqnm distMain &&
@@ -270,8 +271,8 @@ paramPropLitRule = BinaryRule{binaryRuleId = R_ParP,
 paramPropRuleImpl :: BinaryRuleImplementation
 paramPropRuleImpl mainP sideP =
     do
-        let (distMain, mainP') = splitByDist . asSelClause $ mainP
-        let (distSide, sideP') = splitByDist . asSelClause $ sideP
+        let (distMain, mainP') = splitByDist mainP
+        let (distSide, sideP') = splitByDist sideP
         --
         onlyIf (prefix distMain == prefix distSide) $ do
             let newFormula = at (targetNom distSide) (removePrefix distMain)
@@ -279,7 +280,7 @@ paramPropRuleImpl mainP sideP =
             --
             liftClauseRep . addToNew $ consequent
             liftStats $ recordFiredRule R_ParP [consequent]
-            logConsequentForBinaryRule R_ParP (tag mainP) (tag sideP) consequent
+            logConsequentForBinaryRule R_ParP (clauseId mainP) (clauseId sideP) consequent
             --
             return B_RULE_APPLIED{mainPremiseWasSubsumed = sideP' `subsetEq` mainP',
                                   sidePremiseWasSubsumed = False,
@@ -331,8 +332,8 @@ paramRelRules = BinaryRule{binaryRuleId = R_ParR,
 paramRelRulesImpl :: BinaryRuleImplementation
 paramRelRulesImpl mainP sideP =
     do
-        (_, mainP') <- return . splitByDist . asSelClause $ mainP
-        (_, sideP') <- return . splitByDist . asSelClause $ sideP
+        (_, mainP') <- return . splitByDist $ mainP
+        (_, sideP') <- return . splitByDist $ sideP
         --
         if sideP' `subsetEq` mainP'
             then
@@ -344,8 +345,8 @@ paramRelRulesImpl mainP sideP =
 paramRelRuleTwoConsequentsImpl :: Bool -> (RuleId, RelParamodulator) -> BinaryRuleImplementation
 paramRelRuleTwoConsequentsImpl mainIsSubsumed (ruleId, doParam) mainP sideP =
     do
-        (distMain, mainP')  <- return . splitByDist . asSelClause $ mainP
-        (distSide, sideP')  <- return . splitByDist . asSelClause $ sideP
+        (distMain, mainP')  <- return . splitByDist $ mainP
+        (distSide, sideP')  <- return . splitByDist $ sideP
         let paramodFormulas = doParam distMain distSide
         --
         onlyIf (isJust paramodFormulas) $ do
@@ -355,7 +356,7 @@ paramRelRuleTwoConsequentsImpl mainIsSubsumed (ruleId, doParam) mainP sideP =
             --
             liftClauseRep $ addAllToNew consequents
             liftStats $ recordFiredRule ruleId consequents
-            logConsequentsForBinaryRule ruleId (tag mainP) (tag sideP) consequents
+            logConsequentsForBinaryRule ruleId (clauseId mainP) (clauseId sideP) consequents
             --
             return B_RULE_APPLIED{mainPremiseWasSubsumed =  mainIsSubsumed,
                                   sidePremiseWasSubsumed = (sideP' `contains` f1 ||

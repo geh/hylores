@@ -46,7 +46,8 @@ import HyLoLexer(hyloLexer)
 import HyLoParse
 
 import Base
-import SimpleClause(SimpleClause, normalizeClause, isEmpty)
+import Clause(Clause(isEmpty))
+import BasicClause(BasicClause, normalize)
 import SelFunctions
 import Statistics(initialStatisticsStateFor)
 import ClauseRepository(initialClauseRepositoryFor,addAllToNew,newToClauses)
@@ -130,7 +131,7 @@ main =
                              putStr ("\nInput:\n" ++
                                      (commaSeparateHdr " { " pf) ++
                                      " }\nEnd of input\n\n");
-                             if (any isEmpty (map normalizeClause pf))
+                             if (any isEmpty (map normalize pf))
                              then putStr ("The formula is unsatisfiable\nClauses generated: 0\n")
                              else do
                                  let params  = P{pshowLogState = logState clp,
@@ -164,14 +165,14 @@ main =
         else showHelp;
        }
 
-runHyLoRes :: [SimpleClause] -> Params ->  CmdLineParams -> IO (Result, Maybe Statistics)
+runHyLoRes :: [BasicClause] -> Params ->  CmdLineParams -> IO (Result, Maybe Statistics)
 runHyLoRes pf params clp = initStatsState $ initClauseRepState $ initLRState $ (doStuff pf clp)
   where initStatsState = initialStatisticsStateFor evalStateT
         initClauseRepState = initialClauseRepositoryFor (pshowOrd params) sf evalStateT
         initLRState    = (`evalStateT` (initLR params))
         sf             = fromSelFuncString (selFuncStr clp);
 
-doStuff :: [SimpleClause] -> CmdLineParams -> HLRMonad (Result, Maybe Statistics)
+doStuff :: [BasicClause] -> CmdLineParams -> HLRMonad (Result, Maybe Statistics)
 doStuff pf clp = do
                     liftStats $ configureMetrics clp
                     liftClauseRep $ addAllToNew pf

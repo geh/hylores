@@ -1,7 +1,7 @@
 ----------------------------------------------------
 --                                                --
 -- ComplClauseSet.hs:                             --
--- A set of TaggedClauses ordered by complexity.  --
+-- A set of FullClauses ordered by complexity.    --
 -- They can also be retrieved by age              --
 --                                                --
 ----------------------------------------------------
@@ -30,10 +30,7 @@ USA.
 
 module ComplClauseSet (
     -- types
-    ComplClauseSet, ClauseId, TaggedClause, ComplexityParamStr, Maybe2(..),
-
-    -- TaggedClause functions
-    tag, asSelClause, taggedClause,
+    ComplClauseSet, ComplexityParamStr, Maybe2(..),
 
     -- constructors
     newSet,
@@ -63,92 +60,75 @@ import Base(commaSeparateHdr, compareUsing)
 import FormulaFamily(isABox, isAComplexDia)
 import Formula(family, countAtoms, formulaDepth, level, prefix)
 
-import SelClause(SelClause)
-import qualified SelClause as C(size, toOrdList, distFormula)
 
+import qualified Clause as C(Clause(..))
+import FullClause(FullClause, ClauseId, clauseId, distFormula)
 
 {- Declared Types -}
 
 type ClauseComplexity = [Int]
 type ComplexityParamStr = String
 
-type ClauseId = Int
-data TaggedClause = TC{tag         :: ClauseId,
-                       asSelClause :: SelClause} deriving(Eq)
 
-
-data ComplClause = CC{complexity     :: ClauseComplexity,
-                      asTaggedClause :: TaggedClause} deriving(Eq)
+data ComplClause = CC{complexity   :: ClauseComplexity,
+                      toFullClause :: FullClause} deriving(Eq)
 
 data ComplClauseSet = CCS{clauseSet     :: Min Set ComplClause,
                           complexityStr :: ComplexityParamStr}
 
-instance Ord TaggedClause where
-    compare c1 c2  = if ( idCmp == EQ )
-                     then (compareUsing asSelClause) c1 c2
-                     else idCmp
-                        where idCmp = (compareUsing tag) c1 c2
-
-instance Show TaggedClause where
-    show c = show (tag c, asSelClause c)
-
 {-
   ComplClauses are ordered first by complexity; this way the minimum
   clause in the set will be the one with the least complexity. If
-  two ComplClauses have the same complexity, we use the TaggedClause
-  (note the tagged clause uses the ClauseId as the first criteria, which
-  is faster than using SelClauses).
+  two ComplClauses have the same complexity, we use the id
+  (thus, this is a partial order!).
 -}
 instance Ord ComplClause where
-    compare c1 c2 = if (complexityCmp == EQ)
-                    then (compareUsing asTaggedClause) c1 c2
+    compare c1 c2 = if complexityCmp == EQ
+                    then compareUsing (clauseId . toFullClause) c1 c2
                     else complexityCmp
                         where complexityCmp = (compareUsing complexity) c1 c2
 
 
 instance Show ComplClause where
-    show c = show (complexity c, asTaggedClause c)
+    show c = show (complexity c, toFullClause c)
 
 instance Show ComplClauseSet where
     show  ccs = (commaSeparateHdr "Clauses: { " (asOrdCompClauseList ccs)) ++ " }"
         where asOrdCompClauseList    = MH.toOrdSeq . clauseSet
 
 
-taggedClause :: ClauseId -> SelClause -> TaggedClause
-taggedClause cId c = TC{tag = cId, asSelClause = c}
-
 newSet :: ComplexityParamStr -> ComplClauseSet
 newSet p = CCS{clauseSet     = MH.empty,
                complexityStr = p}
 
-add :: TaggedClause -> ComplClauseSet -> ComplClauseSet
-add tc ccs = ccs{clauseSet = MH.insert complClause (clauseSet ccs)}
-        where complClause = CC{asTaggedClause = tc,
-                                complexity     = buildComplexity (complexityStr ccs) (asSelClause tc)}
+add :: FullClause -> ComplClauseSet -> ComplClauseSet
+add cl ccs = ccs{clauseSet = MH.insert complClause (clauseSet ccs)}
+        where complClause = CC{toFullClause = cl,
+                               complexity   = buildComplexity (complexityStr ccs) cl}
 
 
-minView :: ComplClauseSet -> Maybe (TaggedClause, ComplClauseSet)
+minView :: ComplClauseSet -> Maybe (FullClause, ComplClauseSet)
 minView ccs = buildPair . MH.minView . clauseSet $ ccs
             where buildPair Nothing2          = Nothing
-                  buildPair (Just2 tc newSet) = Just (asTaggedClause tc, ccs{clauseSet = newSet})
+                  buildPair (Just2 tc newSet) = Just (toFullClause tc, ccs{clauseSet = newSet})
 
-oldView :: ComplClauseSet -> Maybe (TaggedClause, ComplClauseSet)
+oldView :: ComplClauseSet -> Maybe (FullClause, ComplClauseSet)
 oldView ccs = if MH.null ccsAsSet
                   then Nothing
                   else Just (oldest', oldestRemoved)
     where ccsAsSet       = clauseSet ccs
           oldest         = MH.fold1 older ccsAsSet
-          oldest'        = asTaggedClause oldest
+          oldest'        = toFullClause oldest
           oldestRemoved  = ccs{clauseSet = MH.delete oldest ccsAsSet}
-          older c1 c2    = if clauseId c1 < clauseId c2 then c1 else c2
-          clauseId       = tag . asTaggedClause
+          older c1 c2    = if clId c1 < clId c2 then c1 else c2
+          clId           = clauseId . toFullClause
 
 removeById :: ClauseId -> ComplClauseSet -> ComplClauseSet
-removeById clId ccs = ccs{clauseSet = MH.filter ((clId /=) . tag . asTaggedClause) ccsAsSet}
+removeById clId ccs = ccs{clauseSet = MH.filter ((clId /=) . clauseId . toFullClause) ccsAsSet}
     where ccsAsSet       = clauseSet ccs
 
-minElem :: ComplClauseSet -> TaggedClause
-minElem = asTaggedClause . MH.minElem . clauseSet
+minElem :: ComplClauseSet -> FullClause
+minElem = toFullClause . MH.minElem . clauseSet
 
 isEmpty :: ComplClauseSet -> Bool
 isEmpty = MH.null . clauseSet
@@ -182,18 +162,18 @@ size = MH.size . clauseSet
    + 'B' means '1' if the distinguished formula is of the form @_n[]A, or
       '0' otherwise
 
- - a SelClause c
+ - a FullClause c
 
   returns the ClauseComplexity of c parameterized by p.
 -}
-buildComplexity :: ComplexityParamStr -> SelClause -> ClauseComplexity
+buildComplexity :: ComplexityParamStr -> FullClause -> ClauseComplexity
 buildComplexity p c = map c2v p
            where c2v 's' = C.size c
-                 c2v 'v' = foldl' (flip $ (+) . countAtoms) 0 (C.toOrdList c)
+                 c2v 'v' = foldl' (flip $ (+) . countAtoms) 0 (C.toFormulaList c)
                  c2v 'V' = countAtoms distF
-                 c2v 'd' = foldl' (flip $ max . formulaDepth) 0 (C.toOrdList c)
+                 c2v 'd' = foldl' (flip $ max . formulaDepth) 0 (C.toFormulaList c)
                  c2v 'D' = formulaDepth  distF
-                 c2v 'l' = foldl' (flip $ max . level . prefix) 0 (C.toOrdList c)
+                 c2v 'l' = foldl' (flip $ max . level . prefix) 0 (C.toFormulaList c)
                  c2v 'L' = (level . prefix) distF
                  c2v 'M' = if (isAComplexDia . family $ distF)
                                then 1
@@ -202,4 +182,4 @@ buildComplexity p c = map c2v p
                                 then 1
                                 else 0
                  c2v _   = error "Error in string specifying order for selection of given clause\n."
-                 distF   = C.distFormula c
+                 distF   = distFormula c

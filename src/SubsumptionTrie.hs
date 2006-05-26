@@ -9,7 +9,7 @@ import Data.List(sort, nub)
 import Test.QuickCheck
 
 import Fmap(IFormula)
-import FastClause(FastClause, asIFormulaList)
+import FullClause(FullClause, toIFormulaList)
 
 data SubsumptionTrie = Nil
                      | Node{val   :: !IFormula,
@@ -28,11 +28,11 @@ instance Show SubsumptionTrie where
 empty :: SubsumptionTrie
 empty = Nil
 
-add :: FastClause -> SubsumptionTrie -> SubsumptionTrie
+add :: FullClause -> SubsumptionTrie -> SubsumptionTrie
 add = addSortedList . asSortedList
 
-asSortedList :: FastClause -> [IFormula]
-asSortedList = sort . asIFormulaList
+asSortedList :: FullClause -> [IFormula]
+asSortedList = sort . toIFormulaList
 
 addSortedList :: [IFormula] -> SubsumptionTrie -> SubsumptionTrie
 addSortedList []       _   = Nil -- the empty clause subsumes all! (possible trie prunning)
@@ -44,7 +44,7 @@ addSortedList l@(x:xs) st  = case compare x (val st) of
                                LT -> st{left  = addSortedList l  (left  st)}
                                GT -> st{right = addSortedList l  (right st)}
 
-subsumes :: SubsumptionTrie -> FastClause -> Bool
+subsumes :: SubsumptionTrie -> FullClause -> Bool
 subsumes st  = subsumesSL st . asSortedList
 
 subsumesSL :: SubsumptionTrie -> [IFormula] -> Bool

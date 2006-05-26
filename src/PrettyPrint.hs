@@ -5,7 +5,7 @@
 ----------------------------------------------------
 
 {-
-Copyright (C) HyLoRes 2002-2005
+Copyright (C) HyLoRes 2002-2006
 Carlos Areces     - areces@loria.fr      - http://www.loria.fr/~areces
 Daniel Gorin      - dgorin@dc.uba.ar
 Juan Heguiabehere - juanh@inf.unibz.it - http://www.inf.unibz.it/~juanh/
@@ -38,9 +38,6 @@ module PrettyPrint (
     -- Print Sat/Unsat Functions
     printUnsat, printSat, printTimeout, printFinalStatistics,
 
-    -- Saving the Saturated Set
---    mprintSaturatedSet,
-
     -- Print Given
     logGivenClause,
 
@@ -51,11 +48,10 @@ module PrettyPrint (
 
 import Control.Monad (when)
 
-import SimpleClause(SimpleClause)
+import BasicClause(BasicClause)
+import FullClause(FullClause, ClauseId, clauseId)
 
-import qualified FastClause as FastCl(toSimpleClause)
-
-import ClauseRepository(TaggedClause, ClauseId, tag, printClauseRepository,
+import ClauseRepository(printClauseRepository,
                         SubsumptionInfo, SubsumptionType(..), subsumptionType,
                         fwSubsumedClause, subsumerId, subsumedClauses)
 
@@ -66,7 +62,7 @@ import RuleMetadata(RuleId)
 
 import LR
 
-logGivenClause :: TaggedClause -> HLRMonad ()
+logGivenClause :: FullClause -> HLRMonad ()
 logGivenClause cl =
     do
         logRules <- mshowLogRules
@@ -77,13 +73,13 @@ logGivenClause cl =
 
 -- Subsumption logging
 
-logPremiseSubsumption :: TaggedClause -> HLRMonad ()
+logPremiseSubsumption :: FullClause -> HLRMonad ()
 logPremiseSubsumption cl =
     do
         shouldLogState <- mshowLogState
         when shouldLogState $ do
             mOut "Premise "
-            mOut . show . tag $ cl
+            mOut . show . clauseId $ cl
             mOut " was subsumed!\n\n"
 
 logSubsumptions :: [SubsumptionInfo] -> HLRMonad ()
@@ -98,7 +94,7 @@ printSubsumption si =
     case subsumptionType si of
         ForwardSubsumption   -> do
                                    mOut "Clause "
-                                   mOut . show . FastCl.toSimpleClause . fwSubsumedClause $ si
+                                   mOut . show . fwSubsumedClause $ si
                                    mOut " was subsumed by the clause set!\n\n"
         BackwardSubsumption -> do
                                    mOut "New clause with id "
@@ -127,7 +123,7 @@ printUnaryRuleHeader ruleId mainPremiseId =
         mOut . show $ mainPremiseId
         mOut ") :"
 
-logConsequentForBinaryRule :: RuleId -> ClauseId -> ClauseId -> SimpleClause -> HLRMonad ()
+logConsequentForBinaryRule :: RuleId -> ClauseId -> ClauseId -> BasicClause -> HLRMonad ()
 logConsequentForBinaryRule ruleId mainPremiseId sidePremiseId consequent =
     do
         logRules <- mshowLogRules;
@@ -137,7 +133,7 @@ logConsequentForBinaryRule ruleId mainPremiseId sidePremiseId consequent =
             mOut "\n\n"
 
 
-logConsequentsForBinaryRule :: RuleId -> ClauseId -> ClauseId -> [SimpleClause] -> HLRMonad ()
+logConsequentsForBinaryRule :: RuleId -> ClauseId -> ClauseId -> [BasicClause] -> HLRMonad ()
 logConsequentsForBinaryRule ruleId mainPremiseId sidePremiseId consequents =
     do
         logRules <- mshowLogRules;
@@ -147,7 +143,7 @@ logConsequentsForBinaryRule ruleId mainPremiseId sidePremiseId consequents =
             mOut "\n\n"
 
 
-logConsequentForUnaryRule :: RuleId -> ClauseId -> SimpleClause -> HLRMonad ()
+logConsequentForUnaryRule :: RuleId -> ClauseId -> BasicClause -> HLRMonad ()
 logConsequentForUnaryRule ruleId mainPremiseId consequent  =
     do
         logRules <- mshowLogRules
@@ -156,7 +152,7 @@ logConsequentForUnaryRule ruleId mainPremiseId consequent  =
             mOut . show $ consequent
             mOut "\n\n"
 
-logConsequentsForUnaryRule :: RuleId -> ClauseId -> [SimpleClause] -> HLRMonad ()
+logConsequentsForUnaryRule :: RuleId -> ClauseId -> [BasicClause] -> HLRMonad ()
 logConsequentsForUnaryRule ruleId mainPremiseId consequents  =
     do
         logRules <- mshowLogRules
@@ -165,7 +161,7 @@ logConsequentsForUnaryRule ruleId mainPremiseId consequents  =
             printNonEmptyClauseList consequents
             mOut "\n\n"
 
-printNonEmptyClauseList :: [SimpleClause] -> HLRMonad ()
+printNonEmptyClauseList :: [BasicClause] -> HLRMonad ()
 printNonEmptyClauseList clauses =
     do
         mOut "{\n        "

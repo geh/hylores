@@ -31,30 +31,7 @@ module Base
 
 where
 
-{- qsort: sorting algorithm with elimination of duplicates -}
-qsort :: Ord a => [a] -> [a]
-qsort []     = []
-qsort (x:xs) = qsort elts_lt_x ++ [x] ++ qsort elts_gr_x
-    where elts_lt_x = [y | y <- xs, y < x]
-          elts_gr_x = [y | y <- xs, y > x]
-
-qsortf :: (a -> a -> Ordering) -> [a] -> [a]
-qsortf _   []    = []
-qsortf cf (x:xs) = qsortf cf elts_lte_x ++ [x] ++ qsortf cf elts_gr_x
-    where elts_lte_x  = [y | y <- xs, ((y `cf` x) == EQ) || ((y `cf` x )== LT)]
-          elts_gr_x   = [y | y <- xs, (y `cf` x )== GT]
-
-
-{- qsortabs:
-   Orders a list of integers which does not contains repetitons
-   by their absolute value
--}
-qsortabs :: [Int] -> [Int]
-qsortabs []     = []
-qsortabs (x:xs) = qsortabs elts_lt_x ++ [x] ++ qsortabs elts_gr_x
-    where elts_lt_x = [y | y <- xs, ((abs y) < (abs x))]
-          elts_gr_x = [y | y <- xs, ((abs y) > (abs x))]
-
+import Data.List(intersperse)
 
 {- filterFirst:
    Removes the first (i.e. leftmost) occurrence that satisfies f
@@ -72,7 +49,7 @@ filterFirst f (x:xs) = if f x then xs else (x:(filterFirst f xs))
   and x appears in l1 iff p x is True
 -}
 partition :: (a -> Bool) -> [a] -> ([a], [a])
-partition p [] = ([], [])
+partition _  []    = ([], [])
 partition p (x:xs) = if p x then (x:posxs, negxs) else (posxs, x:negxs)
                   where (posxs, negxs) = partition p xs
 
@@ -151,3 +128,7 @@ printCommaSeparateHdr hdr l = do
                              let separator = ",\n" ++ indent
                              putStr hdr;
                              putStr (separate separator l)
+
+showListWith :: (a -> ShowS) -> ShowS -> [a] -> ShowS -> ShowS
+showListWith f open xs close = open . commaSep xs . close
+    where commaSep = foldr1 (.) . intersperse (showString ", ") . map f

@@ -35,7 +35,7 @@ where
 import HyLoLexer(HyLoToken(..), FilePos, line, col)
 
 import Formula
-import SimpleClause(singletonClause)
+import BasicClause(singletonClause)
 }
 
 %name parse
