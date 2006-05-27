@@ -103,7 +103,7 @@ singletonClause f = if isAcceptable f
     Adds a formula to the clause, only if is not trivially false
 -}
 add :: Formula -> BasicClause -> BasicClause
-add f = modifyFormulaSet $ if isAcceptable f then id else Set.insert f
+add f = modifyFormulaSet $ if isAcceptable f then Set.insert f else id
 
 union :: BasicClause -> BasicClause -> BasicClause
 union c = modifyFormulaSet (Set.union . toFormulaSet $ c)
