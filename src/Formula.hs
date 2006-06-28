@@ -63,8 +63,6 @@ import Data.List(foldl')
 
 import Control.Monad(guard, liftM, liftM2)
 
-import qualified Data.Map as Map (Map, lookup, insert)
-
 {- Imported Own Modules -}
 import FormulaFamily(FormulaFamily(..))
 
@@ -125,9 +123,11 @@ toNom f@(At (Ni _)   (Dia _ _))    = Nc 1 f
 toNom f@(At (Ni _)   (DiaInv _ _)) = Nc 1 f
 toNom f@(At (Nc l _) (Dia _ _))    = Nc (l+1) f
 toNom f@(At (Nc l _) (DiaInv _ _)) = Nc (l+1) f
+toNom f                            = error $ "Invalid operation: toNom(" ++ show f ++ ")!!"
 
 invToNom :: Nominal -> Formula
 invToNom (Nc _ f) = f
+invToNom n        = error $ "Invalid operation: invToNom(" ++ show n ++ ")!!"
 
 {- Public constructors for formulas -}
 
@@ -175,7 +175,7 @@ conj, disj :: Formula -> Formula -> Formula
 
 {- conjunctions and disjunctions are sorted to obtain a normal representation -}
 conj    (Con xs) (Con ys) = Con (mergeAndNub xs ys)
-conj     f     c@(Con xs) = conj c f
+conj     f     c@(Con  _) = conj c f
 conj c@(Con xs)   f
     | isTrue f            = c
     | isFalse f           = neg taut
@@ -188,7 +188,7 @@ conj     f        f'
     | otherwise           = skipSingleton Con (sortAndNub2 f f')
 
 disj   (Dis xs)   (Dis ys) = Dis (mergeAndNub xs ys)
-disj    f       c@(Dis xs) = disj c f
+disj    f       c@(Dis  _) = disj c f
 disj c@(Dis xs)    f
     | isTrue f             = taut
     | isFalse f            = c
@@ -448,7 +448,7 @@ getFormArgs (F (DiaInv r f)) = [(R r), (F f)]
 
 
 instance Show Nominal where
-  show (Ni id)  = "N" ++ (show id)
+  show (Ni i)  = "N" ++ (show i)
   show (Nc _ f) = "N_{" ++ (show f) ++ "}"
 
 instance Show Atom where
@@ -503,6 +503,7 @@ showInfixOp _ [h]           = show h
 -}
 listAtCon :: Formula -> [Formula]
 listAtCon (At n (Con l)) = [(at n x) | x <- l]
+listAtCon f              = error $ "listAtCon: Not an @-conjunction! (" ++ show f ++ ")"
 
 
 {- listAtDis: Given
@@ -514,7 +515,7 @@ listAtCon (At n (Con l)) = [(at n x) | x <- l]
 -}
 listAtDis :: Formula -> [Formula]
 listAtDis (At n (Dis l)) = [(at n x) | x <- l]
-
+listAtDis f              = error $ "listAtDis: Not an @-disjunction! (" ++ show f ++ ")"
 
 family :: Formula -> FormulaFamily
 family (At _ (PosLit  Taut))            = TrivTrue
@@ -532,7 +533,7 @@ family (At _ (BoxInv _ _))              = AtnBoxInvF
 family (At _ (Down _ _))                = AtnDownF
 family (At _ (Dis _))                   = AtnDisjF
 family (At _ (Con _))                   = AtnConjF
-family  f                               = error $ "Formula witout family! '" ++ (show f) ++ "'"
+family  f                               = error $ "Formula without family! '" ++ (show f) ++ "'"
 
 familyIs :: FormulaFamily -> Formula -> Bool
 familyIs fam = (fam ==) . family
@@ -590,13 +591,13 @@ countAtoms (NegLit Taut) = 0
 countAtoms (NegLit _)    = 1
 countAtoms (Con l)       = foldl' (flip $ (+) . countAtoms) 0 l
 countAtoms (Dis l)       = foldl' (flip $ (+) . countAtoms) 0 l
-countAtoms (At n f)      = countAtoms f
-countAtoms (Atv v f)     = countAtoms f
-countAtoms (Down v f)    = countAtoms f
-countAtoms (Box r f)     = countAtoms f
-countAtoms (BoxInv r f)  = countAtoms f
-countAtoms (Dia r f)     = countAtoms f
-countAtoms (DiaInv r f)  = countAtoms f
+countAtoms (At _ f)      = countAtoms f
+countAtoms (Atv _ f)     = countAtoms f
+countAtoms (Down _ f)    = countAtoms f
+countAtoms (Box _ f)     = countAtoms f
+countAtoms (BoxInv _ f)  = countAtoms f
+countAtoms (Dia _ f)     = countAtoms f
+countAtoms (DiaInv _ f)  = countAtoms f
 
 {- formulaDepth: Given
 
@@ -665,12 +666,14 @@ removeModality (Dia _ f)    = f
 removeModality (DiaInv _ f) = f
 removeModality (Box _ f)    = f
 removeModality (BoxInv _ f) = f
+removeModality  f           = error $ "removeModality: No modality to remove! (" ++ show f ++ ")"
 
 modality :: Formula -> (Formula -> Formula)
 modality (Dia r _)    = diamond r
 modality (DiaInv r _) = diamondInv r
 modality (Box r _)    = box r
 modality (BoxInv r _) = boxInv r
+modality  f           = error $ "modality: No modality! (" ++ show f ++ ")"
 
 {- removePrefix: Given
 
@@ -692,6 +695,7 @@ removePrefix  f         = f
 -}
 prefix:: Formula -> Nominal
 prefix (At n _) = n
+prefix  f       = error $ "prefix: No prefix to remove (" ++ show f ++ ")"
 
 
 {- targetNom: Given
@@ -706,7 +710,7 @@ targetNom :: Formula -> Nominal
 targetNom (At _ (PosLit (N j)))            = j
 targetNom (At _ (Dia _ (PosLit (N j))))    = j
 targetNom (At _ (DiaInv _ (PosLit (N j)))) = j
-
+targetNom  f                               = error $ "targetNom(" ++ show f ++ "): Invalid operation!"
 
 
 {- relation: Given
@@ -720,6 +724,7 @@ relation (Dia r _)    = r
 relation (DiaInv r _) = r
 relation (Box r _)    = r
 relation (BoxInv r _) = r
+relation  f           = error $ "relation(" ++ show f ++ "): Invalid operation!"
 
 
 {- splitDia: Given
@@ -732,6 +737,7 @@ relation (BoxInv r _) = r
 splitDia :: Formula -> Nominal -> (Formula,Formula)
 splitDia (At i (Dia    r f)) n = (at i (diamond    r (nom n)), at n f)
 splitDia (At i (DiaInv r f)) n = (at i (diamondInv r (nom n)), at n f)
+splitDia  f                  _ = error $ "splitDia(" ++ show f ++ "): Invalid operation!"
 
 {- boxConsequent: Given
 
@@ -745,6 +751,7 @@ boxConsequent (At i (Box r f))    (At i' (Dia r'    (PosLit (N j))))  = guard (r
 boxConsequent (At i (Box r f))    (At j  (DiaInv r' (PosLit (N i')))) = guard (r == r' && i == i') >> (return $ at j f)
 boxConsequent (At i (BoxInv r f)) (At j  (Dia r'    (PosLit (N i')))) = guard (r == r' && i == i') >> (return $ at j f)
 boxConsequent (At i (BoxInv r f)) (At i' (DiaInv r' (PosLit (N j))))  = guard (r == r' && i == i') >> (return $ at j f)
+boxConsequent  f1                  f2                                 = error $ "boxConsequent: Invalid premises! " ++ show (f1, f2)
 
 {- arrConsequent: Given
 
@@ -755,6 +762,7 @@ boxConsequent (At i (BoxInv r f)) (At i' (DiaInv r' (PosLit (N j))))  = guard (r
 -}
 arrConsequent :: Formula -> Formula
 arrConsequent (At n (Down v f)) = at n (replaceVar v n f)
+arrConsequent  f                = error $ "arrConsequent: Invalid premise! (" ++ show f ++ ")"
 
 
 {- replaceNom: Given
@@ -814,11 +822,11 @@ replaceVar v1 n  f@(Down v2 f')    = if (v1 == v2) then f
   returns True if n appears anywere in f
 -}
 hasNom :: Nominal -> Formula -> Bool
-hasNom n  (PosLit Taut)   = False
+hasNom _  (PosLit Taut)   = False
 hasNom n1 (PosLit (N n2)) = (n1 == n2)
-hasNom n  (PosLit _)      = False
+hasNom _  (PosLit _)      = False
 hasNom n1 (NegLit (N n2)) = (n1 == n2)
-hasNom n  (NegLit _)      = False
+hasNom _  (NegLit _)      = False
 hasNom n  (Con l)         = any (hasNom n) l
 hasNom n  (Dis l)         = any (hasNom n) l
 hasNom n1 (At n2 f)       = (n1 == n2) || hasNom n1 f
