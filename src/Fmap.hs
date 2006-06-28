@@ -9,7 +9,7 @@
 ----------------------------------------------------
 
 {-
-Copyright (C) HyLoRes 2002-2005
+Copyright (C) HyLoRes 2002-2006
 Carlos Areces     - areces@loria.fr      - http://www.loria.fr/~areces
 Daniel Gorin      - dgorin@dc.uba.ar
 Juan Heguiabehere - juanh@inf.unibz.it - http://www.inf.unibz.it/~juanh/
@@ -35,73 +35,82 @@ module Fmap (
     FormRep, IFormula,
 
     -- Lookup
-    getFormula, getIndex,
+     getIndex,
 
     -- insert
     insertInRep, insertInRepIdx,
 
     -- empty
-    emptyFR
+    emptyFR,
+
+    -- QuickCheck testcases
+    prop_indexesDontChange, prop_negLiteralsAreNeg
 )
 
 where
 
-import FiniteMap
+import Data.Maybe(fromJust, fromMaybe)
+
+import Data.Map(Map)
+import qualified Data.Map as Map(empty, lookup, size)
+
+import Control.Monad.State(State(..))
+
+import Base(($.), insertLookup)
 
 import FormulaFamily(isAtNegLit)
 import Formula(Formula, neg, family)
 
-
-type FormLookupTable = FiniteMap IFormula Formula
-type KeyLookupTable = FiniteMap  Formula IFormula
-
+import Test.QuickCheck(forAll, (==>))
+import qualified Test.QuickCheck(Property)
+import Formula(atFormula, atFormulaList)
 
 {- Index to a Formula -}
 type IFormula = Int
 
-type FormRep = (FormLookupTable, KeyLookupTable)
-
-insertInRepIdx :: FormRep -> Formula -> (FormRep, IFormula)
-insertInRepIdx fr@(flt, klt) f =
-       case (safegetIndex fr f) of {
-         Nothing -> let {
-                      k        = (sizeFM flt) + 1;
-                      newFlt   = addToFM flt k f';
-                      newKlt   = addToFM klt f' k;
-                      (f', k') = if (isAtNegLit . family $ f)
-                                     then ((neg f), -k)
-                                     else (f, k)
-                    } in
-                    ((newFlt, newKlt), k');
-        Just key -> (fr, key)
-       }
-
-insertInRep :: FormRep -> Formula -> FormRep
-insertInRep fr f = fr'
-                  where (fr', _) = insertInRepIdx fr f
+newtype FormRep = FormRep (Map Formula IFormula)
 
 emptyFR :: FormRep
-emptyFR = (emptyFM, emptyFM)
+emptyFR = FormRep Map.empty
 
+insertInRepIdx :: FormRep -> Formula -> (IFormula, FormRep)
+insertInRepIdx (FormRep m) f = (properVal, FormRep newMap)
+    where (valInMap, newMap)   = insertLookup properF aNewVal m
+          aNewVal              = Map.size m
+          val                  = fromMaybe aNewVal valInMap
+          (properF, properVal) = if isAtNegLit . family $ f
+                                   then (neg f, negate val)
+                                   else (    f,        val)
 
+insertInRep :: FormRep -> Formula -> FormRep
+insertInRep = snd $. insertInRepIdx
 
-safegetFormula :: FormRep -> IFormula -> Maybe Formula
-safegetFormula (flt, _) key = case (lookupFM flt (abs key)) of {
-                                 jf@(Just f) -> if (key > 0) then jf else Just (neg f);
-                                     Nothing -> Nothing
-                               }
-
-getFormula :: FormRep -> IFormula -> Formula
-getFormula fr key = f
-                   where (Just f) = safegetFormula fr key
-
-safegetIndex :: FormRep -> Formula -> Maybe IFormula
-safegetIndex (_, klt) f
-    | isAtNegLit . family $ f = case lookupFM klt (neg f) of
-                                    Just n  -> Just $ -n
-                                    Nothing -> Nothing
-    | otherwise               = lookupFM klt f
+lookupIndex :: FormRep -> Formula -> Maybe IFormula
+lookupIndex (FormRep m) f
+    | isAtNegLit . family $ f = do n <- Map.lookup (neg f) m
+                                   return (negate n)
+    | otherwise               = Map.lookup f m
 
 getIndex :: FormRep -> Formula -> IFormula
-getIndex fr f = n
-               where (Just n) = safegetIndex fr f
+getIndex = fromJust $. lookupIndex
+
+
+-------------------------------------------------------------------------------
+-- QuickCheck stuff
+-------------------------------------------------------------------------------
+
+buildFromList :: [Formula] -> ([IFormula], FormRep)
+buildFromList xs = runState allInserts emptyFR
+    where allInserts = mapM (State . flip insertInRepIdx) xs
+
+prop_indexesDontChange :: Test.QuickCheck.Property
+prop_indexesDontChange = forAll atFormulaList $ \fs -> testProp fs
+    where testProp fs = map (getIndex afterManyInsertions) severalCopiesOfFs == indexes
+              where (indexes, afterManyInsertions) = buildFromList severalCopiesOfFs
+                    severalCopiesOfFs              = concat . take 5 $ repeat fs
+
+prop_negLiteralsAreNeg :: Test.QuickCheck.Property
+prop_negLiteralsAreNeg = forAll atFormula $ \f -> isLit f ==> testProp f
+    where isLit    f = (isAtNegLit . family $ f) || (isAtNegLit . family . neg $ f)
+          testProp f = (getIndex rep f) == (negate $ getIndex rep (neg f))
+              where rep = (insertInRep emptyFR f)

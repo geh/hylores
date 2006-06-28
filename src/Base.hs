@@ -32,6 +32,12 @@ module Base
 where
 
 import Data.List(intersperse)
+import Data.Map(Map, insertLookupWithKey)
+
+
+infixr $.
+($.) :: (c -> c') -> (a -> b -> c) -> (a -> b -> c')
+($.) = (.) . (.)
 
 {- filterFirst:
    Removes the first (i.e. leftmost) occurrence that satisfies f
@@ -77,6 +83,8 @@ both p1 p2 x = (p1 x) && (p2 x)
 atLeastOne :: (a -> Bool) -> (a -> Bool) -> (a -> Bool)
 atLeastOne p1 p2 x = (p1 x) || (p2 x)
 
+insertLookup :: Ord k => k -> v -> Map k v -> (Maybe v, Map k v)
+insertLookup = insertLookupWithKey (\_ _ oldVal -> oldVal)
 
 {- separate: Given
 
