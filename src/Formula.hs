@@ -54,10 +54,13 @@ module Formula (
     isComplementaryLiteralOf, countAtoms,
     formulaDepth, removeModality, modality, removePrefix, prefix, targetNom, relation,
     formulaSize, splitDia, boxConsequent, arrConsequent, replaceNom, replaceVar,
-    hasNom, admOrdCmp
+    hasNom, admOrdCmp,
+
+    -- QuickCheck generators
+    atFormula, atFormulaList
 ) where
 
-import Test.QuickCheck(Arbitrary(..), oneof, elements)
+import Test.QuickCheck(Arbitrary(..), Gen, oneof, elements, sized)
 
 import Data.List(foldl')
 
@@ -907,6 +910,24 @@ hasNom n  (Down _ f)      = hasNom n f
 --        (n', f', frm2) = renameNominalsFormula n f frm1
 --     in (n', f', Down v frm2)
 
+freeVars :: Formula -> [Var]
+freeVars (PosLit (V v)) = [v]
+freeVars (PosLit _)     = []
+freeVars (NegLit (V v)) = [v]
+freeVars (NegLit _)     = []
+freeVars (Con l)        = concatMap freeVars l
+freeVars (Dis l)        = concatMap freeVars l
+freeVars (At _ f)       = freeVars f
+freeVars (Atv v f)      = v : freeVars f
+freeVars (Box _ f)      = freeVars f
+freeVars (BoxInv _ f)   = freeVars f
+freeVars (Dia _ f)      = freeVars f
+freeVars (DiaInv _ f)   = freeVars f
+freeVars (Down v f)     = v : freeVars f
+
+makeSentence :: Formula -> Formula
+makeSentence f = foldr down f (freeVars f)
+
 ---------------------------------------
 -- QuickCheck stuff                   -
 ---------------------------------------
@@ -923,17 +944,24 @@ instance Arbitrary Nominal where
     coarbitrary = undefined
 
 instance Arbitrary Formula where
-    arbitrary   = oneof [return taut,
-                         liftM prop arbitrary,
-                         liftM var arbitrary,
-                         liftM nom arbitrary,
-                         liftM2 boxInv arbitrary arbitrary,
-                         liftM2 diamond arbitrary arbitrary,
-                         liftM2 diamondInv arbitrary arbitrary,
-                         liftM2 at arbitrary arbitrary,
-                         liftM2 atv arbitrary arbitrary,
-                         liftM2 down arbitrary arbitrary,
-                         liftM2 conj arbitrary arbitrary,
-                         liftM2 disj arbitrary arbitrary,
-                         liftM neg arbitrary]
+    arbitrary   = liftM makeSentence arbitrary'
+        where arbitrary' = oneof [return taut,
+                                  liftM prop arbitrary,
+                                  liftM var arbitrary,
+                                  liftM nom arbitrary,
+                                  liftM2 boxInv arbitrary arbitrary',
+                                  liftM2 diamond arbitrary arbitrary',
+                                  liftM2 diamondInv arbitrary arbitrary',
+                                  liftM2 at arbitrary arbitrary',
+                                  liftM2 atv arbitrary arbitrary',
+                                  liftM2 down arbitrary arbitrary',
+                                  liftM2 conj arbitrary' arbitrary',
+                                  liftM2 disj arbitrary' arbitrary',
+                                  liftM neg arbitrary']
     coarbitrary = undefined
+
+atFormula :: Gen Formula
+atFormula = liftM2 at arbitrary arbitrary
+
+atFormulaList :: Gen [Formula]
+atFormulaList = sized (\howMany -> sequence $ replicate howMany atFormula)
