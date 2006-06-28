@@ -29,19 +29,20 @@ USA.
 -}
 module BasicClause(BasicClause,
                    emptyClause, singletonClause, add, delete, union,
-                   fromList, fromOrdList, normalize)
+                   fromList, fromOrdList, normalize,
+                   -- QuickCheck testcases
+                   prop_mergesOneDiamond, prop_mergesManyDiamonds)
 where
 
 import Test.QuickCheck(Arbitrary(..))
 
-import Control.Monad(replicateM, liftM2)
 import Control.Monad.Identity(runIdentity)
 
 import Data.List(partition, foldl', foldl1', nubBy)
 
 import Data.Set(Set)
 import qualified Data.Set as Set(empty, singleton, insert, delete, union,
-                                 fold, partition,
+                                 partition,
                                  null, size,
                                  findMax, member, isProperSubsetOf, isSubsetOf,
                                  toList, toAscList, fromList, fromAscList)
@@ -177,9 +178,9 @@ mergeDiamonds  = modifyFormulaSet (\s -> runIdentity $ do
     returns the formula @i<r>(f1 v .... v fn)
 -}
 mergeDiamonds' :: [Formula] -> Formula
-mergeDiamonds' fs = at i . dia $ foldl1' disj . map (removeModality . removePrefix) $ fs
-    where i   = prefix . head $ fs
-          dia = modality . removePrefix . head $ fs
+mergeDiamonds' fs = at i . diam $ foldl1' disj . map (removeModality . removePrefix) $ fs
+    where i    = prefix . head $ fs
+          diam = modality . removePrefix . head $ fs
 
 
 -----------------------------------------------------
@@ -187,6 +188,13 @@ mergeDiamonds' fs = at i . dia $ foldl1' disj . map (removeModality . removePref
 -----------------------------------------------------
 
 newtype AtDiaForms = AtDiaForms (Nominal, Rel, Bool, [Formula]) deriving Show
+
+forms      :: AtDiaForms -> [Formula]
+formsAsDis :: AtDiaForms -> Formula
+asFormula  :: AtDiaForms -> Formula
+dia        :: AtDiaForms -> (Rel -> Formula -> Formula)
+distrAtDia :: AtDiaForms -> [Formula]
+prefNom    :: AtDiaForms -> Nominal
 
 forms        (AtDiaForms (_, _, _, fs))    = fs
 formsAsDis   (AtDiaForms (_, _, _, fs))    = foldl1 disj fs
@@ -206,9 +214,11 @@ instance Arbitrary AtDiaForms where
 
     coarbitrary = undefined
 
+prop_mergesOneDiamond :: AtDiaForms -> Bool
 prop_mergesOneDiamond x = formsAsDis x == (removeModality . removePrefix $ f)
     where f           = mergeDiamonds' (distrAtDia x)
 
+prop_mergesManyDiamonds :: [AtDiaForms] -> Bool
 prop_mergesManyDiamonds xs =  (mergeDiamonds . fromList . concatMap distrAtDia $ xs') ==
                               (fromList . map asFormula $ xs')
     where xs' = nubBy (\a b -> prefNom a == prefNom b) (filter (not . null . forms) xs)
