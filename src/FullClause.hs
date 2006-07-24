@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fglasgow-exts #-}
 ----------------------------------------------------
 --                                                --
 -- FullClause.hs:                                 --
@@ -42,6 +43,8 @@ module FullClause(FullClause, ClauseId, IFormula,
 
 where
 
+import Test.QuickCheck(Arbitrary(..))
+
 import Data.List(foldl')
 import Data.Maybe(fromMaybe)
 
@@ -52,7 +55,7 @@ import Clause(Clause(..))
 import BasicClause(BasicClause, delete)
 
 
-import Fmap(IFormula, FormRep, getIndex)
+import Fmap(IFormula, FormRep, getIndex, insertInRep, emptyFR)
 
 data FullClause = FullClause {clauseId         :: ClauseId,
                               toBasicClause    :: BasicClause,
@@ -136,3 +139,15 @@ firstMatch p = F sf ()
               where sf f (Nothing, x) = (pickOrNothing f, x)
                     sf _  r           = r
                     pickOrNothing f   = if (p f) then (Just f) else Nothing
+
+-----------------------------------------------------
+-- QuickCheck stuff
+-----------------------------------------------------
+
+instance Arbitrary FullClause where
+    arbitrary = do aBasicClause <- arbitrary
+                   clId         <- arbitrary
+                   let fr       =  foldl' insertInRep emptyFR (toFormulaList aBasicClause)
+                   return $ makeFullClause fr nil clId aBasicClause
+
+    coarbitrary = undefined

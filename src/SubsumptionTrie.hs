@@ -6,7 +6,7 @@ where
 import Control.Monad(liftM, liftM2)
 import Data.List(sort, nub)
 
-import Test.QuickCheck
+import Test.QuickCheck(Arbitrary(..), Property, classify)
 
 import Fmap(IFormula)
 import FullClause(FullClause, toIFormulaList)
@@ -82,10 +82,12 @@ instance Arbitrary IFormulaList where
         where nonEmptyList = liftM2 (:) arbitrary arbitrary
     coarbitrary = undefined
 
+prop_containedClausesAreSubsumed :: [IFormulaList] -> Bool
 prop_containedClausesAreSubsumed ifls = all (subsumesSL st) xs
     where xs = map unIFL ifls
           st = foldr addSortedList Nil xs
 
+prop_subsumesIffSubclause :: [IFormulaList] -> IFormulaList -> Property
 prop_subsumesIffSubclause ifls ifl = classify isSub "subsumed" $ isSub == (subsumesSL st (unIFL ifl))
     where xs    = map unIFL ifls
           st    = foldr addSortedList Nil xs

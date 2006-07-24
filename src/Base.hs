@@ -32,7 +32,7 @@ module Base
 where
 
 import Data.List(intersperse)
-import Data.Map(Map, insertLookupWithKey)
+import Data.Map(Map, insertWith, insertLookupWithKey)
 
 
 infixr $.
@@ -85,6 +85,9 @@ atLeastOne p1 p2 x = (p1 x) || (p2 x)
 
 insertLookup :: Ord k => k -> v -> Map k v -> (Maybe v, Map k v)
 insertLookup = insertLookupWithKey (\_ _ oldVal -> oldVal)
+
+adjustOrInsert ::  Ord k => (v -> v) -> k -> v -> Map k v -> Map k v
+adjustOrInsert f = insertWith (const f)
 
 {- separate: Given
 

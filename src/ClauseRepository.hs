@@ -71,8 +71,8 @@ import Clause(Clause(..))
 import BasicClause(BasicClause, normalize)
 import FullClause(FullClause, SelFunc, ClauseId, makeFullClause, clauseId)
 
-import ComplClauseSet (ComplClauseSet, ComplexityParamStr)
-import qualified ComplClauseSet as CCS(newSet, add, removeById,
+import ClausesClauseSet (ClausesClauseSet, ComplexityParamStr)
+import qualified ClausesClauseSet as CCS(newSet, add, removeById,
                                        minView, oldView, isEmpty)
 
 import InUseClauseSet(InUseClauseSet)
@@ -94,7 +94,7 @@ import qualified Fmap as FR(emptyFR, insertInRep, getIndex)
 import RuleMetadata(RuleId(..), PremiseType(..))
 
 type New     = [BasicClause]
-type Clauses = ComplClauseSet
+type Clauses = ClausesClauseSet
 type InUse   = InUseClauseSet
 
 type ClauseRepository a   = forall m. (MonadState CRRecord m) => m a
@@ -441,12 +441,12 @@ printClauses = get >>= liftIO . print . clauses
 
 
 printFamily :: FormulaFamily -> [FullClause] -> IO ()
-printFamily fam clauses =
+printFamily fam cs =
     do
         putStr "    "
         putStr . show $ fam
         putStr ": { "
-        mapM_ (\cl -> print cl >> putStr "\n            ") clauses
+        mapM_ (\cl -> print cl >> putStr "\n            ") cs
         putStr "}\n"
 
 printInUse :: ClauseRepositoryIO ()

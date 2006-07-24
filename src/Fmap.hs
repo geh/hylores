@@ -43,8 +43,11 @@ module Fmap (
     -- empty
     emptyFR,
 
+    -- for debugging
+    buildFromList,
+
     -- QuickCheck testcases
-    prop_indexesDontChange, prop_negLiteralsAreNeg
+    prop_indexesDontChange, prop_negLiteralsAreNeg, prop_ZeroNotAllowedAsVal
 )
 
 where
@@ -68,7 +71,7 @@ import Formula(atFormula, atFormulaList)
 {- Index to a Formula -}
 type IFormula = Int
 
-newtype FormRep = FormRep (Map Formula IFormula)
+newtype FormRep = FormRep (Map Formula IFormula) deriving Show
 
 emptyFR :: FormRep
 emptyFR = FormRep Map.empty
@@ -76,7 +79,7 @@ emptyFR = FormRep Map.empty
 insertInRepIdx :: FormRep -> Formula -> (IFormula, FormRep)
 insertInRepIdx (FormRep m) f = (properVal, FormRep newMap)
     where (valInMap, newMap)   = insertLookup properF aNewVal m
-          aNewVal              = Map.size m
+          aNewVal              = Map.size m + 1  -- 0 is an illegal value, for 0 == (negate 0)
           val                  = fromMaybe aNewVal valInMap
           (properF, properVal) = if isAtNegLit . family $ f
                                    then (neg f, negate val)
@@ -114,3 +117,7 @@ prop_negLiteralsAreNeg = forAll atFormula $ \f -> isLit f ==> testProp f
     where isLit    f = (isAtNegLit . family $ f) || (isAtNegLit . family . neg $ f)
           testProp f = (getIndex rep f) == (negate $ getIndex rep (neg f))
               where rep = (insertInRep emptyFR f)
+
+prop_ZeroNotAllowedAsVal :: Test.QuickCheck.Property
+prop_ZeroNotAllowedAsVal = forAll atFormulaList $ \fs -> all (/= 0) (iFormulasFor fs)
+    where iFormulasFor = fst . buildFromList

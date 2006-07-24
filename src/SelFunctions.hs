@@ -141,6 +141,8 @@ fromSelFuncString' f l = f (map c2f l)
           c2f 'b' = isABox . family
           c2f _   = error "Error in string specifying selection function.\n"
 
+sf1, sf2, sf3, sf4, sf5, sf6, sfnboad :: SelFunc
+
 {-
   Selects the first formula that is neither a positive
   literal nor of the form @_i<>A

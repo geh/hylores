@@ -6,6 +6,7 @@
 ----------------------------------------------------
 
 {
+{-# OPTIONS_GHC -w #-}
 {-
 Copyright (C) HyLoRes 2002-2005
 Carlos Areces     - areces@loria.fr      - http://www.loria.fr/~areces

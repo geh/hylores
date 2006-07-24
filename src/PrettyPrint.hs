@@ -200,8 +200,8 @@ mprintSaturatedSet =
 logState ::  HLRMonad ()
 logState =
     do
-        logState <- mshowLogState
-        when logState $ do
+        haveToLog <- mshowLogState
+        when haveToLog $ do
             mOut "---------------\n"
             liftClauseRep printClauseRepository
             mOut "---------------\n"

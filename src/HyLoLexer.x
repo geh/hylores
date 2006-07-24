@@ -1,4 +1,5 @@
 {
+{-# OPTIONS_GHC -w #-}
 module HyLoLexer (hyloLexer, HyLoToken(..), FilePos, line, col) where
 
 }

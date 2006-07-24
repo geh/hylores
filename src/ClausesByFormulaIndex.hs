@@ -91,8 +91,8 @@ removeFromIndex cl idx = foldl' (remove clId) idx iFormulaList
           iFormulaList = toIFormulaList cl
 
 remove :: ClauseId -> ClausesByFormulaIndex -> IFormula -> ClausesByFormulaIndex
-remove clauseId cbfi formulaId = I . Map.update removeFromSet formulaId . asDict $ cbfi
+remove clId cbfi formulaId = I . Map.update removeFromSet formulaId . asDict $ cbfi
     where removeFromSet s = do
-                                let s' = Set.delete clauseId s
+                                let s' = Set.delete clId s
                                 guard ( not . Set.null $ s' )
                                 return s'

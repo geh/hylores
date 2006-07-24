@@ -36,6 +36,7 @@ where
 
 import Test.QuickCheck(Arbitrary(..))
 
+import Control.Monad(liftM)
 import Control.Monad.Identity(runIdentity)
 
 import Data.List(partition, foldl', foldl1', nubBy)
@@ -56,7 +57,8 @@ import Formula(Formula, Nominal, Rel,
                family, familyIs,
                at, inputNom, taut, disj, diamond, diamondInv,
                prefix, relation, modality, removeModality, removePrefix,
-               isComplementaryLiteralOf)
+               isComplementaryLiteralOf,
+               atFormulaList)
 
 import Clause(Clause(..))
 
@@ -222,3 +224,7 @@ prop_mergesManyDiamonds :: [AtDiaForms] -> Bool
 prop_mergesManyDiamonds xs =  (mergeDiamonds . fromList . concatMap distrAtDia $ xs') ==
                               (fromList . map asFormula $ xs')
     where xs' = nubBy (\a b -> prefNom a == prefNom b) (filter (not . null . forms) xs)
+
+instance Arbitrary BasicClause where
+    arbitrary   = liftM fromList atFormulaList
+    coarbitrary = undefined

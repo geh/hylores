@@ -9,15 +9,15 @@
 # - make release creates a tarball that you can give to others
 
 # TODO
-# - make docs    compiles your documentation 
+# - make docs    compiles your documentation
 # - make html    compiles documentation to html
 
 # --------------------------------------------------------------------
-# configuration 
+# configuration
 # --------------------------------------------------------------------
 
 SRC_HYLORES 	= ./src
-GHCFLAGS        = -fglasgow-exts
+GHCFLAGS        = -fglasgow-exts -Wall
 GHCFLAGSOPT     = -O2
 GHCFLAGSSTATIC  = -optl -static
 GHCINCLUDE      = -i$(SRC_HYLORES)
@@ -25,7 +25,7 @@ GHCINCLUDE      = -i$(SRC_HYLORES)
 GHCPACKAGES     = -package data
 GHC             = ghc $(GHCFLAGS) $(GHCINCLUDE)
 
-SOFTWARE        = HyLoRes 
+SOFTWARE        = HyLoRes
 VERSION         = 2.0
 VERSIONTAG      = hylores-2-00  # use: make tagVersion for creating cvs tag
 SOFTVERS        = $(SOFTWARE)-$(VERSION)
@@ -43,20 +43,20 @@ DATE:=$(shell date +%Y-%m-%d)
 MAKE_DOCS = src/hylores/hyloresdoc.pdf
 
 # -- Latex or Pdflatex? (pdflatex by default) --
-# If you use latex instead of pdflatex, you should change the line 
+# If you use latex instead of pdflatex, you should change the line
 # below as well as uncommenting DVIPDF
 LATEX=pdflatex
 # LATEX=latex
 
 # -- dvipdf --     (currently off because we use pdflatex)
 # If you use latex instead of pdflatex, you should uncomment
-# DVIPDF 
+# DVIPDF
 DVIPDF_CMD=dvips `basename $< .tex`.dvi -o `basename $< .tex`.ps;\
 	ps2pdf `basename $< .tex`.ps
 #DVIPDF=$(DVIPDF_CMD)
 
 # -- bibtex --     (currently on)
-# If you use BibTeX you should uncomment 
+# If you use BibTeX you should uncomment
 BIBTEX_CMD=$(LATEX) `basename $<`;\
 	   bibtex `basename $< .tex`;
 #BIBTEX=$(BIBTEX_CMD)
@@ -64,12 +64,12 @@ BIBTEX_CMD=$(LATEX) `basename $<`;\
 # -- latex2html -- (currently off)
 LATEX2HTML = latex2html -math -math_parsing -local_icons -noimages -split 5
 # If you want to use latex2html you should uncomment this line
-# and add here any tex files you want compiled to html; for 
+# and add here any tex files you want compiled to html; for
 # example, if you have foo.tex, you should add foo-html
 MAKE_HTML = src/hylores/hyloresdoc-html
 
 # --------------------------------------------------------------------
-# source stuff 
+# source stuff
 # --------------------------------------------------------------------
 
 IFILE = $(SRC_HYLORES)/HyLoRes
@@ -81,13 +81,13 @@ DOFILE = ./bin/hyloresprof
 LEXERS		= $(SRC_HYLORES)/HyLoLexer.hs \
                   $(SRC_HYLORES)/Clexer.hs
 PARSERS		= $(SRC_HYLORES)/HyLoParse.hs \
-                  $(SRC_HYLORES)/Cparser.hs 
+                  $(SRC_HYLORES)/Cparser.hs
 
 # Phony targets do not keep track of file modification times
 .PHONY: all clean docs parsers release opt
 
 # --------------------------------------------------------------------
-# main targets 
+# main targets
 # --------------------------------------------------------------------
 
 normal: compile
@@ -109,33 +109,30 @@ clean: tidy
 	rm -f $(LEXERS) $(PARSERS)
 	rm -f $(SRC_HYLORES)/*.{ps,pdf}
 	rm -f $(MAKE_HTML)
-	rm -rf $(OFILE) 
+	rm -rf $(OFILE)
 
 tidy:
 	rm -f $(SRC_HYLORES)/*.{dvi,aux,log,bbl,blg,out,toc}
 	rm -f $(SRC_HYLORES)/*.{hi,o}
 
 # --------------------------------------------------------------------
-# compilation 
+# compilation
 # --------------------------------------------------------------------
 
 $(LEXERS): %.hs: %.x
-	alex -g $< 
+	alex -g $<
 
 $(PARSERS): %.hs: %.y
-	happy -m `basename $@ .hs` $< 
+	happy -m `basename $@ .hs` $<
 
 compile: $(LEXERS) $(PARSERS)
-	$(GHC) --make $(GHCPACKAGES) $(LEXERS) $(PARSERS) 
-	$(GHC) -W --make $(GHCPACKAGES) $(IFILE).hs -o $(OFILE) 
+	$(GHC) --make $(GHCPACKAGES) $(IFILE).hs -o $(OFILE)
 
 opt: $(LEXERS) $(PARSERS)
-	$(GHC) $(GHCFLAGSOPT) --make $(GHCPACKAGES) $(LEXERS) $(PARSERS) 
-	$(GHC) $(GHCFLAGSOPT) -W --make $(GHCPACKAGES) $(IFILE).hs -o $(OFILE) 
+	$(GHC) $(GHCFLAGSOPT) --make $(GHCPACKAGES) $(IFILE).hs -o $(OFILE)
 
 static: $(LEXERS) $(PARSERS)
-	$(GHC) $(GHCFLAGSSTATIC) --make $(GHCPACKAGES) $(LEXERS) $(PARSERS) 
-	$(GHC) $(GHCFLAGSSTATIC) -W --make $(GHCPACKAGES) $(IFILE).hs -o $(OFILE) 
+	$(GHC) $(GHCFLAGSSTATIC) --make $(GHCPACKAGES) $(IFILE).hs -o $(OFILE)
 
 
 #prof: $(LEXERS) $(PARSERS)
@@ -143,7 +140,7 @@ prof: $(PARSERS)
 	$(GHC) -prof -auto-all --make $(GHCPACKAGES) $(DIFILE).hs -o $(DOFILE)
 
 # --------------------------------------------------------------------
-# documentation 
+# documentation
 # --------------------------------------------------------------------
 
 DOC_SRC=$(SRC_HYLORES)/Mstate.lhs $(SRC_HYLORES)/Geni.lhs $(SRC_HYLORES)/Polarity.lhs

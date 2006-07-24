@@ -7,7 +7,7 @@
 ----------------------------------------------------
 
 {-
-Copyright (C) HyLoRes 2002-2005
+Copyright (C) HyLoRes 2002-2006
 Carlos Areces     - areces@loria.fr      - http://www.loria.fr/~areces
 Daniel Gorin      - dgorin@dc.uba.ar
 Juan Heguiabehere - juanh@inf.unibz.it - http://www.inf.unibz.it/~juanh/
@@ -42,7 +42,7 @@ module CommandLine (
 
 import Char(isDigit)
 
-import ComplClauseSet(ComplexityParamStr)
+import ClausesClauseSet(ComplexityParamStr)
 import SelFunctions(SelFuncString)
 import Cparser(cParser)
 import Clexer(cLexer)
@@ -71,35 +71,35 @@ initialParams = CLP {paramsOk = False,
                      maxtimeout = 0,
                      statsStr = "rgG:0:ac"}
 
-initialParamsStr =
-  "% This is the default configuration file for hylores\n" ++
-  "% Possible valriables to set are:\n" ++
-  "% Filename = [file of the formula to resolve]\n" ++
-  "% Timeout = [in seconds, 0 = no timeout]\n" ++
-  "% Clauseorder = [order to use in Clauses, any combination of the following: \n" ++
-  "%                  s = size of the clause \n" ++
-  "%                  v = number of literals appearing in the clause\n" ++
-  "%                  V = number of literals in the distinguished formula\n" ++
-  "%                  d = maximum modal depth of formulas in the clause\n" ++
-  "%                  D = maximum modal depht of the distinguished formula\n" ++
-  "%                  l = minimum prefix level of formulas in the clause \n" ++
-  "%                  L = minimum prefix level of the distinguished formula \n" ++
-  "%                  M = 1 if the distinguished formula is a @diamond, 0 otherwise \n" ++
-  "%                  B = 1 if the distinguished formula is a @box, 0 otherwise] \n" ++
-  "% Selectionfunctions = [selection function, any combination of the following:]" ++
-  "%                   TO COMPLETE  \n" ++
-  "% Showrules = [Show rules during resolution, True | False]\n" ++
-  "% Showstate = [Show internal state during resolution, True | False]\n" ++
-  "% saveSat = [Save saturated set when finished if formula is satisfiable, True | False]\n" ++
-  "% statistics = [statistics to print]\n" ++
-  "\n" ++
-  "Timeout = " ++ (show (maxtimeout initialParams)) ++ " \n" ++
-  "Clauseorder = " ++ (complexityStr initialParams) ++ "\n" ++
-  "Selectionfunction = " ++ (selFuncStr initialParams) ++ "\n" ++
-  "Showrules = " ++ (show (logRules initialParams)) ++ "\n" ++
-  "Showstate = " ++ (show (logState initialParams)) ++ "\n" ++
-  "Savesat = " ++ (show (saveSat initialParams)) ++ "\n" ++
-  "Statistics = " ++ (statsStr initialParams) ++ "\n"
+initialParamsStr :: String
+initialParamsStr = concat ["% This is the default configuration file for hylores\n",
+                           "% Possible valriables to set are:\n",
+                           "% Filename = [file of the formula to resolve]\n",
+                           "% Timeout = [in seconds, 0 = no timeout]\n",
+                           "% Clauseorder = [order to use in Clauses, any combination of the following: \n",
+                           "%                  s = size of the clause \n",
+                           "%                  v = number of literals appearing in the clause\n",
+                           "%                  V = number of literals in the distinguished formula\n",
+                           "%                  d = maximum modal depth of formulas in the clause\n",
+                           "%                  D = maximum modal depht of the distinguished formula\n",
+                           "%                  l = minimum prefix level of formulas in the clause \n",
+                           "%                  L = minimum prefix level of the distinguished formula \n",
+                           "%                  M = 1 if the distinguished formula is a @diamond, 0 otherwise \n",
+                           "%                  B = 1 if the distinguished formula is a @box, 0 otherwise] \n",
+                           "% Selectionfunctions = [selection function, any combination of the following:]",
+                           "%                   TO COMPLETE  \n",
+                           "% Showrules = [Show rules during resolution, True | False]\n",
+                           "% Showstate = [Show internal state during resolution, True | False]\n",
+                           "% saveSat = [Save saturated set when finished if formula is satisfiable, True | False]\n",
+                           "% statistics = [statistics to print]\n",
+                           "\n",
+                           "Timeout = ", show $ maxtimeout initialParams, " \n",
+                           "Clauseorder = ", complexityStr initialParams, "\n",
+                           "Selectionfunction = ", selFuncStr initialParams, "\n",
+                           "Showrules = ", show $ logRules initialParams, "\n",
+                           "Showstate = ", show $ logState initialParams, "\n",
+                           "Savesat = ", show $ saveSat initialParams, "\n",
+                           "Statistics = ", statsStr initialParams, "\n"]
 
 
 {- parseParams: Given
@@ -144,7 +144,7 @@ defineParams p ((f,v):s) =
             "ss"         ->  defineParams p{logState      = read v } s
             "savesat"    ->  defineParams p{saveSat = read v} s
             "statistics" ->  defineParams p{statsStr = v} s
-            p -> error ("Can't Happen!: Unknown configuration parameter " ++ show p ++ " \n")
+            unknown      -> error ("Can't Happen!: Unknown configuration parameter " ++ show unknown ++ " \n")
 
 
 {- getConf: reads file .hyloresrc for configuration if it exists,
