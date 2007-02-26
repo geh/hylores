@@ -144,7 +144,8 @@ boxRuleImpl mainP sideP =
                                                            sideP' `subsetEq` mainP',
                                   sidePremiseWasSubsumed = sideP' `contains` newFormula &&
                                                            mainP' `subsetEq` sideP',
-                                  emptyClauseWasDerivedB = False}
+                                  emptyClauseWasDerivedB = isEmpty mainP' && isEmpty sideP' &&
+                                                           familyIs TrivFalse newFormula}
 
 {---------- Resolution over diamonds and boxes ------------}
 
