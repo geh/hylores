@@ -1,4 +1,4 @@
-
+{-# LANGUAGE MultiParamTypeClasses #-}
 ----------------------------------------------------
 --                                                --
 -- Formula.hs:                                    --
@@ -68,6 +68,7 @@ import Control.Monad(guard, liftM, liftM2)
 
 {- Imported Own Modules -}
 import FormulaFamily(FormulaFamily(..))
+import LPO(Term(..), TermStruct(..), lpo4)
 
 type NomId  = Int
 type Var  = Int
@@ -100,13 +101,6 @@ data Formula
      | Dia    Rel     Formula
      | DiaInv Rel     Formula
   deriving (Eq, Ord)
-
-{- During LPO computation, we'll think of [r]F as a formula [](r,F). Since r is not a
-   proper formula, we use FormulaArg to treat all formula arguments in a uniform way -}
-data FormulaArg = F Formula
-                | R Int
-  deriving (Eq, Show)
-
 
 {- Operations for nominals -}
 
@@ -247,79 +241,104 @@ neg (DiaInv r f) = BoxInv r (neg f)
 
 {- Admissible ordering for formulas -}
 
-{-
-  precedenceCmp: Given
+data FormulaSymbols = SymTaut
+                    | SymNom  Nominal
+                    | SymProp Prop
+                    | SymVar  Var
+                    | SymNeg
+                    | SymCon  Int
+                    | SymDis  Int
+                    | SymAt
+                    | SymDown
+                    | SymRel  Rel
+                    | SymBox
+                    | SymBoxInv
+                    | SymDia
+                    | SymDiaInv
+                    deriving Eq
 
-  - a formula argument s
-  - a formula argument t
+instance Ord FormulaSymbols where
+    -- This is the precedence used in LPO:
+    -- @ > - > ^ > v > down > [-] > [] > Pi > <-> > <> > Rj > Xk > Nl > T
+    compare  SymAt        SymAt       = EQ
+    compare  SymAt        _           = GT
+    compare  _            SymAt       = LT
+    --
+    compare  SymNeg       SymNeg      = EQ
+    compare  SymNeg       _           = GT
+    compare  _            SymNeg      = LT
+    --
+    compare (SymCon n)   (SymCon m)   = compare n m
+    compare (SymCon _)    _           = GT
+    compare  _           (SymCon _)   = LT
+    --
+    compare (SymDis n)   (SymDis m)   = compare n m
+    compare (SymDis _)    _           = GT
+    compare  _           (SymDis _)   = LT
+    --
+    compare  SymDown      SymDown     = EQ
+    compare  SymDown      _           = GT
+    compare  _            SymDown     = LT
+    --
+    compare  SymBoxInv    SymBoxInv   = EQ
+    compare  SymBoxInv    _           = GT
+    compare  _            SymBoxInv   = LT
+    --
+    compare  SymBox       SymBox      = EQ
+    compare  SymBox       _           = GT
+    compare  _            SymBox      = LT
+    --
+    compare (SymProp p1) (SymProp p2) = compare p1 p2
+    compare (SymProp _)   _           = GT
+    compare  _           (SymProp _)  = LT
+    --
+    compare  SymDiaInv    SymDiaInv   = EQ
+    compare  SymDiaInv    _           = GT
+    compare  _            SymDiaInv   = LT
+    --
+    compare  SymDia       SymDia      = EQ
+    compare  SymDia       _           = GT
+    compare  _            SymDia      = LT
+    --
+    compare (SymRel r1)  (SymRel r2)  = compare r1 r2
+    compare (SymRel _)    _           = GT
+    compare  _           (SymRel _)   = LT
+    --
+    compare (SymVar v1)  (SymVar v2)  = compare v1 v2
+    compare (SymVar _)    _           = GT
+    compare  _           (SymVar _)   = LT
+    --
+    compare (SymNom n1)  (SymNom n2)  = precedenceNomCmp n1 n2
+    compare (SymNom _)    _           = GT
+    compare  _           (SymNom _)   = LT
+    --
+    compare  SymTaut      SymTaut     = EQ
 
-compares the outermost symbol of s and t. This function defines the
-precedence between atomic symbols that lpo will use.
-
-This precedence establishes that: @ > - > ^ > v > down > [-] > [] > Pi > <-> > <> > Rj > Xk > Nl > T
--}
-
-precedenceCmp :: FormulaArg -> FormulaArg -> Ordering
-
-precedenceCmp (F (At _ _))        (F (At _ _))        = EQ
-precedenceCmp (F (At _ _))        (F (Atv _ _))       = EQ
-precedenceCmp (F (Atv _ _))       (F (At _ _))        = EQ
-precedenceCmp (F (Atv _ _))       (F (Atv _ _))       = EQ
-precedenceCmp (F (At _ _))         _                  = GT
-precedenceCmp (F (Atv _ _))        _                  = GT
-precedenceCmp  _                  (F (At _ _))        = LT
-precedenceCmp  _                  (F (Atv _ _))       = LT
-
-precedenceCmp (F (NegLit _))      (F (NegLit _))      = EQ
-precedenceCmp (F (NegLit _))       _                  = GT
-precedenceCmp  _                  (F (NegLit _))      = LT
-
-precedenceCmp (F (Con _))         (F (Con _))         = EQ
-precedenceCmp (F (Con _))          _                  = GT
-precedenceCmp  _                  (F (Con _))         = LT
-
-precedenceCmp (F (Dis _))         (F (Dis _))         = EQ
-precedenceCmp (F (Dis _))          _                  = GT
-precedenceCmp  _                  (F (Dis _))         = LT
-
-precedenceCmp (F (Down _ _))      (F (Down _ _))      = EQ
-precedenceCmp (F (Down _ _))       _                  = GT
-precedenceCmp  _                  (F (Down _ _))      = LT
-
-precedenceCmp (F (BoxInv _ _))    (F (BoxInv _ _))    = EQ
-precedenceCmp (F (BoxInv _ _))     _                  = GT
-precedenceCmp  _                  (F (BoxInv _ _))    = LT
-
-precedenceCmp (F (Box _ _))       (F (Box _ _))       = EQ
-precedenceCmp (F (Box _ _))        _                  = GT
-precedenceCmp  _                  (F (Box _ _))       = LT
-
-precedenceCmp (F (PosLit (P p1))) (F (PosLit (P p2))) = compare p1 p2
-precedenceCmp (F (PosLit (P _)))   _                  = GT
-precedenceCmp  _                  (F (PosLit (P _)))  = LT
-
-precedenceCmp (F (DiaInv _ _))    (F (DiaInv _ _))    = EQ
-precedenceCmp (F (DiaInv _ _))     _                  = GT
-precedenceCmp  _                  (F (DiaInv _ _))    = LT
-
-precedenceCmp (F (Dia _ _))       (F (Dia _ _))       = EQ
-precedenceCmp (F (Dia _ _))        _                  = GT
-precedenceCmp  _                  (F (Dia _ _))       = LT
-
-precedenceCmp (R r1)              (R r2)              = compare r1 r2
-precedenceCmp (R _)                _                  = GT
-precedenceCmp  _                  (R _)               = LT
-
-precedenceCmp (F (PosLit (V v1))) (F (PosLit (V v2))) = compare v1 v2
-precedenceCmp (F (PosLit (V _)))   _                  = GT
-precedenceCmp  _                  (F (PosLit (V _)))  = LT
-
-precedenceCmp (F (PosLit (N n1))) (F (PosLit (N n2))) = precedenceNomCmp n1 n2
-precedenceCmp (F (PosLit (N _)))   _                  = GT
-precedenceCmp  _                  (F (PosLit (N _)))  = LT
-
-precedenceCmp (F (PosLit Taut))   (F (PosLit Taut))   = EQ
-
+instance TermStruct Formula FormulaSymbols where
+    asTerm (PosLit Taut)  = Term SymTaut     []
+    asTerm (PosLit (N n)) = Term (SymNom  n) []
+    asTerm (PosLit (P p)) = Term (SymProp p) []
+    asTerm (PosLit (V v)) = Term (SymVar  v) []
+    --
+    asTerm (NegLit Taut)  = Term SymNeg [Term  SymTaut    []]
+    asTerm (NegLit (N n)) = Term SymNeg [Term (SymNom n)  []]
+    asTerm (NegLit (P p)) = Term SymNeg [Term (SymProp p) []]
+    asTerm (NegLit (V v)) = Term SymNeg [Term (SymVar v)  []]
+    --
+    asTerm (Con fs)       = Term (SymCon $ length fs) (map asTerm fs)
+    asTerm (Dis fs)       = Term (SymDis $ length fs) (map asTerm fs)
+    --
+    -- observe that when turning @_aF to a term structure,
+    -- the nominal (or var) must be the second argument
+    asTerm (At  n f)      = Term SymAt [asTerm f, asTerm (nom n)]
+    asTerm (Atv v f)      = Term SymAt [asTerm f, asTerm (var v)]
+    --
+    asTerm (Down v f)     = Term SymDown [asTerm (var v), asTerm f]
+    --
+    asTerm (Box    r f)   = Term SymBox    [Term (SymRel r) [], asTerm f]
+    asTerm (BoxInv r f)   = Term SymBoxInv [Term (SymRel r) [], asTerm f]
+    asTerm (Dia    r f)   = Term SymDia    [Term (SymRel r) [], asTerm f]
+    asTerm (DiaInv r f)   = Term SymDiaInv [Term (SymRel r) [], asTerm f]
 
 {-
   In order to guarantee termination, we must check that deeper nominals
@@ -342,112 +361,11 @@ precedenceNomCmp (Nc l1 f1) (Nc l2 f2) = if ( levelCmp == EQ )
 -}
 
 admOrdCmp :: Formula -> Formula -> Ordering
-
 admOrdCmp f1 f2
-             | (f1 == f2)      = EQ
-             | (weightCmp == EQ) = lpo (F f1) (F f2)
+             | f1 == f2        = EQ
+             | weightCmp == EQ = if f1 `lpo4` f2 then GT else LT
              | otherwise       = weightCmp
                 where weightCmp = compare (weight f1) (weight f2)
-
-
-{-
-  lpo : Given
-
-  - a FormulaArg s (i.e. a formula or a relation symbol)
-  - a FormulaArg t
-
-returns the lpo comparison of s and t, using precedenceCmp as the symbol
-precedence. s and t are assumed to be different formulas
- -}
-lpo :: FormulaArg -> FormulaArg -> Ordering
-lpo s t = if (isGTLpo s t) then GT else LT
-
-
-{-
-  isGTLpo : Given
-
-  - a FormulaArg s (i.e. a formula or a relation symbol)
-  - a FormulaArg t
-
-returns True iff s is greater than t, according to lpo and using precedenceCmp
-as the symbol precedence. s and t are assumed to be different formulas
- -}
-
-isGTLpo :: FormulaArg -> FormulaArg -> Bool
-
-isGTLpo s t | outerCmp == GT = s `isGreaterThanAll` tk || existsGreaterEqualLpo sj t
-            | outerCmp == EQ = isGTLpoComplex s sj tk || existsGreaterEqualLpo sj t
-            | otherwise      = existsGreaterEqualLpo sj t
-               where sj       = getFormArgs s
-                     tk       = getFormArgs t
-                     outerCmp = precedenceCmp s t
-
-{-
-  isGreaterThanAll : Given
-
-  - a FormulaArg s
-  - a list of FormulaArgs tk
-
-returns True iff s is greater (according to lpo) than all the elements in tk
- -}
-isGreaterThanAll :: FormulaArg -> [FormulaArg] -> Bool
-isGreaterThanAll s tk = all ((GT ==).(lpo s)) tk
-
-
-{-
-  isGTLpoComplex : Given
-
-  - a FormulaArg s
-  - a list of FormulaArgs ss (which should be the list of arguments of s)
-  - a list of FormulaArgs tt
-
-returns True iff ss is of the form [f1, f2,...fn, g] ++ ss', tt is of the
-form [f1, f2,...fn, h] ++ tt', g >lpo h and s >lpo ti for all ti in tt
- -}
-isGTLpoComplex :: FormulaArg -> [FormulaArg] -> [FormulaArg] -> Bool
-
-isGTLpoComplex _ []  _ = False
-isGTLpoComplex _ _  [] = True
-isGTLpoComplex s (sj:ss) (tj:tt) | (sj == tj) = isGTLpoComplex s ss tt
-                                 | ((lpo sj tj) == GT) = s `isGreaterThanAll` tt
-                                 | otherwise = False
-
-
-{-
-  existsGreaterEqualLpo : Given
-
-  - a list FormulaArgs sj
-  - a FormulaArg t
-
-returns True iff there is a formula in sj that is greater or equal
-(according to lpo) than t
- -}
-existsGreaterEqualLpo :: [FormulaArg] -> FormulaArg -> Bool
-existsGreaterEqualLpo sj t = any ((GT /=) . (lpo t)) sj
-
-
-{-
- getFormArgs: Given
-
- - a FormulaArg f
-
- returns the list of arguments of the main operator in f. Note that @(x,f) (for x a variable
- or a nominal) returns [f, x]; this is required by the order definition.
- -}
-getFormArgs:: FormulaArg -> [FormulaArg]
-
-getFormArgs (R _)            = []
-getFormArgs (F (PosLit _))   = []
-getFormArgs (F (NegLit a))   = [(F (PosLit a))]
-getFormArgs (F (Con fl))     = [(F f) | f <- fl]
-getFormArgs (F (Dis fl))     = [(F f) | f <- fl]
-getFormArgs (F (At n f))     = [(F f), (F (nom n))]
-getFormArgs (F (Atv v f))    = [(F f), (F (var v))]
-getFormArgs (F (Down v f))   = [(F (var v)), (F f)]
-getFormArgs (F (Box r f))    = [(R r), (F f)]
-getFormArgs (F (BoxInv r f)) = [(R r), (F f)]
-getFormArgs (F (Dia r f))    = [(R r), (F f)]
-getFormArgs (F (DiaInv r f)) = [(R r), (F f)]
 
 
 instance Show Nominal where
