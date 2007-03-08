@@ -56,8 +56,8 @@ module Formula (
     formulaSize, splitDia, boxConsequent, arrConsequent, replaceNom, replaceVar,
     hasNom, admOrdCmp,
 
-    -- QuickCheck generators
-    atFormula, atFormulaList
+    -- QuickCheck generators and properties
+    atFormula, atFormulaList, prop_compareWeightIsCorrect
 ) where
 
 import Test.QuickCheck(Arbitrary(..), Gen, oneof, elements, sized)
@@ -365,7 +365,7 @@ admOrdCmp f1 f2
              | f1 == f2        = EQ
              | weightCmp == EQ = if f1 `lpo4` f2 then GT else LT
              | otherwise       = weightCmp
-                where weightCmp = compare (weight f1) (weight f2)
+                where weightCmp = compareWeight f1 f2
 
 
 instance Show Nominal where
@@ -561,19 +561,30 @@ formulaSize (DiaInv _ f) = (formulaSize f) + 2
 
 
 weight :: Formula -> Int
-weight (PosLit (P _)) = 3
-weight (PosLit  _)    = 1
-weight (NegLit (P _)) = 4
-weight (NegLit  _)    = 2
-weight (Con l)        = foldl' (flip $ (+) . weight) 1 l
-weight (Dis l)        = foldl' (flip $ (+) . weight) 1 l
-weight (At _n f)       = (weight f) + 2
-weight (Atv _ f)      = (weight f) + 2
-weight (Down _ f)     = (weight f) + 2
-weight (Box _ f)      = (weight f) + 2
-weight (BoxInv _ f)   = (weight f) + 2
-weight (Dia _ f)      = (weight f) + 2
-weight (DiaInv _ f)   = (weight f) + 2
+weight = sum . listOfWeights
+
+compareWeight :: Formula -> Formula -> Ordering
+compareWeight f1 f2 = compareSumFrom 0 (listOfWeights f1) 0 (listOfWeights f2)
+    where compareSumFrom n  []    m  []    = compare n m
+          compareSumFrom n  []    m (y:ys) = if n < m then LT else compareSumFrom   n   [] (m+y) ys
+          compareSumFrom n (x:xs) m  []    = if n > m then GT else compareSumFrom (n+x) xs   m   []
+          compareSumFrom n (x:xs) m (y:ys) = compareSumFrom (n+x) xs (m+y) ys
+
+
+listOfWeights :: Formula -> [Int]
+listOfWeights (PosLit (P _)) = [3]
+listOfWeights (PosLit  _)    = [1]
+listOfWeights (NegLit (P _)) = [4]
+listOfWeights (NegLit  _)    = [2]
+listOfWeights (Con l)        = 1 : concatMap listOfWeights l
+listOfWeights (Dis l)        = 1 : concatMap listOfWeights l
+listOfWeights (At _n f)      = 2 : listOfWeights f
+listOfWeights (Atv _ f)      = 2 : listOfWeights f
+listOfWeights (Down _ f)     = 2 : listOfWeights f
+listOfWeights (Box _ f)      = 2 : listOfWeights f
+listOfWeights (BoxInv _ f)   = 2 : listOfWeights f
+listOfWeights (Dia _ f)      = 2 : listOfWeights f
+listOfWeights (DiaInv _ f)   = 2 : listOfWeights f
 
 
 {- removeModality: Given
@@ -883,3 +894,6 @@ atFormula = liftM2 at arbitrary arbitrary
 
 atFormulaList :: Gen [Formula]
 atFormulaList = sized (\howMany -> sequence $ replicate howMany atFormula)
+
+prop_compareWeightIsCorrect :: Formula -> Formula -> Bool
+prop_compareWeightIsCorrect f1 f2 = f1 `compareWeight` f2 == (weight f1) `compare` (weight f2)
