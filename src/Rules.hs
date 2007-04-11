@@ -71,7 +71,7 @@ import FullClause(FullClause, clauseId, splitByDist)
 
 import ClauseRepository(addToNew, addAllToNew)
 
-import Statistics(recordFiredRule)
+import qualified Statistics as Stats(recordFiredRule)
 import PrettyPrint(logConsequentForBinaryRule, logConsequentsForBinaryRule,
                    logConsequentForUnaryRule, logConsequentsForUnaryRule)
 
@@ -117,7 +117,7 @@ resRuleImpl ruleId mainP sideP =
         onlyIf (distMain `isComplementaryLiteralOf` distSide) $ do
             let resolvent = mainP' `union` sideP'
             liftClauseRep $ addToNew resolvent
-            liftStats     $ recordFiredRule ruleId [resolvent]
+            Stats.recordFiredRule ruleId [resolvent]
             logConsequentForBinaryRule ruleId (clauseId mainP) (clauseId sideP) resolvent
             return B_RULE_APPLIED{mainPremiseWasSubsumed = sideP' `subsetEq` mainP',
                                   sidePremiseWasSubsumed = mainP' `subsetEq` sideP',
@@ -138,7 +138,7 @@ boxRuleImpl mainP sideP =
             let newFormula = fromJust maybeNewFormula
             let consequent = add newFormula (mainP' `union` sideP')
             liftClauseRep $ addToNew consequent
-            liftStats $ recordFiredRule R_Box [consequent]
+            Stats.recordFiredRule R_Box [consequent]
             logConsequentForBinaryRule R_Box (clauseId mainP) (clauseId sideP) consequent
             return B_RULE_APPLIED{mainPremiseWasSubsumed = mainP' `contains` newFormula &&
                                                            sideP' `subsetEq` mainP',
@@ -161,7 +161,7 @@ resBoxRuleImpl mainP sideP =
         onlyIf (neg distMain == distSide) $ do
             let resolvent = mainP' `union` sideP'
             liftClauseRep $ addToNew resolvent
-            liftStats     $ recordFiredRule R_ResB [resolvent]
+            Stats.recordFiredRule R_ResB [resolvent]
             logConsequentForBinaryRule R_ResB (clauseId mainP) (clauseId sideP) resolvent
             return B_RULE_APPLIED{mainPremiseWasSubsumed = sideP' `subsetEq` mainP',
                                   sidePremiseWasSubsumed = mainP' `subsetEq` sideP',
@@ -180,7 +180,7 @@ diaRuleImpl mainP =
         let (relij, atjF)  = splitDia dist newNom
         let consequents    = [add relij mainP', add atjF mainP']
         liftClauseRep $ addAllToNew consequents
-        liftStats     $ recordFiredRule R_Dia consequents
+        Stats.recordFiredRule R_Dia consequents
         logConsequentsForUnaryRule R_Dia (clauseId mainP) consequents
         return U_RULE_APPLIED{emptyClauseWasDerivedU = isEmpty mainP' &&
                                                        familyIs TrivFalse atjF}
@@ -196,7 +196,7 @@ downRuleImpl mainP =
         let newFormula     = arrConsequent dist
         let consequent     = add newFormula mainP'
         liftClauseRep $ addToNew consequent
-        liftStats     $ recordFiredRule R_Down [consequent]
+        Stats.recordFiredRule R_Down [consequent]
         logConsequentForUnaryRule R_Down (clauseId mainP) consequent
         return U_RULE_APPLIED{emptyClauseWasDerivedU = isEmpty consequent}
 
@@ -211,7 +211,7 @@ disjRuleImpl mainP =
         let (dist, mainP') = splitByDist mainP
         let consequent     = foldl' (flip add) mainP' (listAtDis dist)
         liftClauseRep $ addToNew consequent
-        liftStats     $ recordFiredRule R_Disj [consequent]
+        Stats.recordFiredRule R_Disj [consequent]
         logConsequentForUnaryRule R_Disj (clauseId mainP) consequent
         return U_RULE_APPLIED{emptyClauseWasDerivedU = isEmpty consequent}
 
@@ -226,7 +226,7 @@ conjRuleImpl mainP =
         let (dist, mainP') = splitByDist mainP
         let consequents    = map (flip add mainP') (listAtCon dist)
         liftClauseRep $ addAllToNew consequents
-        liftStats     $ recordFiredRule R_Conj consequents
+        Stats.recordFiredRule R_Conj consequents
         logConsequentsForUnaryRule R_Conj (clauseId mainP) consequents
         return U_RULE_APPLIED{emptyClauseWasDerivedU = isEmpty mainP' &&
                                                        any isEmpty consequents}
@@ -255,7 +255,7 @@ paramRuleSubsAndNonSubsImpl subsParam nonSubsParam mainP sideP =
             let consequent = add newFormula (mainP' `union` sideP')
             --
             liftClauseRep . addToNew $ consequent
-            liftStats $ recordFiredRule paramId [consequent]
+            Stats.recordFiredRule paramId [consequent]
             logConsequentForBinaryRule paramId (clauseId mainP) (clauseId sideP) consequent
             --
             return B_RULE_APPLIED{mainPremiseWasSubsumed = mainIsSubsumed,
@@ -280,7 +280,7 @@ paramPropRuleImpl mainP sideP =
             let consequent = add newFormula (mainP' `union` sideP')
             --
             liftClauseRep . addToNew $ consequent
-            liftStats $ recordFiredRule R_ParP [consequent]
+            Stats.recordFiredRule R_ParP [consequent]
             logConsequentForBinaryRule R_ParP (clauseId mainP) (clauseId sideP) consequent
             --
             return B_RULE_APPLIED{mainPremiseWasSubsumed = sideP' `subsetEq` mainP',
@@ -356,7 +356,7 @@ paramRelRuleTwoConsequentsImpl mainIsSubsumed (ruleId, doParam) mainP sideP =
             let consequents = add f1 theRest : (maybeToList $ fmap (flip add theRest) f2)
             --
             liftClauseRep $ addAllToNew consequents
-            liftStats $ recordFiredRule ruleId consequents
+            Stats.recordFiredRule ruleId consequents
             logConsequentsForBinaryRule ruleId (clauseId mainP) (clauseId sideP) consequents
             --
             return B_RULE_APPLIED{mainPremiseWasSubsumed =  mainIsSubsumed,

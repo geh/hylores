@@ -35,7 +35,7 @@ module LR (
     HLRMonad,
 
     -- liftings
-    liftStats, liftClauseRep,
+    liftClauseRep,
 
     -- Params
     Params(P), pshowLogState, pshowLogRules, pshowSatSet, pshowOrd, pshowTimeout,
@@ -59,6 +59,7 @@ module LR (
 ) where
 
 import Control.Monad.State
+import Control.Monad.Reader(ReaderT)
 
 import ClauseRepository(CRRecord)
 
@@ -120,13 +121,10 @@ initLR :: Params -> LR
 initLR p = LR{lrParams = p,
               lrCycle = 0}
 
-type HLRMonad a = StateT LR (StateT CRRecord (StateT Statistics IO)) a
+type HLRMonad a = StateT LR (StateT CRRecord (ReaderT Statistics IO)) a
 
 
-liftStats :: (StateT Statistics IO) a -> HLRMonad a
-liftStats = lift . lift
-
-liftClauseRep :: (StateT CRRecord (StateT Statistics IO)) a -> StateT LR (StateT CRRecord  (StateT Statistics IO)) a
+liftClauseRep :: (StateT CRRecord (ReaderT Statistics IO)) a -> StateT LR (StateT CRRecord  (ReaderT Statistics IO)) a
 liftClauseRep = lift
 
 {- Monadic versions of the functions in LR -}

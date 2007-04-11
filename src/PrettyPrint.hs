@@ -56,7 +56,7 @@ import ClauseRepository(printClauseRepository,
                         fwSubsumedClause, subsumerId, subsumedClauses)
 
 
-import Statistics(Statistics, printOutAllMetrics', printOutInspectionMetrics)
+import Statistics(Statistics, printOutAllMetrics, printOutInspectionMetrics)
 
 import RuleMetadata(RuleId)
 
@@ -181,7 +181,7 @@ printTimeout :: IO ()
 printTimeout = putStrLn "Timeout reached."
 
 printFinalStatistics :: Statistics -> IO ()
-printFinalStatistics = printOutAllMetrics'
+printFinalStatistics = printOutAllMetrics
 
 {-
 mprintSaturatedSet :: HLRMonad ()
@@ -205,4 +205,4 @@ logState =
             mOut "---------------\n"
             liftClauseRep printClauseRepository
             mOut "---------------\n"
-        liftStats printOutInspectionMetrics
+        printOutInspectionMetrics

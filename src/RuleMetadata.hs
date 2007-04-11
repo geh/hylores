@@ -29,7 +29,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module RuleMetadata(RuleId(..), PremiseType(..), opposite)
+module RuleMetadata(RuleId(..), ruleIdRange, PremiseType(..), opposite)
 
 where
 
@@ -52,6 +52,9 @@ data RuleId = R_ResP     -- Resolution on propositions
             | R_Disj     -- Disjunction elimination
             | R_Conj     -- Conjunction elimination
         deriving(Eq, Ord, Ix, Show)
+
+ruleIdRange :: (RuleId, RuleId)
+ruleIdRange = (R_ResP, R_Conj)
 
 data PremiseType = Main | Side
         deriving(Show)

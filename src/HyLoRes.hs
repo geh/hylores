@@ -34,28 +34,37 @@ module Main (main)
 
 where
 
-import System
-import Control.Exception
-import Control.Concurrent
-import Control.Monad.State
+import System(getArgs)
+import System.CPUTime(getCPUTime)
+
+import Control.Exception(Exception(DynException), throwDyn, catchDyn, block, unblock)
+import Control.Concurrent(threadDelay, throwTo, myThreadId, forkIO, killThread)
+
+import Control.Monad.State(evalStateT)
+import Control.Monad.Reader(runReaderT)
+
 import Data.Dynamic(Typeable, typeOf, TyCon, mkTyCon, mkTyConApp, toDyn)
-import Data.Unique
+import Data.Unique(Unique, newUnique)
 
-import CPUTime
 import HyLoLexer(hyloLexer)
-import HyLoParse
+import HyLoParse(parse)
 
-import Base
+import Base(commaSeparateHdr)
+
 import Clause(Clause(isEmpty))
 import BasicClause(BasicClause, normalize)
-import SelFunctions
-import Statistics(initialStatisticsStateFor)
+import SelFunctions(fromSelFuncString)
+
 import ClauseRepository(initialClauseRepositoryFor,addAllToNew,newToClauses)
-import LR
-import Statistics(Statistics)
+
+import LR(HLRMonad, Params(..), initLR, liftClauseRep)
+
+import Statistics(Statistics, MonadStatistics(getStats))
+
 import Resolve(solve, Result(..))
+
 import PrettyPrint(printUnsat, printSat, printTimeout, printFinalStatistics)
-import CommandLine
+import CommandLine(CmdLineParams(..), showHelp, getConf, initialParams, parseParams, configureStats)
 
 {- Timeout code -}
 
@@ -166,17 +175,26 @@ main =
        }
 
 runHyLoRes :: [BasicClause] -> Params ->  CmdLineParams -> IO (Result, Maybe Statistics)
-runHyLoRes pf params clp = initStatsState $ initClauseRepState $ initLRState $ (doStuff pf clp)
-  where initStatsState = initialStatisticsStateFor evalStateT
-        initClauseRepState = initialClauseRepositoryFor (pshowOrd params) sf evalStateT
-        initLRState    = (`evalStateT` (initLR params))
-        sf             = fromSelFuncString (selFuncStr clp);
+runHyLoRes pf params clp =
+    do
+      stats <- configureStats clp
+      let initStats = (`runReaderT` stats)
+      --
+      let sf                 = fromSelFuncString (selFuncStr clp)
+      let initClauseRepState = initialClauseRepositoryFor (pshowOrd params) sf evalStateT
+      --
+      let initLRState = (`evalStateT` initLR params)
+      --
+      initStats . initClauseRepState . initLRState $ doStuff pf
 
-doStuff :: [BasicClause] -> CmdLineParams -> HLRMonad (Result, Maybe Statistics)
-doStuff pf clp = do
-                    liftStats $ configureMetrics clp
-                    liftClauseRep $ addAllToNew pf
-                    liftClauseRep $ newToClauses
-                    result <- solve
-                    stats  <- liftStats get
-                    return (result, Just stats)
+
+doStuff :: [BasicClause] -> HLRMonad (Result, Maybe Statistics)
+doStuff pf =
+    do
+      liftClauseRep $ addAllToNew pf
+      liftClauseRep $ newToClauses
+      --
+      result <- solve
+      --
+      stats  <- getStats
+      return (result, Just stats)

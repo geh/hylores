@@ -37,8 +37,10 @@ module CommandLine (
     filename,
     logState, logRules, saveSat,
     complexityStr, selFuncStr,
-    maxtimeout, configureMetrics
+    maxtimeout, configureStats
 ) where
+
+import Control.Monad(liftM)
 
 import Char(isDigit)
 
@@ -46,7 +48,10 @@ import ClausesClauseSet(ComplexityParamStr)
 import SelFunctions(SelFuncString)
 import Cparser(cParser)
 import Clexer(cLexer)
-import Statistics
+import Statistics(Statistics, mkStats,
+                  UniqueMetric, rawClausesGenerated, nonFwSubsumedClausesGenerated,
+                  premisesSubsumedByConsequents, ruleApplicationCount, averageGivenClauseSize)
+
 
 data CmdLineParams = CLP {
            paramsOk      :: Bool,
@@ -168,28 +173,32 @@ getConf p =
 
 showHelp :: IO ()
 
-showHelp = putStrLn ("HyLoRes 2.1\n" ++
-     "C. Areces, D.Gorin and J. Heguiabehere. (c) 2002-2005.\n\n" ++
-     "Usage: hylores -f file_name [-t <t>|-o <c>|-sf <f>|-ss|-st <s>|-r|-s]\n\n" ++
-     "-t secs   : Timeout in seconds.\n" ++
-     "-o string : Sets the criteria for the given clause selection (default is " ++ (complexityStr defaultParams) ++ ").\n" ++
-     "-sf string: Sets the selection function to use (default is " ++ (selFuncStr defaultParams) ++ ").\n" ++
-     "-ss       : Save saturated set\n" ++
-     "-st string: Configure statistics\n" ++
-     "-r        : Prints rules.\n" ++
-     "-s        : Prints the internal state: Clauses, InUse, and New.\n\n" ++
-     "This program is distributed in the hope that it will be useful,\n" ++
-     "but WITHOUT ANY WARRANTY; without even the implied warranty of\n" ++
-     "MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\n" ++
-     "GNU General Public License for more details.\n")
-  where defaultParams = initialParams
+showHelp = putStrLn (unlines usage)
+    where usage = ["HyLoRes 2.1",
+                  "C. Areces, D.Gorin and J. Heguiabehere. (c) 2002-2005.",
+                  "",
+                  "Usage: hylores -f file_name [-t <t>|-o <c>|-sf <f>|-ss|-st <s>|-r|-s]",
+                  "",
+                  "-t secs   : Timeout in seconds.",
+                  "-o string : Sets the criteria for the given clause selection (default is " ++ (complexityStr defaultParams) ++ ").",
+                  "-sf string: Sets the selection function to use (default is " ++ (selFuncStr defaultParams) ++ ").",
+                  "-ss       : Save saturated set",
+                  "-st string: Configure statistics",
+                  "-r        : Prints rules.",
+                  "-s        : Prints the internal state: Clauses, InUse, and New.",
+                  "",
+                  "This program is distributed in the hope that it will be useful,",
+                  "but WITHOUT ANY WARRANTY; without even the implied warranty of",
+                  "MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the",
+                  "GNU General Public License for more details."]
+          defaultParams = initialParams
 
-metrics :: [(Char,Metric)]
-metrics = [('g',rawClausesGenerated),
-           ('G',nonFwSubsumedClausesGenerated),
-           ('c',premisesSubsumedByConsequents),
-           ('r',ruleApplicationCount),
-           ('a',averageGivenClauseSize)]
+metrics :: [(Char, IO UniqueMetric)]
+metrics = [('g', rawClausesGenerated),
+           ('G', nonFwSubsumedClausesGenerated),
+           ('c', premisesSubsumedByConsequents),
+           ('r', ruleApplicationCount),
+           ('a', averageGivenClauseSize)]
 
 parseStats :: String -> Maybe (String, Maybe (Int, String))
 parseStats s
@@ -199,12 +208,12 @@ parseStats s
            then (null imIds)
            else (all isDigit inter &&
                  allMetricsExist imIds')) = Just (fmIds,inspectionStats)
-    -- | otherwise                           = Nothing
-    | otherwise                          = error (show (fmIds, opIms))
+    | otherwise                           = Nothing
+--    | otherwise                          = error (show (fmIds, opIms))
     where (fmIds,opIms)   = break (== ':') s
           (inter,imIds)   = break (== ':') (tail opIms)
           imIds'          = tail imIds
-          allMetricsExist = (all (flip elem validMetrics))
+          allMetricsExist = all (`elem` validMetrics)
           validMetrics    = (fst . unzip) metrics
           inspectionStats = if ( null inter )
                                 then Nothing
@@ -219,19 +228,17 @@ validStats :: String -> Bool
 validStats = (Nothing /=) . parseStats
 
 {- statistics: Given
-    - a CmdLineParams clp with a valid statistics string
-  configures the proper metrics inside the StatisticsState -}
-configureMetrics :: CmdLineParams -> StatisticsState ()
-configureMetrics clp = do
-                           let Just (fmIds,ims) = parseStats (statsStr clp)
-                           let fms = filterMetrics fmIds
-                           mapM_ addMetric fms
-                           case ims of
-                               Nothing          -> return ()
-                               Just (i, ifmIds) -> do
-                                   let ifms = filterMetrics ifmIds
-                                   mapM_ addInspectionMetric ifms
-                                   setPrintOutInterval i
+    - a CmdLineParams clp with a valid statistics string,
+      builds a proper Statistics instance -}
+configureStats :: CmdLineParams -> IO Statistics
+configureStats clp =
+    do
+      let Just (fmIds,ims) = parseStats (statsStr clp)
+      --
+      fms   <- filterMetrics fmIds
+      iifms <- maybe (return Nothing) (liftM Just) $ fmap (\(a,b) -> return . (,) a =<< filterMetrics b) ims
+      --
+      mkStats fms iifms
 
-filterMetrics :: String -> [Metric]
-filterMetrics s = map snd (filter ((flip elem s) . fst) metrics)
+filterMetrics :: String -> IO [UniqueMetric]
+filterMetrics s = mapM snd (filter (\(c,_) -> c `elem` s) metrics)

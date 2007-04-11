@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fglasgow-exts #-}
 ----------------------------------------------------
 --                                                --
 -- Resolve.hs:                                    --
@@ -48,7 +49,7 @@ import qualified ClauseRepository as CR(addToInUse, removeFromInUse,
 
 import Rules
 
-import Statistics
+import qualified Statistics as Stats(recordSubsumedPremise, recordGivenClause, recordNewClauseRep)
 
 import LR
 import PrettyPrint(logGivenClause, logState,
@@ -168,7 +169,7 @@ disableSubsumedPremise :: FullClause -> HLRMonad ()
 disableSubsumedPremise c =
     do
         logPremiseSubsumption c
-        liftStats recordSubsumedPremise
+        Stats.recordSubsumedPremise
         liftClauseRep . CR.removeFromInUse $ c
 
 
@@ -213,9 +214,8 @@ solveUsing rules =
                 logGivenClause givenClause
                 --
                 nextId      <- liftClauseRep CR.nextClauseId
-                liftStats $ do
-                    recordGivenClause givenClause
-                    recordNewClauseRep nextId
+                Stats.recordGivenClause givenClause
+                Stats.recordNewClauseRep nextId
                 --
                 let process = rules ! (family . distFormula $ givenClause)
                 processResult <-  process givenClause
