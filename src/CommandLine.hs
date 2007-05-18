@@ -2,15 +2,12 @@
 --                                                --
 -- CommandLine.hs:                                --
 -- Functions that handle command line processing  --
--- and presentation
+-- and presentation                               --
 --                                                --
 ----------------------------------------------------
 
 {-
-Copyright (C) HyLoRes 2002-2006
-Carlos Areces     - areces@loria.fr      - http://www.loria.fr/~areces
-Daniel Gorin      - dgorin@dc.uba.ar
-Juan Heguiabehere - juanh@inf.unibz.it - http://www.inf.unibz.it/~juanh/
+Copyright (C) HyLoRes 2002-2007 - See AUTHORS file
 
 This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
@@ -42,7 +39,7 @@ module CommandLine (
 
 import Control.Monad(liftM)
 
-import Char(isDigit)
+import Data.Char(isDigit)
 
 import ClausesClauseSet(ComplexityParamStr)
 import SelFunctions(SelFuncString)

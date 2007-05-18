@@ -1,18 +1,18 @@
 {
 {-# OPTIONS_GHC -w #-}
 module Cparser
- 
-where 
+
+where
 
 import Clexer (Token(..), PosToken)
 }
 %name cParser
 %tokentype { PosToken }
 
-%token 
-    '='                       {(Eq,          _, _)} 
+%token
+    '='                       {(Eq,          _, _)}
     bool                      {(TF $$,_,_)}
-    number                    {(Num $$,    _, _)} 
+    number                    {(Num $$,    _, _)}
 
     filename                  {(FileName $$,_,_)}
     file                      {(File,_,_)}
@@ -28,7 +28,7 @@ import Clexer (Token(..), PosToken)
     statisticsValue           {(StatsValue $$,_,_)}
 %%
 
-Input : 
+Input :
    {[]}
  | file '=' filename Input
    {("file",$3):$4}
@@ -38,7 +38,7 @@ Input :
    {("co",$3):$4}
  | selectionfunction '=' selectionfunctionvalue  Input
    {("sf",$3):$4}
- | showrules '=' bool Input  
+ | showrules '=' bool Input
    {("sr",$3):$4}
  | showstate '=' bool Input
    {("ss",$3):$4}
