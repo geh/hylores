@@ -1,6 +1,6 @@
 {
 {-# OPTIONS_GHC -w #-}
-module HyLoLexer (hyloLexer, HyLoToken(..), FilePos, line, col) where
+module HyLoRes.FrontEnd.HyLoLexer (hyloLexer, HyLoToken(..), FilePos, line, col) where
 
 }
 

@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- CommandLine.hs:                                --
+-- HyLoRes.FrontEnd.CommandLine:                  --
 -- Functions that handle command line processing  --
 -- and presentation                               --
 --                                                --
@@ -25,7 +25,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module CommandLine (
+module HyLoRes.FrontEnd.CommandLine (
     CmdLineParams,
 
     showHelp, parseParams, getConf, initialParams,
@@ -41,13 +41,14 @@ import Control.Monad(liftM)
 
 import Data.Char(isDigit)
 
-import ClausesClauseSet(ComplexityParamStr)
-import SelFunctions(SelFuncString)
-import Cparser(cParser)
-import Clexer(cLexer)
-import Statistics(Statistics, mkStats,
-                  UniqueMetric, rawClausesGenerated, nonFwSubsumedClausesGenerated,
-                  premisesSubsumedByConsequents, ruleApplicationCount, averageGivenClauseSize)
+import HyLoRes.FrontEnd.CommandLine.Parser(cParser)
+import HyLoRes.FrontEnd.CommandLine.Lexer(cLexer)
+
+import HyLoRes.ClauseSet.Clauses(ComplexityParamStr)
+import HyLoRes.Clause.SelFunctions(SelFuncString)
+import HyLoRes.Statistics(Statistics, mkStats,
+                          UniqueMetric, rawClausesGenerated, nonFwSubsumedClausesGenerated,
+                          premisesSubsumedByConsequents, ruleApplicationCount, averageGivenClauseSize)
 
 
 data CmdLineParams = CLP {

@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- Fmap.hs:                                       --
+-- HyLoRes.Formula.Rep:                           --
 -- Structure used for the Formula Repository.     --
 -- A hash function that transform formulas to     --
 -- integers.  We use negative numbers for         --
@@ -27,7 +27,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module Fmap (
+module HyLoRes.Formula.Rep (
     -- types
     FormRep, IFormula,
 
@@ -56,14 +56,14 @@ import qualified Data.Map as Map(empty, lookup, size)
 
 import Control.Monad.State(State(..))
 
-import Base(($.), insertLookup)
+import HyLoRes.Util(($.), insertLookup)
 
-import FormulaFamily(isAtNegLit)
-import Formula(Formula, neg, family)
+import HyLoRes.Formula(Formula, neg, family, atFormula, atFormulaList)
+import HyLoRes.Formula.Family(isAtNegLit)
 
 import Test.QuickCheck(forAll, (==>))
 import qualified Test.QuickCheck(Property)
-import Formula(atFormula, atFormulaList)
+
 
 {- Index to a Formula -}
 type IFormula = Int

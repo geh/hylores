@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- BasicClause.hs:                                --
+-- HyLoRes.Clause.BasicClause.hs:                 --
 -- A clause formed of formulas with no            --
 -- additional information nor optimized           --
 -- operations                                     --
@@ -24,11 +24,11 @@ along with this program; if not, write to the Free Software
 Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
-module BasicClause(BasicClause,
-                   emptyClause, singletonClause, add, delete, union,
-                   fromList, fromOrdList, normalize,
-                   -- QuickCheck testcases
-                   prop_mergesOneDiamond, prop_mergesManyDiamonds)
+module HyLoRes.Clause.BasicClause(BasicClause,
+                                  emptyClause, singletonClause, add, delete, union,
+                                  fromList, fromOrdList, normalize,
+                                  -- QuickCheck testcases
+                                  prop_mergesOneDiamond, prop_mergesManyDiamonds)
 where
 
 import Test.QuickCheck(Arbitrary(..))
@@ -47,17 +47,17 @@ import qualified Data.Set as Set(empty, singleton, insert, delete, union,
 
 import qualified Data.Map as Map(elems)
 
-import Classify(classifySetBy, criteria3)
+import HyLoRes.Util.Classify(classifySetBy, criteria3)
 
-import FormulaFamily(FormulaFamily(TrivTrue, TrivFalse), isAtNegLit, isAComplexDia)
-import Formula(Formula, Nominal, Rel,
-               family, familyIs,
-               at, inputNom, taut, disj, diamond, diamondInv,
-               prefix, relation, modality, removeModality, removePrefix,
-               isComplementaryLiteralOf,
-               atFormulaList)
+import HyLoRes.Formula(Formula, Nominal, Rel,
+                       family, familyIs,
+                       at, inputNom, taut, disj, diamond, diamondInv,
+                       prefix, relation, modality, removeModality, removePrefix,
+                       isComplementaryLiteralOf,
+                       atFormulaList)
+import HyLoRes.Formula.Family(FormulaFamily(TrivTrue, TrivFalse), isAtNegLit, isAComplexDia)
 
-import Clause(Clause(..))
+import HyLoRes.Clause(Clause(..))
 
 newtype BasicClause = BasicClause{toFormulaSet :: Set Formula} deriving(Eq)
 

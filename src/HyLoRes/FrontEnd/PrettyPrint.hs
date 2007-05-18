@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- PrettyPrint.hs:                                --
+-- HyLoRes.FrontEnd.PrettyPrint:                  --
 --                                                --
 ----------------------------------------------------
 
@@ -23,7 +23,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module PrettyPrint (
+module HyLoRes.FrontEnd.PrettyPrint (
 
     -- Print Functions
     logState,
@@ -45,19 +45,19 @@ module PrettyPrint (
 
 import Control.Monad (when)
 
-import BasicClause(BasicClause)
-import FullClause(FullClause, ClauseId, clauseId)
+import HyLoRes.Clause.BasicClause(BasicClause)
+import HyLoRes.Clause.FullClause(FullClause, ClauseId, clauseId)
 
-import ClauseRepository(printClauseRepository,
-                        SubsumptionInfo, SubsumptionType(..), subsumptionType,
-                        fwSubsumedClause, subsumerId, subsumedClauses)
+import HyLoRes.ClauseSet(printClauseSet,
+                         SubsumptionInfo, SubsumptionType(..), subsumptionType,
+                         fwSubsumedClause, subsumerId, subsumedClauses)
 
 
-import Statistics(Statistics, printOutAllMetrics, printOutInspectionMetrics)
+import HyLoRes.Statistics(Statistics, printOutAllMetrics, printOutInspectionMetrics)
 
-import RuleMetadata(RuleId)
+import HyLoRes.Core.RuleMetadata(RuleId)
 
-import LR
+import HyLoRes.Core.Monad
 
 logGivenClause :: FullClause -> HLRMonad ()
 logGivenClause cl =
@@ -200,6 +200,6 @@ logState =
         haveToLog <- mshowLogState
         when haveToLog $ do
             mOut "---------------\n"
-            liftClauseRep printClauseRepository
+            liftClauseSet printClauseSet
             mOut "---------------\n"
         printOutInspectionMetrics

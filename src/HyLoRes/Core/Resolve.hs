@@ -1,7 +1,7 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
 ----------------------------------------------------
 --                                                --
--- Resolve.hs:                                    --
+-- HyLoRes.Core.Resolve:                          --
 -- Implementation of the given clause algorithm   --
 --                                                --
 ----------------------------------------------------
@@ -25,7 +25,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module Resolve(solve, Result(..)) where
+module HyLoRes.Core.Resolve(solve, Result(..)) where
 
 import Control.Monad(when, liftM)
 
@@ -33,24 +33,24 @@ import Data.List(foldl')
 
 import Data.Array.IArray(Array, array, range, (!))
 
-import FormulaFamily(FormulaFamily(..), fullRange)
-import Formula(family)
+import HyLoRes.Formula(family)
+import HyLoRes.Formula.Family(FormulaFamily(..), fullRange)
 
-import FullClause(FullClause, distFormula)
+import HyLoRes.Clause.FullClause(FullClause, distFormula)
 
-import ClauseRepository(candidatesTo)
-import qualified ClauseRepository as CR(addToInUse, removeFromInUse,
-                                        oldestInClauses, minInClauses,
-                                        newToClauses, nothingInClauses,
-                                        nextClauseId)
+import HyLoRes.ClauseSet(candidatesTo)
+import qualified HyLoRes.ClauseSet as CS(addToInUse, removeFromInUse,
+                                         oldestInClauses, minInClauses,
+                                         newToClauses, nothingInClauses,
+                                         nextClauseId)
 
-import Rules
+import HyLoRes.Core.Rules
 
-import qualified Statistics as Stats(recordSubsumedPremise, recordGivenClause, recordNewClauseRep)
+import qualified HyLoRes.Statistics as Stats(recordSubsumedPremise, recordGivenClause, recordNewClauseRep)
 
-import LR
-import PrettyPrint(logGivenClause, logState,
-                   logPremiseSubsumption, logSubsumptions)
+import HyLoRes.Core.Monad
+import HyLoRes.FrontEnd.PrettyPrint(logGivenClause, logState,
+                                    logPremiseSubsumption, logSubsumptions)
 
 data Result = SAT | UNSAT | TIMEOUT deriving(Eq, Show)
 
@@ -75,7 +75,7 @@ type NonGivenClause = FullClause
 ranWithGivenAs :: BinaryRule -> GivenClauseRole -> GivenClause -> HLRMonad RuleRunnerResult
 ranWithGivenAs rule givenClauseRole givenClause =
     do
-        auxs        <- liftClauseRep $ candidatesTo (opposite givenClauseRole) (binaryRuleId rule)
+        auxs        <- liftClauseSet $ candidatesTo (opposite givenClauseRole) (binaryRuleId rule)
         let runRule = case givenClauseRole of
                           Main -> runBinaryRule rule givenClause
                           Side -> flip (runBinaryRule rule) givenClause
@@ -167,7 +167,7 @@ disableSubsumedPremise c =
     do
         logPremiseSubsumption c
         Stats.recordSubsumedPremise
-        liftClauseRep . CR.removeFromInUse $ c
+        liftClauseSet . CS.removeFromInUse $ c
 
 
 {- selectGiven: Given
@@ -182,9 +182,9 @@ selectGiven =
         cy <- mshowCycle
         mupdateCycle
         let choose = if (cy `mod` 6 == 0)
-                        then CR.oldestInClauses
-                        else CR.minInClauses
-        liftClauseRep $ choose
+                        then CS.oldestInClauses
+                        else CS.minInClauses
+        liftClauseSet $ choose
 
 
 {----------------------------------------------------------------------}
@@ -203,14 +203,14 @@ solveUsing :: Array FormulaFamily (RuleRunner b) -> HLRMonad Result
 solveUsing rules =
     do
         logState
-        saturationFound <- liftClauseRep CR.nothingInClauses
+        saturationFound <- liftClauseSet CS.nothingInClauses
         if saturationFound
             then return SAT    -- Input Clause Set Satisfiable
             else do
                 givenClause <- selectGiven
                 logGivenClause givenClause
                 --
-                nextId      <- liftClauseRep CR.nextClauseId
+                nextId      <- liftClauseSet CS.nextClauseId
                 Stats.recordGivenClause givenClause
                 Stats.recordNewClauseRep nextId
                 --
@@ -223,13 +223,13 @@ solveUsing rules =
                     APPLIED givenSubsumed -> do
                                                  if givenSubsumed
                                                    then logPremiseSubsumption givenClause
-                                                   else liftClauseRep $ CR.addToInUse givenClause
+                                                   else liftClauseSet $ CS.addToInUse givenClause
                                                  --
-                                                 subsInfo <- liftClauseRep CR.newToClauses
+                                                 subsInfo <- liftClauseSet CS.newToClauses
                                                  logSubsumptions subsInfo
                                                  --
                                                  solveUsing rules
                     --
                     NO_MATCH              -> do
-                                                 liftClauseRep . CR.addToInUse $ givenClause
+                                                 liftClauseSet . CS.addToInUse $ givenClause
                                                  solveUsing rules

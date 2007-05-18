@@ -1,7 +1,7 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
 ----------------------------------------------------
 --                                                --
--- FullClause.hs:                                 --
+-- HyLoRes.Clause.FullClause.hs:                  --
 -- Clauses with access to maximum formula in      --
 -- O(1), where the selection function was applied --
 -- and with a clause identifier                   --
@@ -27,15 +27,15 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module FullClause(FullClause, ClauseId, IFormula,
-                  makeFullClause,
-                  clauseId, toIFormulaList,
-                  selectedFormula, distFormula, splitByDist,
-
-                  SelFunc,
-                  selFunc,
-                  nil,         -- (fast) nil selection function
-                  firstMatch,  -- makes a selection function given some boolean criteria)
+module HyLoRes.Clause.FullClause(FullClause, ClauseId, IFormula,
+                                 makeFullClause,
+                                 clauseId, toIFormulaList,
+                                 selectedFormula, distFormula, splitByDist,
+                                 --
+                                 SelFunc,
+                                 selFunc,
+                                 nil,         -- (fast) nil selection function
+                                 firstMatch,  -- makes a selection function given some boolean criteria)
 )
 
 where
@@ -45,14 +45,14 @@ import Test.QuickCheck(Arbitrary(..))
 import Data.List(foldl')
 import Data.Maybe(fromMaybe)
 
-import Base(compareUsing, showListWith)
+import HyLoRes.Util(compareUsing, showListWith)
 
-import Formula(Formula)
-import Clause(Clause(..))
-import BasicClause(BasicClause, delete)
+import HyLoRes.Formula(Formula)
+import HyLoRes.Clause(Clause(..))
+import HyLoRes.Clause.BasicClause(BasicClause, delete)
 
 
-import Fmap(IFormula, FormRep, getIndex, insertInRep, emptyFR)
+import HyLoRes.Formula.Rep(IFormula, FormRep, getIndex, insertInRep, emptyFR)
 
 data FullClause = FullClause {clauseId         :: ClauseId,
                               toBasicClause    :: BasicClause,

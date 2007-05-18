@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- ClausesClauseSet.hs:                             --
+-- HyLoRes.ClauseSet.Clauses:                     --
 -- A set of FullClauses ordered by complexity.    --
 -- They can also be retrieved by age              --
 --                                                --
@@ -25,7 +25,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module ClausesClauseSet (
+module HyLoRes.ClauseSet.Clauses(
     -- types
     ClausesClauseSet, ComplexityParamStr,
 
@@ -60,12 +60,12 @@ import qualified Data.IntMap as IMap(empty, insert, delete,
 
 import Data.Queue(Queue, addToQueue, deQueue, listToQueue, queueToList)
 
-import Base(commaSeparateHdr, compareUsing, adjustOrInsert, filterFirst)
-import FormulaFamily(isABox, isAComplexDia)
-import Formula(family, countAtoms, formulaDepth, level, prefix)
+import HyLoRes.Util(commaSeparateHdr, compareUsing, adjustOrInsert, filterFirst)
+import HyLoRes.Formula(family, countAtoms, formulaDepth, level, prefix)
+import HyLoRes.Formula.Family(isABox, isAComplexDia)
 
-import qualified Clause as C(Clause(..))
-import FullClause(FullClause, ClauseId, clauseId, distFormula)
+import qualified HyLoRes.Clause as C(Clause(..))
+import HyLoRes.Clause.FullClause(FullClause, ClauseId, clauseId, distFormula)
 
 {- Declared Types -}
 

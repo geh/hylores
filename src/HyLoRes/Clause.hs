@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- Clause.hs:                                     --
+-- HyLoRes.Clause:                                --
 -- Defines the interface of a clause              --
 --                                                --
 ----------------------------------------------------
@@ -23,9 +23,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module Clause(Clause(..)) where
+module HyLoRes.Clause(Clause(..)) where
 
-import Formula(Formula)
+import HyLoRes.Formula(Formula)
 
 class Clause c where
     isEmpty     :: c -> Bool

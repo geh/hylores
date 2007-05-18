@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- HyLoRes.hs:                                    --
+-- HyLoRes:                                       --
 -- Main function, checks command line options     --
 -- calls the parser and then runs the solver on   --
 -- the input.  The file also includes the timing  --
@@ -43,25 +43,25 @@ import Control.Monad.Reader(runReaderT)
 import Data.Dynamic(Typeable, typeOf, TyCon, mkTyCon, mkTyConApp, toDyn)
 import Data.Unique(Unique, newUnique)
 
-import HyLoLexer(hyloLexer)
-import HyLoParse(parse)
+import HyLoRes.FrontEnd.HyLoLexer(hyloLexer)
+import HyLoRes.FrontEnd.HyLoParse(parse)
 
-import Base(commaSeparateHdr)
+import HyLoRes.Util(commaSeparateHdr)
 
-import Clause(Clause(isEmpty))
-import BasicClause(BasicClause, normalize)
-import SelFunctions(fromSelFuncString)
+import HyLoRes.Clause(Clause(isEmpty))
+import HyLoRes.Clause.BasicClause(BasicClause, normalize)
+import HyLoRes.Clause.SelFunctions(fromSelFuncString)
 
-import ClauseRepository(initialClauseRepositoryFor,addAllToNew,newToClauses)
+import HyLoRes.ClauseSet(initialClauseSetFor,addAllToNew,newToClauses)
 
-import LR(HLRMonad, Params(..), initLR, liftClauseRep)
+import HyLoRes.Core.Monad(HLRMonad, Params(..), initLR, liftClauseSet)
 
-import Statistics(Statistics, MonadStatistics(getStats))
+import HyLoRes.Statistics(Statistics, MonadStatistics(getStats))
 
-import Resolve(solve, Result(..))
+import HyLoRes.Core.Resolve(solve, Result(..))
 
-import PrettyPrint(printUnsat, printSat, printTimeout, printFinalStatistics)
-import CommandLine(CmdLineParams(..), showHelp, getConf, initialParams, parseParams, configureStats)
+import HyLoRes.FrontEnd.PrettyPrint(printUnsat, printSat, printTimeout, printFinalStatistics)
+import HyLoRes.FrontEnd.CommandLine(CmdLineParams(..), showHelp, getConf, initialParams, parseParams, configureStats)
 
 {- Timeout code -}
 
@@ -178,7 +178,7 @@ runHyLoRes pf params clp =
       let initStats = (`runReaderT` stats)
       --
       let sf                 = fromSelFuncString (selFuncStr clp)
-      let initClauseRepState = initialClauseRepositoryFor (pshowOrd params) sf evalStateT
+      let initClauseRepState = initialClauseSetFor (pshowOrd params) sf evalStateT
       --
       let initLRState = (`evalStateT` initLR params)
       --
@@ -188,8 +188,8 @@ runHyLoRes pf params clp =
 doStuff :: [BasicClause] -> HLRMonad (Result, Maybe Statistics)
 doStuff pf =
     do
-      liftClauseRep $ addAllToNew pf
-      liftClauseRep $ newToClauses
+      liftClauseSet $ addAllToNew pf
+      liftClauseSet $ newToClauses
       --
       result <- solve
       --

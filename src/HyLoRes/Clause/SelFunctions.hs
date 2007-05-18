@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- SelFunctions.hs:                               --
+-- HyLoRes.Clause.SelFunctions:                   --
 -- Selection functions and selection functions    --
 -- generators                                     --
 --                                                --
@@ -25,7 +25,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module SelFunctions(
+module HyLoRes.Clause.SelFunctions(
   firstMatch,
 
   makeClass, minInClass, minLevelInClass,
@@ -35,11 +35,11 @@ module SelFunctions(
   sf1, sf2, sf3, sf4, sf5, sf6, sfnboad
 ) where
 
-import Base (atLeastOne, compareUsing)
-import FormulaFamily(FormulaFamily(..), isAtNegLit, isInLIT_P, isABox, isAComplexDia)
-import Formula (Formula, family, familyIs,
-                level, prefix)
-import FullClause(SelFunc, selFunc)
+import HyLoRes.Util(atLeastOne, compareUsing)
+import HyLoRes.Formula(Formula, family, familyIs,
+                       level, prefix)
+import HyLoRes.Formula.Family(FormulaFamily(..), isAtNegLit, isInLIT_P, isABox, isAComplexDia)
+import HyLoRes.Clause.FullClause(SelFunc, selFunc)
 
 
 type SelFuncString = String

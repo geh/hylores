@@ -10,6 +10,9 @@ Build-Depends:       base, haskell98, mtl, QuickCheck
 
 Executable:          hylores
 Main-is:             HyLoRes.hs
-other-modules:       Clexer Cparser HyLoLexer HyLoParse
+other-modules:       HyLoRes.FrontEnd.CommandLine.Lexer
+                     HyLoRes.FrontEnd.CommandLine.Parser
+		     HyLoRes.FrontEnd.HyLoLexer
+		     HyLoRes.FrontEnd.HyLoParse
 hs-source-dirs:      src
 ghc-options:         -O2 -Wall

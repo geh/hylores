@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- Base.hs                                        --
+-- HyLoRes.Util:                                  --
 -- General use functions                          --
 --                                                --
 ----------------------------------------------------
@@ -24,7 +24,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module Base
+module HyLoRes.Util
 
 where
 

@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- SubsumptionTrie.hs:                            --
+-- HyLoRes.ClauseSet.Subsumption.SubsumptionTrie: --
 -- Structure to check if new clauses are subsumed --
 -- by the set of clauses                          --
 --                                                --
@@ -25,8 +25,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module SubsumptionTrie(SubsumptionTrie, empty, add, subsumes,
-                       prop_containedClausesAreSubsumed, prop_subsumesIffSubclause)
+module HyLoRes.ClauseSet.Subsumption.SubsumptionTrie(
+    SubsumptionTrie, empty, add, subsumes,
+    prop_containedClausesAreSubsumed, prop_subsumesIffSubclause)
 
 where
 
@@ -35,8 +36,8 @@ import Data.List(sort, nub)
 
 import Test.QuickCheck(Arbitrary(..), Property, classify)
 
-import Fmap(IFormula)
-import FullClause(FullClause, toIFormulaList)
+import HyLoRes.Formula.Rep(IFormula)
+import HyLoRes.Clause.FullClause(FullClause, toIFormulaList)
 
 data SubsumptionTrie = Nil
                      | Node{val   :: !IFormula,

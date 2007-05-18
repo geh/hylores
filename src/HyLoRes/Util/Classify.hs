@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- Classify.hs                                    --
+-- HyLoRes.Util.Classify:                         --
 -- Structures and functios for the                --
 -- classification of  data                        --
 --                                                --
@@ -25,9 +25,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module Classify(Classification, classifyBy,
-                classifyListBy, classifySetBy,
-                criteria2, criteria3)
+module HyLoRes.Util.Classify(Classification, classifyBy,
+                             classifyListBy, classifySetBy,
+                             criteria2, criteria3)
 
 where
 

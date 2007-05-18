@@ -1,12 +1,12 @@
-----------------------------------------------------
---                                                --
--- ClausesByFormulaIndex.hs:                      --
--- This is an index that allows to retrieve the   --
--- id of all the clauses that contain a given     --
--- formula id. It implements a [hopefully] fast   --
--- backwards subsumption check.                   --
---                                                --
-----------------------------------------------------
+--------------------------------------------------------------
+--                                                          --
+-- HyLoRes.ClauseSet.Subsumption.ClausesByFormulaIndex:     --
+-- This is an index that allows to retrieve the             --
+-- id of all the clauses that contain a given               --
+-- formula id. It implements a [hopefully] fast             --
+-- backwards subsumption check.                             --
+--                                                          --
+--------------------------------------------------------------
 
 {-
 Copyright (C) HyLoRes 2002-2007 - See AUTHORS file
@@ -26,10 +26,11 @@ along with this program; if not, write to the Free Software
 Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
-module ClausesByFormulaIndex(ClausesByFormulaIndex, SetOfClauseIds,
-                             emptyIndex,
-                             addToIndex, addToIndexLookupSubs,
-                             removeFromIndex)
+module HyLoRes.ClauseSet.Subsumption.ClausesByFormulaIndex(
+    ClausesByFormulaIndex, SetOfClauseIds,
+    emptyIndex,
+    addToIndex, addToIndexLookupSubs,
+    removeFromIndex)
 where
 
 import Data.IntMap(IntMap)
@@ -44,9 +45,9 @@ import Control.Monad.State(State, runState, get, put)
 import Data.Maybe(fromMaybe)
 import Data.List(sortBy, foldl', foldl1')
 
-import Base(compareUsing)
+import HyLoRes.Util(compareUsing)
 
-import FullClause(FullClause, IFormula, ClauseId, clauseId, toIFormulaList)
+import HyLoRes.Clause.FullClause(FullClause, IFormula, ClauseId, clauseId, toIFormulaList)
 
 type SetOfClauseIds = IntSet
 

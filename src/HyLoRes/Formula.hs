@@ -1,7 +1,7 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
 ----------------------------------------------------
 --                                                --
--- Formula.hs:                                    --
+-- HyLoRes.Formula:                               --
 -- Formula data type, orders for lpo, normal      --
 -- form and show functions.                       --
 --                                                --
@@ -26,7 +26,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module Formula (
+module HyLoRes.Formula (
     -- types
     Formula, Nominal, NomId, Var, Prop, Rel,
 
@@ -64,8 +64,8 @@ import Data.List(foldl')
 import Control.Monad(guard, liftM, liftM2)
 
 {- Imported Own Modules -}
-import FormulaFamily(FormulaFamily(..))
-import LPO(Term(..), TermStruct(..), lpo4)
+import HyLoRes.Formula.Family(FormulaFamily(..))
+import HyLoRes.Util.LPO(Term(..), TermStruct(..), lpo4)
 
 type NomId  = Int
 type Var  = Int

@@ -1,7 +1,7 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
 ----------------------------------------------------
 --                                                --
--- LPO.hs:                                        --
+-- HyLoRes.Util.LPO:                              --
 -- Fast computation of the Lexicographic Path     --
 -- Ordering (LPO)                                 --
 --                                                --
@@ -26,10 +26,10 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module LPO(Term(Term), TermStruct(..),
-           lpo_ref, lpo3, lpo_d, lpo4,
-           --
-           prop_trichotomy, prop_irreflexive, prop_antisymmetric, prop_transitive, prop_subformula)
+module HyLoRes.Util.LPO(Term(Term), TermStruct(..),
+                        lpo_ref, lpo3, lpo_d, lpo4,
+                        --
+                        prop_trichotomy, prop_irreflexive, prop_antisymmetric, prop_transitive, prop_subformula)
 
 where
 

@@ -1,10 +1,10 @@
 {
 {-# OPTIONS_GHC -w #-}
-module Cparser
+module HyLoRes.FrontEnd.CommandLine.Parser
 
 where
 
-import Clexer (Token(..), PosToken)
+import HyLoRes.FrontEnd.CommandLine.Lexer (Token(..), PosToken)
 }
 %name cParser
 %tokentype { PosToken }

@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- RuleMetadata.hs:                               --
+-- HyLoRes.Core.RuleMetadatas:                    --
 -- Miscelaneous rule data/info, that probably     --
 -- should go in Rules.hs but didn't work due to   --
 -- mutually recursive modules and the 'deriving'  --
@@ -26,7 +26,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module RuleMetadata(RuleId(..), ruleIdRange, PremiseType(..), opposite)
+module HyLoRes.Core.RuleMetadata(RuleId(..), ruleIdRange, PremiseType(..), opposite)
 
 where
 

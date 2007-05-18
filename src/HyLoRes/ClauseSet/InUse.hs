@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- InUseClauseSet.hs:                             --
+-- HyLoRes.ClauseSet.InUse:                       --
 -- A set of FullClauses classified by the         --
 -- family of the distinguished formula            --
 --                                                --
@@ -24,7 +24,7 @@ along with this program; if not, write to the Free Software
 Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
-module InUseClauseSet (
+module HyLoRes.ClauseSet.InUse(
     -- types
     InUseClauseSet,
 
@@ -41,12 +41,12 @@ module InUseClauseSet (
 import Data.Map(Map)
 import qualified Data.Map as Map(empty, insertWith, adjust, findWithDefault, toList, elems)
 
-import Base(filterFirst)
+import HyLoRes.Util(filterFirst)
 
-import FormulaFamily(FormulaFamily)
-import Formula(family)
+import HyLoRes.Formula(family)
+import HyLoRes.Formula.Family(FormulaFamily)
 
-import FullClause(FullClause, clauseId, distFormula)
+import HyLoRes.Clause.FullClause(FullClause, clauseId, distFormula)
 
 newtype InUseClauseSet = IU (Map FormulaFamily [FullClause])
 

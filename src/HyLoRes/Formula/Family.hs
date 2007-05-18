@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- FormulaFamily.hs:                              --
+-- HyLoRes.Formula.Family:                        --
 -- A (partial) classification of formulas         --
 -- according to their structure.                  --
 --                                                --
@@ -24,8 +24,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module FormulaFamily(FormulaFamily(..), fullRange,
-                     isAtNegLit, isInLIT_P, isABox, isAComplexDia)
+module HyLoRes.Formula.Family(FormulaFamily(..), fullRange,
+                              isAtNegLit, isInLIT_P, isABox, isAComplexDia)
 
 where
 

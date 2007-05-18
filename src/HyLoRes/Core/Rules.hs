@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- Rules.hs:                                      --
+-- HyLoRes.Core.Rules:                            --
 -- The implementation of all the rules of the     --
 -- calculus       .                               --
 --                                                --
@@ -24,7 +24,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module Rules(
+module HyLoRes.Core.Rules(
 
     -- Rule type
     UnaryRule(..), BinaryRule(..),
@@ -49,30 +49,30 @@ import Control.Monad(guard)
 import Data.List(foldl')
 import Data.Maybe(isJust, fromJust, maybeToList, fromMaybe)
 
-import RuleMetadata
+import HyLoRes.Core.RuleMetadata
 
-import Formula(Formula, FormulaFamily(..), familyIs,
-               at, neg, nom, modality,
-               invToNom, toNom, isInputNom,
-               admOrdCmp,
-               prefix, removePrefix, targetNom,
-               hasNom, replaceNom,
-               isComplementaryLiteralOf,
-               boxConsequent, arrConsequent,
-               splitDia,
-               listAtDis, listAtCon)
+import HyLoRes.Formula(Formula, FormulaFamily(..), familyIs,
+                       at, neg, nom, modality,
+                       invToNom, toNom, isInputNom,
+                       admOrdCmp,
+                       prefix, removePrefix, targetNom,
+                       hasNom, replaceNom,
+                       isComplementaryLiteralOf,
+                       boxConsequent, arrConsequent,
+                       splitDia,
+                       listAtDis, listAtCon)
 
-import Clause(Clause(isEmpty, subsetEq, contains))
-import BasicClause(union, add)
-import FullClause(FullClause, clauseId, splitByDist)
+import HyLoRes.Clause(Clause(isEmpty, subsetEq, contains))
+import HyLoRes.Clause.BasicClause(union, add)
+import HyLoRes.Clause.FullClause(FullClause, clauseId, splitByDist)
 
-import ClauseRepository(addToNew, addAllToNew)
+import HyLoRes.ClauseSet(addToNew, addAllToNew)
 
-import qualified Statistics as Stats(recordFiredRule)
-import PrettyPrint(logConsequentForBinaryRule, logConsequentsForBinaryRule,
-                   logConsequentForUnaryRule, logConsequentsForUnaryRule)
+import qualified HyLoRes.Statistics as Stats(recordFiredRule)
+import HyLoRes.FrontEnd.PrettyPrint(logConsequentForBinaryRule, logConsequentsForBinaryRule,
+                                    logConsequentForUnaryRule, logConsequentsForUnaryRule)
 
-import LR
+import HyLoRes.Core.Monad
 
 
 type MainPremise = FullClause
@@ -113,7 +113,7 @@ resRuleImpl ruleId mainP sideP =
         --
         onlyIf (distMain `isComplementaryLiteralOf` distSide) $ do
             let resolvent = mainP' `union` sideP'
-            liftClauseRep $ addToNew resolvent
+            liftClauseSet $ addToNew resolvent
             Stats.recordFiredRule ruleId [resolvent]
             logConsequentForBinaryRule ruleId (clauseId mainP) (clauseId sideP) resolvent
             return B_RULE_APPLIED{mainPremiseWasSubsumed = sideP' `subsetEq` mainP',
@@ -134,7 +134,7 @@ boxRuleImpl mainP sideP =
         onlyIf (isJust maybeNewFormula) $ do
             let newFormula = fromJust maybeNewFormula
             let consequent = add newFormula (mainP' `union` sideP')
-            liftClauseRep $ addToNew consequent
+            liftClauseSet $ addToNew consequent
             Stats.recordFiredRule R_Box [consequent]
             logConsequentForBinaryRule R_Box (clauseId mainP) (clauseId sideP) consequent
             return B_RULE_APPLIED{mainPremiseWasSubsumed = mainP' `contains` newFormula &&
@@ -157,7 +157,7 @@ resBoxRuleImpl mainP sideP =
         let (distSide, sideP') = splitByDist sideP
         onlyIf (neg distMain == distSide) $ do
             let resolvent = mainP' `union` sideP'
-            liftClauseRep $ addToNew resolvent
+            liftClauseSet $ addToNew resolvent
             Stats.recordFiredRule R_ResB [resolvent]
             logConsequentForBinaryRule R_ResB (clauseId mainP) (clauseId sideP) resolvent
             return B_RULE_APPLIED{mainPremiseWasSubsumed = sideP' `subsetEq` mainP',
@@ -176,7 +176,7 @@ diaRuleImpl mainP =
         let newNom         = toNom dist
         let (relij, atjF)  = splitDia dist newNom
         let consequents    = [add relij mainP', add atjF mainP']
-        liftClauseRep $ addAllToNew consequents
+        liftClauseSet $ addAllToNew consequents
         Stats.recordFiredRule R_Dia consequents
         logConsequentsForUnaryRule R_Dia (clauseId mainP) consequents
         return U_RULE_APPLIED{emptyClauseWasDerivedU = isEmpty mainP' &&
@@ -192,7 +192,7 @@ downRuleImpl mainP =
         let (dist, mainP') = splitByDist mainP
         let newFormula     = arrConsequent dist
         let consequent     = add newFormula mainP'
-        liftClauseRep $ addToNew consequent
+        liftClauseSet $ addToNew consequent
         Stats.recordFiredRule R_Down [consequent]
         logConsequentForUnaryRule R_Down (clauseId mainP) consequent
         return U_RULE_APPLIED{emptyClauseWasDerivedU = isEmpty consequent}
@@ -207,7 +207,7 @@ disjRuleImpl mainP =
     do
         let (dist, mainP') = splitByDist mainP
         let consequent     = foldl' (flip add) mainP' (listAtDis dist)
-        liftClauseRep $ addToNew consequent
+        liftClauseSet $ addToNew consequent
         Stats.recordFiredRule R_Disj [consequent]
         logConsequentForUnaryRule R_Disj (clauseId mainP) consequent
         return U_RULE_APPLIED{emptyClauseWasDerivedU = isEmpty consequent}
@@ -222,7 +222,7 @@ conjRuleImpl mainP =
     do
         let (dist, mainP') = splitByDist mainP
         let consequents    = map (flip add mainP') (listAtCon dist)
-        liftClauseRep $ addAllToNew consequents
+        liftClauseSet $ addAllToNew consequents
         Stats.recordFiredRule R_Conj consequents
         logConsequentsForUnaryRule R_Conj (clauseId mainP) consequents
         return U_RULE_APPLIED{emptyClauseWasDerivedU = isEmpty mainP' &&
@@ -251,7 +251,7 @@ paramRuleSubsAndNonSubsImpl subsParam nonSubsParam mainP sideP =
             let newFormula = fromJust paramodulatedFormula
             let consequent = add newFormula (mainP' `union` sideP')
             --
-            liftClauseRep . addToNew $ consequent
+            liftClauseSet . addToNew $ consequent
             Stats.recordFiredRule paramId [consequent]
             logConsequentForBinaryRule paramId (clauseId mainP) (clauseId sideP) consequent
             --
@@ -276,7 +276,7 @@ paramPropRuleImpl mainP sideP =
             let newFormula = at (targetNom distSide) (removePrefix distMain)
             let consequent = add newFormula (mainP' `union` sideP')
             --
-            liftClauseRep . addToNew $ consequent
+            liftClauseSet . addToNew $ consequent
             Stats.recordFiredRule R_ParP [consequent]
             logConsequentForBinaryRule R_ParP (clauseId mainP) (clauseId sideP) consequent
             --
@@ -352,7 +352,7 @@ paramRelRuleTwoConsequentsImpl mainIsSubsumed (ruleId, doParam) mainP sideP =
             let theRest     = (mainP' `union` sideP')
             let consequents = add f1 theRest : (maybeToList $ fmap (flip add theRest) f2)
             --
-            liftClauseRep $ addAllToNew consequents
+            liftClauseSet $ addAllToNew consequents
             Stats.recordFiredRule ruleId consequents
             logConsequentsForBinaryRule ruleId (clauseId mainP) (clauseId sideP) consequents
             --

@@ -1,7 +1,7 @@
 {-# OPTIONS_GHC -fglasgow-exts -fallow-undecidable-instances #-}
 ----------------------------------------------------
 --                                                --
--- Statistics.hs:                                 --
+-- HyLoRes.Statistics:                            --
 -- Functions that collect and print out           --
 -- statistics                                     --
 --                                                --
@@ -26,7 +26,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module Statistics(Statistics, MonadStatistics(..),
+module HyLoRes.Statistics(
+    Statistics, MonadStatistics(..),
 
     recordGivenClause, recordNewClauseRep,
     recordFiredRule, recordSubsumedPremise,
@@ -52,11 +53,11 @@ import Data.Unique(Unique, newUnique)
 import Data.Array.IO(IOUArray, Ix, MArray, newArray, readArray, writeArray, getAssocs)
 import Data.IORef(IORef, newIORef, readIORef, writeIORef)
 
-import Clause(Clause(..))
-import BasicClause(BasicClause)
-import FullClause(FullClause)
+import HyLoRes.Clause(Clause(..))
+import HyLoRes.Clause.BasicClause(BasicClause)
+import HyLoRes.Clause.FullClause(FullClause)
 
-import RuleMetadata(RuleId, ruleIdRange)
+import HyLoRes.Core.RuleMetadata(RuleId, ruleIdRange)
 
 
 -------------------------------------------

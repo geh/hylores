@@ -1,6 +1,6 @@
 {
 {-# OPTIONS_GHC -w #-}
-module Clexer (cLexer, Token(..), PosToken) where
+module HyLoRes.FrontEnd.CommandLine.Lexer (cLexer, Token(..), PosToken) where
 
 
 }

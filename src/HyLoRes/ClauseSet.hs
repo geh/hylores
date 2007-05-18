@@ -1,7 +1,7 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
 ----------------------------------------------------
 --                                                --
--- ClauseRepository.hs:                           --
+-- HyLoRes.ClauseSet:                             --
 -- Keeps all the clauses (New, Clauses, InUse)    --
 -- used in the calculus. Answers subsumption      --
 -- queries.                                       --
@@ -27,14 +27,14 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module ClauseRepository (
+module HyLoRes.ClauseSet(
     -- types
-    CRRecord, ClauseRepository, ClauseId, SetOfClauseIds,
+    CSRecord, ClauseSet, ClauseId, SetOfClauseIds,
 
     SubsumptionType(..), SubsumptionInfo,
     subsumptionType, fwSubsumedClause, subsumerId, subsumedClauses,
 
-    initialClauseRepositoryFor,
+    initialClauseSetFor,
 
     -- manipulators
     addToNew, addAllToNew, newToClauses, minInClauses, oldestInClauses,
@@ -45,7 +45,7 @@ module ClauseRepository (
     candidatesTo,
 
     -- other
-    asIFormula, printClauseRepository
+    asIFormula, printClauseSet
 
 ) where
 
@@ -61,46 +61,46 @@ import qualified Data.IntMap as Map(empty, insert, delete)
 import qualified Data.IntSet as Set(toList, null)
 
 {- Imported Own Types -}
-import Base(compareUsing, printCommaSeparateHdr)
+import HyLoRes.Util(compareUsing, printCommaSeparateHdr)
 
-import Formula
+import HyLoRes.Formula
 
-import Clause(Clause(..))
-import BasicClause(BasicClause, normalize)
-import FullClause(FullClause, SelFunc, ClauseId, makeFullClause, clauseId)
+import HyLoRes.Clause(Clause(..))
+import HyLoRes.Clause.BasicClause(BasicClause, normalize)
+import HyLoRes.Clause.FullClause(FullClause, SelFunc, ClauseId, makeFullClause, clauseId)
 
-import ClausesClauseSet (ClausesClauseSet, ComplexityParamStr)
-import qualified ClausesClauseSet as CCS(newSet, add, removeById,
-                                       minView, oldView, isEmpty)
+import HyLoRes.ClauseSet.Clauses(ClausesClauseSet, ComplexityParamStr)
+import qualified HyLoRes.ClauseSet.Clauses as CCS(newSet, add, removeById,
+                                                  minView, oldView, isEmpty)
 
-import InUseClauseSet(InUseClauseSet)
-import qualified InUseClauseSet as IUCS(newSet, add, remove, clausesByFamily,
-                                        clausesByFamilies, toList)
+import HyLoRes.ClauseSet.InUse(InUseClauseSet)
+import qualified HyLoRes.ClauseSet.InUse as IUCS(newSet, add, remove, clausesByFamily,
+                                                 clausesByFamilies, toList)
 
-import SubsumptionTrie(SubsumptionTrie)
-import qualified SubsumptionTrie as ST(empty, add, subsumes)
+import HyLoRes.ClauseSet.Subsumption.SubsumptionTrie(SubsumptionTrie)
+import qualified HyLoRes.ClauseSet.Subsumption.SubsumptionTrie as ST(empty, add, subsumes)
 
-import ClausesByFormulaIndex(ClausesByFormulaIndex, SetOfClauseIds)
-import qualified ClausesByFormulaIndex as CbFI(emptyIndex,
-                                               addToIndex,
-                                               addToIndexLookupSubs,
-                                               removeFromIndex)
+import HyLoRes.ClauseSet.Subsumption.ClausesByFormulaIndex(ClausesByFormulaIndex, SetOfClauseIds)
+import qualified HyLoRes.ClauseSet.Subsumption.ClausesByFormulaIndex as CbFI(emptyIndex,
+                                                                             addToIndex,
+                                                                             addToIndexLookupSubs,
+                                                                             removeFromIndex)
 
-import Fmap (FormRep,IFormula)
-import qualified Fmap as FR(emptyFR, insertInRep, getIndex)
+import HyLoRes.Formula.Rep(FormRep,IFormula)
+import qualified HyLoRes.Formula.Rep as FR(emptyFR, insertInRep, getIndex)
 
-import RuleMetadata(RuleId(..), PremiseType(..))
+import HyLoRes.Core.RuleMetadata(RuleId(..), PremiseType(..))
 
 type New     = [BasicClause]
 type Clauses = ClausesClauseSet
 type InUse   = InUseClauseSet
 
-type ClauseRepository a   = forall m. (MonadState CRRecord m) => m a
-type ClauseRepositoryIO a   = forall m. (MonadIO m, MonadState CRRecord m) => m a
+type ClauseSet a   = forall m. (MonadState CSRecord m) => m a
+type ClauseSetIO a   = forall m. (MonadIO m, MonadState CSRecord m) => m a
 
 data ClauseLocation = Clauses | InUse
 
-data CRRecord = CR{new              :: New,
+data CSRecord = CR{new              :: New,
                    clauses          :: Clauses,
                    inUse            :: InUse,
                    allFullClauses   :: IntMap (ClauseLocation, FullClause), -- ClauseId is the key
@@ -122,7 +122,7 @@ subsumptionType :: SubsumptionInfo -> SubsumptionType
 subsumptionType (FwSubs _)   = ForwardSubsumption
 subsumptionType (BwSubs _ _) = BackwardSubsumption
 
-{- emptyRep: Given
+{- emptyClauseSet: Given
 
   - a complexity param string pan
   - a selection function s
@@ -130,21 +130,21 @@ subsumptionType (BwSubs _ _) = BackwardSubsumption
   returns a new, empty, clause repository, with s as its selection function and
   p as the complexity filter of the Clauses set.
 -}
-emptyRep :: ComplexityParamStr -> SelFunc -> CRRecord
-emptyRep p s = CR{new              = [],
-                  clauses          = CCS.newSet p,
-                  inUse            = IUCS.newSet,
-                  allFullClauses   = Map.empty,
-                  formRep          = FR.emptyFR,
-                  subsTrie         = ST.empty,
-                  clausesByFormula = CbFI.emptyIndex,
-                  nextClId         = 0,
-                  selFunc          = s}
+emptyClauseSet :: ComplexityParamStr -> SelFunc -> CSRecord
+emptyClauseSet p s = CR{new              = [],
+                    clauses          = CCS.newSet p,
+                    inUse            = IUCS.newSet,
+                    allFullClauses   = Map.empty,
+                    formRep          = FR.emptyFR,
+                    subsTrie         = ST.empty,
+                    clausesByFormula = CbFI.emptyIndex,
+                    nextClId         = 0,
+                    selFunc          = s}
 
 
 
-initialClauseRepositoryFor :: (MonadState CRRecord m) => ComplexityParamStr -> SelFunc -> (m a -> CRRecord -> b) -> m a -> b
-initialClauseRepositoryFor p s f = flip f $ emptyRep p s
+initialClauseSetFor :: (MonadState CSRecord m) => ComplexityParamStr -> SelFunc -> (m a -> CSRecord -> b) -> m a -> b
+initialClauseSetFor p s f = flip f $ emptyClauseSet p s
 
 
 -------------------------------------------------------------------------------
@@ -154,58 +154,58 @@ initialClauseRepositoryFor p s f = flip f $ emptyRep p s
 {- addToNew: Given
 
   - a BasicClause cl
-  - a ClauseRepository cr
+  - a ClauseSet cs
 
-  normalizes cl and adds it to New
+  normalizes cl and adds it to cs.New
 -}
 
-addToNew :: BasicClause -> ClauseRepository ()
+addToNew :: BasicClause -> ClauseSet ()
 addToNew cl = do
-                cr <- get
-                let oldNew = new cr
+                cs <- get
+                let oldNew = new cs
                 let cl' = normalize cl
-                fr' <- return $! foldl' FR.insertInRep (formRep cr)  (toAscFormulaList cl')
-                put cr{new = cl':oldNew, formRep = fr'}
+                fr' <- return $! foldl' FR.insertInRep (formRep cs)  (toAscFormulaList cl')
+                put cs{new = cl':oldNew, formRep = fr'}
 
 
 {- addAllToNew: Given
 
   - a list of BasicClauses
-  - a ClauseRepository cr
+  - a ClauseSet cs
 
   adds all the given clauses to New (using addToNew)
 -}
-addAllToNew :: [BasicClause] -> ClauseRepository ()
+addAllToNew :: [BasicClause] -> ClauseSet ()
 addAllToNew cls = sequence_ (map addToNew cls)
 
 
 {- nothingInNew:
   returns True iff the New set is empty
 -}
-nothingInNew :: ClauseRepository Bool
+nothingInNew :: ClauseSet Bool
 nothingInNew  = gets (null . new)
 
 {- nextClauseId:
-  returns the next clause Id from the ClauseRepository -}
+  returns the next clause Id from the ClauseSet -}
 
-nextClauseId :: ClauseRepository ClauseId
+nextClauseId :: ClauseSet ClauseId
 nextClauseId = gets nextClId
 
 {- newContainsEmptyClause: Given
 
-  - a ClauseRepository cr
+  - a ClauseSet cs
 
   returns True iff the New clauses set contains the empty clause
 -}
-newContainsEmptyClause :: ClauseRepository Bool
+newContainsEmptyClause :: ClauseSet Bool
 newContainsEmptyClause = gets (any isEmpty . new)
 
 {- sizeOfNew: Given
-  - a ClauseRepository cr
+  - a ClauseSet cs
 
   returns the number of clauses in New
 -}
-sizeOfNew :: ClauseRepository Int
+sizeOfNew :: ClauseSet Int
 sizeOfNew = gets $ length . new
 
 -------------------------------------------------------------------------------
@@ -214,38 +214,38 @@ sizeOfNew = gets $ length . new
 
 {- newToClauses: Given
 
-  - a ClauseRepository cr
+  - a ClauseSet cs
 
-  all clauses in New not subsumed by cr are moved to Clauses;
+  all clauses in New not subsumed by cs are moved to Clauses;
   subsumed clauses are discarded; clauses (either in Clauses or InUse)
   subsumed by any of the new clauses are also removed. A list with
   information on subsumptions is returned
 -}
-newToClauses :: ClauseRepository [SubsumptionInfo]
+newToClauses :: ClauseSet [SubsumptionInfo]
 newToClauses =
     do
-        cr <- get
+        cs <- get
         -- sort by size so potential subsumers are added first
-        let sortedNew = sortBy (compareUsing size) (new cr)
-        put cr{new =[]}
+        let sortedNew = sortBy (compareUsing size) (new cs)
+        put cs{new =[]}
         subsInfo <- mapM addToClauses sortedNew
         return . catMaybes $ subsInfo
 
-addToClauses :: BasicClause -> ClauseRepository (Maybe SubsumptionInfo)
+addToClauses :: BasicClause -> ClauseSet (Maybe SubsumptionInfo)
 addToClauses cl =
     do
         newClauseId    <- gets nextClId
-        cr             <- get
-        fullCl         <- return $! makeFullClause (formRep cr) (selFunc cr) newClauseId cl
+        cs             <- get
+        fullCl         <- return $! makeFullClause (formRep cs) (selFunc cs) newClauseId cl
         -- is the new clause redundant?
         wasSubsumed    <- subsumes fullCl
         if wasSubsumed
           then return . Just $ FwSubs fullCl
           else do
-            (bwSubs, cbF') <- return $! CbFI.addToIndexLookupSubs fullCl (clausesByFormula  cr)
-            put cr{clauses          = CCS.add fullCl (clauses cr),
-                   allFullClauses   = Map.insert newClauseId (Clauses, fullCl) (allFullClauses cr),
-                   subsTrie         = ST.add fullCl (subsTrie cr),
+            (bwSubs, cbF') <- return $! CbFI.addToIndexLookupSubs fullCl (clausesByFormula  cs)
+            put cs{clauses          = CCS.add fullCl (clauses cs),
+                   allFullClauses   = Map.insert newClauseId (Clauses, fullCl) (allFullClauses cs),
+                   subsTrie         = ST.add fullCl (subsTrie cs),
                    clausesByFormula = cbF',
                    nextClId         = newClauseId + 1}
             mapM_ removeClauseById . Set.toList $ bwSubs
@@ -253,53 +253,53 @@ addToClauses cl =
                         return $ BwSubs newClauseId bwSubs
 
 
-removeFromClauses :: FullClause -> ClauseRepository ()
+removeFromClauses :: FullClause -> ClauseSet ()
 removeFromClauses cl =
     do
-        cr <- get
-        put cr{clauses = CCS.removeById (clauseId cl) (clauses cr)}
+        cs <- get
+        put cs{clauses = CCS.removeById (clauseId cl) (clauses cs)}
         removeFromIndexes cl
 
 
 {- nothingInClauses: Given
 
-  - a ClauseRepository cr
+  - a ClauseSet cs
 
   returns True iff the Clauses set is empty
 -}
-nothingInClauses :: ClauseRepository Bool
+nothingInClauses :: ClauseSet Bool
 nothingInClauses = gets (CCS.isEmpty . clauses)
 
 
 {- minInClauses: Given
 
-  - a ClauseRepository cr (with a non-empty Clauses set)
+  - a ClauseSet cs (with a non-empty Clauses set)
 
   returns the minimum clause in the Clauses set (according to
   the complexity string) and removes it from Clauses
 -}
-minInClauses :: ClauseRepository FullClause
+minInClauses :: ClauseSet FullClause
 minInClauses =
     do
-        cr            <- get
-        Just (cl, c') <- return $! CCS.minView (clauses cr)
-        put cr{clauses = c'}
+        cs            <- get
+        Just (cl, c') <- return $! CCS.minView (clauses cs)
+        put cs{clauses = c'}
         removeFromIndexes cl
         return cl
 
 
 {- oldestInClauses: Given
 
-  - a ClauseRepository cr (with a non-empty Clauses set)
+  - a ClauseSet cs (with a non-empty Clauses set)
 
   returns the oldest clause in the Clauses set and removes it from Clauses
 -}
-oldestInClauses :: ClauseRepository FullClause
+oldestInClauses :: ClauseSet FullClause
 oldestInClauses =
     do
-        cr <- get
-        Just (cl, c') <- return $! CCS.oldView (clauses cr)
-        put cr{clauses = c'}
+        cs <- get
+        Just (cl, c') <- return $! CCS.oldView (clauses cs)
+        put cs{clauses = c'}
         removeFromIndexes cl
         return cl
 
@@ -310,19 +310,19 @@ oldestInClauses =
 {- addToInUse: Given
 
   - a FullClause cl
-  - a ClauseRepository cr
+  - a ClauseSet cs
 
   adds cl to InUse. As a precondition, cl
-  must have been formerly part of the clause repository (since it won't be
+  must have been formerly part of the clause set (since it won't be
   added to the ordered tree list)
 -}
-addToInUse :: FullClause -> ClauseRepository ()
+addToInUse :: FullClause -> ClauseSet ()
 addToInUse cl =
     do
-        cr      <- get
-        put cr{inUse            = IUCS.add cl (inUse cr),
-               allFullClauses   = Map.insert (clauseId cl) (InUse, cl) (allFullClauses cr),
-               clausesByFormula = CbFI.addToIndex cl (clausesByFormula  cr)
+        cs      <- get
+        put cs{inUse            = IUCS.add cl (inUse cs),
+               allFullClauses   = Map.insert (clauseId cl) (InUse, cl) (allFullClauses cs),
+               clausesByFormula = CbFI.addToIndex cl (clausesByFormula  cs)
                }
 
 
@@ -330,19 +330,19 @@ addToInUse cl =
 {- removeFromInUse: Given
 
   - a FullClause cl
-  - a ClauseRepository cr
+  - a ClauseSet cs
 
   removes cl from the in-use set. it's assumed that cl is removed because it is
-  subsumed by another clause in cr, so we don't remove it from the ordered tree list.
+  subsumed by another clause in cs, so we don't remove it from the ordered tree list.
 -}
-removeFromInUse :: FullClause -> ClauseRepository ()
+removeFromInUse :: FullClause -> ClauseSet ()
 removeFromInUse cl =
     do
-        cr <- get
-        put cr{inUse = IUCS.remove cl (inUse cr)}
+        cs <- get
+        put cs{inUse = IUCS.remove cl (inUse cs)}
         removeFromIndexes cl
 
-candidatesTo :: PremiseType -> RuleId -> ClauseRepository [FullClause]
+candidatesTo :: PremiseType -> RuleId -> ClauseSet [FullClause]
 candidatesTo pt rule = gets $ candidatesTo' pt rule . inUse
 
 candidatesTo' :: PremiseType -> RuleId -> InUseClauseSet -> [FullClause]
@@ -372,15 +372,15 @@ candidatesTo' pt   rule    = error $ "Unexpected request 'candidatesTo " ++ (sho
 
 {- subsumes: Given
 
-  - a ClauseRepository cr
+  - a ClauseSet cs
   - a FullClause cl
 
   returns True iff cl is subsumed by a a clause in Clauses or InUse.
 -}
-subsumes :: FullClause -> ClauseRepository Bool
-subsumes cl = gets (\cr -> ST.subsumes (subsTrie cr) cl)
+subsumes :: FullClause -> ClauseSet Bool
+subsumes cl = gets (\cs -> ST.subsumes (subsTrie cs) cl)
 
-removeClauseById :: ClauseId -> ClauseRepository ()
+removeClauseById :: ClauseId -> ClauseSet ()
 removeClauseById clId =
     do
         (location, fullClause) <- gets $ (! clId) . allFullClauses
@@ -394,22 +394,22 @@ removeClauseById clId =
 -------------------------------------------------------------------------------
 {- asIFormula: Given
 
-  - a ClauseRepository cr
+  - a ClauseSet cs
   - a Formula f
 
-  returns the IFormula associated to f (f must already be in cr)
+  returns the IFormula associated to f (f must already be in cs)
 -}
-asIFormula :: Formula-> ClauseRepository IFormula
-asIFormula f = gets (\cr -> FR.getIndex (formRep cr) f)
+asIFormula :: Formula-> ClauseSet IFormula
+asIFormula f = gets (\cs -> FR.getIndex (formRep cs) f)
 
-removeFromIndexes :: FullClause -> ClauseRepository ()
+removeFromIndexes :: FullClause -> ClauseSet ()
 removeFromIndexes cl =
     do
-        cr <- get
+        cs <- get
         let clId = clauseId cl
-        let atc' = Map.delete clId (allFullClauses cr)
-        let cbf' = CbFI.removeFromIndex cl (clausesByFormula cr)
-        put cr{allFullClauses   = atc',
+        let atc' = Map.delete clId (allFullClauses cs)
+        let cbf' = CbFI.removeFromIndex cl (clausesByFormula cs)
+        put cs{allFullClauses   = atc',
                clausesByFormula = cbf'}
 
 
@@ -417,8 +417,8 @@ removeFromIndexes cl =
 -- Show                                                                      --
 -------------------------------------------------------------------------------
 
-printClauseRepository :: ClauseRepositoryIO ()
-printClauseRepository  =
+printClauseSet :: ClauseSetIO ()
+printClauseSet  =
     do
         printNew
         liftIO $ putStr "\n"
@@ -427,14 +427,14 @@ printClauseRepository  =
         printInUse
         liftIO $ putStr "\n"
 
-printNew :: ClauseRepositoryIO ()
+printNew :: ClauseSetIO ()
 printNew =
     do
-        cr <- get
-        liftIO $ printCommaSeparateHdr "New: { " (new cr)
+        cs <- get
+        liftIO $ printCommaSeparateHdr "New: { " (new cs)
         liftIO $ putStr " }"
 
-printClauses :: ClauseRepositoryIO ()
+printClauses :: ClauseSetIO ()
 printClauses = get >>= liftIO . print . clauses
 
 
@@ -447,7 +447,7 @@ printFamily fam cs =
         mapM_ (\cl -> print cl >> putStr "\n            ") cs
         putStr "}\n"
 
-printInUse :: ClauseRepositoryIO ()
+printInUse :: ClauseSetIO ()
 printInUse =
     do
         inUseClauses <- gets $ IUCS.toList . inUse

@@ -8,10 +8,7 @@
 {
 {-# OPTIONS_GHC -w #-}
 {-
-Copyright (C) HyLoRes 2002-2005
-Carlos Areces     - areces@loria.fr      - http://www.loria.fr/~areces
-Daniel Gorin      - dgorin@dc.uba.ar
-Juan Heguiabehere - juanh@inf.unibz.it - http://www.inf.unibz.it/~juanh/
+Copyright (C) HyLoRes 2002-2007. See AUTHORS file
 
 This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
@@ -29,14 +26,14 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module HyLoParse
+module HyLoRes.FrontEnd.HyLoParse
 
 where
 
-import HyLoLexer(HyLoToken(..), FilePos, line, col)
+import HyLoRes.FrontEnd.HyLoLexer(HyLoToken(..), FilePos, line, col)
 
-import Formula
-import BasicClause(singletonClause)
+import HyLoRes.Formula
+import HyLoRes.Clause.BasicClause(singletonClause)
 }
 
 %name parse

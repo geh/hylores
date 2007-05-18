@@ -1,10 +1,7 @@
 ----------------------------------------------------
 --                                                --
--- LR.hs:                                         --
--- Code containing the Labeled Resolution monad   --
--- and the treatment of Parameters. For now,      --
--- it also contains the code for subsumption and  --
--- selection of the given clause.                 --
+-- HyLoRes.Core.Monad:                            --
+-- HyLoRes' monad                                 --
 --                                                --
 ----------------------------------------------------
 
@@ -27,12 +24,12 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module LR (
+module HyLoRes.Core.Monad (
     -- Types
     HLRMonad,
 
     -- liftings
-    liftClauseRep,
+    liftClauseSet,
 
     -- Params
     Params(P), pshowLogState, pshowLogRules, pshowSatSet, pshowOrd, pshowTimeout,
@@ -58,9 +55,9 @@ module LR (
 import Control.Monad.State
 import Control.Monad.Reader(ReaderT)
 
-import ClauseRepository(CRRecord)
+import HyLoRes.ClauseSet(CSRecord)
 
-import Statistics(Statistics)
+import HyLoRes.Statistics(Statistics)
 
 
 {-----------------------------------------------}
@@ -118,11 +115,11 @@ initLR :: Params -> LR
 initLR p = LR{lrParams = p,
               lrCycle = 0}
 
-type HLRMonad a = StateT LR (StateT CRRecord (ReaderT Statistics IO)) a
+type HLRMonad a = StateT LR (StateT CSRecord (ReaderT Statistics IO)) a
 
 
-liftClauseRep :: (StateT CRRecord (ReaderT Statistics IO)) a -> StateT LR (StateT CRRecord  (ReaderT Statistics IO)) a
-liftClauseRep = lift
+liftClauseSet :: (StateT CSRecord (ReaderT Statistics IO)) a -> StateT LR (StateT CSRecord  (ReaderT Statistics IO)) a
+liftClauseSet = lift
 
 {- Monadic versions of the functions in LR -}
 
