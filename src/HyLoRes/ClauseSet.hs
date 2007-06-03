@@ -342,10 +342,10 @@ removeFromInUse cl =
         put cs{inUse = IUCS.remove cl (inUse cs)}
         removeFromIndexes cl
 
-candidatesTo :: PremiseType -> RuleId -> ClauseSet [FullClause]
-candidatesTo pt rule = gets $ candidatesTo' pt rule . inUse
+candidatesTo :: PremiseType -> RuleId -> Nominal -> ClauseSet [FullClause]
+candidatesTo pt rule nom = gets $ candidatesTo' pt rule nom . inUse
 
-candidatesTo' :: PremiseType -> RuleId -> InUseClauseSet -> [FullClause]
+candidatesTo' :: PremiseType -> RuleId -> Nominal -> InUseClauseSet -> [FullClause]
 candidatesTo' Main R_ResP  = IUCS.clausesByFamily AtnNotP
 candidatesTo' Side R_ResP  = IUCS.clausesByFamily AtnP
 candidatesTo' Main R_ResN  = IUCS.clausesByFamily Neqnm
