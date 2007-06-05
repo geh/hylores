@@ -39,7 +39,7 @@ module HyLoRes.ClauseSet.InUse(
 ) where
 
 import Data.Map(Map)
-import qualified Data.Map as Map(empty, insertWith, adjust, findWithDefault, toList, elems, lookup)
+import qualified Data.Map as Map(empty, insertWith, adjust, findWithDefault, toList, elems)
 
 import HyLoRes.Util(filterFirst)
 
@@ -72,8 +72,7 @@ addFM cl (FM cs) = FM $ Map.insertWith (const (cl:)) distFamily [cl] cs
 
 add :: FullClause -> InUseClauseSet -> InUseClauseSet
 add cl (IU cs) = IU $ Map.insertWith f (prefix . distFormula $ cl) (addFM cl newFM) cs
-		where	f new = addFM cl 
-    			
+    where f _ = addFM cl
 
 {- remove: Given
 
@@ -84,14 +83,14 @@ add cl (IU cs) = IU $ Map.insertWith f (prefix . distFormula $ cl) (addFM cl new
 -}
 remove :: FullClause -> InUseClauseSet -> InUseClauseSet
 remove cl (IU cs) = IU $ Map.adjust (removeFM cl) nomFormula  cs
-		where nomFormula = prefix . distFormula $ cl
+    where nomFormula = prefix . distFormula $ cl
 
 removeFM :: FullClause -> FamilyMap -> FamilyMap
 removeFM cl (FM fm) = FM $ Map.adjust removeFirstMatch distFamily fm
     where removeFirstMatch = filterFirst ((clId ==) . clauseId)
           distFamily       = family . distFormula $ cl
           clId             = clauseId cl
-          
+
 toMap :: FamilyMap -> Map FormulaFamily [FullClause]
 toMap (FM fm) = fm
 
@@ -104,10 +103,10 @@ toMap (FM fm) = fm
   the family fam -}
 clausesByFamily :: FormulaFamily -> Nominal -> InUseClauseSet -> [FullClause]
 clausesByFamily fam nom (IU cs) = Map.findWithDefault [] fam  $ (toMap  $ Map.findWithDefault newFM nom cs)
-	
+
 
 clausesByFamilies :: [FormulaFamily] -> Nominal -> InUseClauseSet -> [FullClause]
-clausesByFamilies (ff:ffl) nom iu =  concat [(clausesByFamily ff nom  iu ),(clausesByFamilies ffl nom iu)] 
+clausesByFamilies families nom iu =  concatMap (\ff -> clausesByFamily ff nom iu) families
 
 allClauses :: InUseClauseSet -> [FullClause]
 allClauses cs = concatMap allClausesFM (allFormulaFamilies cs)
@@ -121,7 +120,7 @@ allClausesFM (FM fm) = concat . Map.elems $ fm
 
 toList :: InUseClauseSet -> [(FormulaFamily, [FullClause])]
 toList cs = concatMap famClause (allFormulaFamilies cs)
-		where famClause (FM fm) = Map.toList fm
+    where famClause (FM fm) = Map.toList fm
 
 -- showSave :: InUseClauseSet -> String
 -- showSave cs = "begin\n" ++
