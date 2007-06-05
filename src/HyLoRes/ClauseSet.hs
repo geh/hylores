@@ -343,7 +343,7 @@ removeFromInUse cl =
         removeFromIndexes cl
 
 candidatesTo :: PremiseType -> RuleId -> Nominal -> ClauseSet [FullClause]
-candidatesTo pt rule nom = gets $ candidatesTo' pt rule nom . inUse
+candidatesTo pt rule nominal = gets $ candidatesTo' pt rule nominal . inUse
 
 candidatesTo' :: PremiseType -> RuleId -> Nominal -> InUseClauseSet -> [FullClause]
 candidatesTo' Main R_ResP  = IUCS.clausesByFamily AtnNotP
