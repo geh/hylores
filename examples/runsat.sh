@@ -1,6 +1,6 @@
 #!/bin/bash
 
-HYLORESPATH="../bin/hylores" # path to HyLoRes
+HYLORESPATH="../dist/build/hylores/hylores" # path to HyLoRes
 UNSATPATH="sat"              # directory where examples are
 
 for file in `ls ${UNSATPATH}/*.frm`;
