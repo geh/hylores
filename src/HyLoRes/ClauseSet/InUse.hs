@@ -38,21 +38,22 @@ module HyLoRes.ClauseSet.InUse(
     clausesByFamily, clausesByFamilies, toList, allClauses
 ) where
 
+import Data.List(nub)
 import Data.Map(Map)
 import qualified Data.Map as Map(empty, insertWith, adjust, findWithDefault, toList, elems)
 
 import HyLoRes.Util(filterFirst)
 
-import HyLoRes.Formula(family,Nominal,prefix)
+import HyLoRes.Formula(family,Nominal,prefix,hasTargetNom, targetNom)
 import HyLoRes.Formula.Family(FormulaFamily)
 
 import HyLoRes.Clause.FullClause(FullClause, clauseId, distFormula)
 
 newtype FamilyMap = FM (Map FormulaFamily [FullClause])
-newtype InUseClauseSet = IU (Map Nominal FamilyMap)
+newtype InUseClauseSet = IU (Map Nominal FamilyMap , Map Nominal FamilyMap)
 
 newSet :: InUseClauseSet
-newSet = IU Map.empty
+newSet = IU (Map.empty , Map.empty)
 
 newFM :: FamilyMap
 newFM = FM Map.empty
@@ -71,7 +72,9 @@ addFM cl (FM cs) = FM $ Map.insertWith (const (cl:)) distFamily [cl] cs
     where distFamily = family . distFormula $ cl
 
 add :: FullClause -> InUseClauseSet -> InUseClauseSet
-add cl (IU cs) = IU $ Map.insertWith f (prefix . distFormula $ cl) (addFM cl newFM) cs
+add cl (IU ( cs , cst))
+    | (hasTargetNom . distFormula $cl) = IU $ (Map.insertWith f (prefix . distFormula $ cl) (addFM cl newFM) cs,  Map.insertWith f (targetNom . distFormula $ cl) (addFM cl newFM) cst)
+    | otherwise = IU $ (Map.insertWith f (prefix . distFormula $ cl) (addFM cl newFM) cs, cst)
     where f _ = addFM cl
 
 {- remove: Given
@@ -82,8 +85,11 @@ add cl (IU cs) = IU $ Map.insertWith f (prefix . distFormula $ cl) (addFM cl new
   removes from cs the (first) clause with an id matching cl's, if any.
 -}
 remove :: FullClause -> InUseClauseSet -> InUseClauseSet
-remove cl (IU cs) = IU $ Map.adjust (removeFM cl) nomFormula  cs
+remove cl (IU (cs,cst))
+    | (hasTargetNom . distFormula $ cl) = IU $ ( Map.adjust (removeFM cl) nomFormula  cs , Map.adjust (removeFM cl) targetNomFormula cst)
+    | otherwise = IU $ ( Map.adjust (removeFM cl) nomFormula  cs , cst)
     where nomFormula = prefix . distFormula $ cl
+          targetNomFormula = targetNom . distFormula $ cl
 
 removeFM :: FullClause -> FamilyMap -> FamilyMap
 removeFM cl (FM fm) = FM $ Map.adjust removeFirstMatch distFamily fm
@@ -102,21 +108,20 @@ toMap (FM fm) = fm
   returns a list with all the clauses whose distinguished formula belongs to
   the family fam -}
 clausesByFamily :: FormulaFamily -> Nominal -> InUseClauseSet -> [FullClause]
-clausesByFamily fam nom (IU cs) = Map.findWithDefault [] fam  $ (toMap  $ Map.findWithDefault newFM nom cs)
-
+--clausesByFamily fam nom (IU (cs, cst)) = Map.findWithDefault [] fam  $ (toMap  $ Map.findWithDefault newFM nom cs)
+clausesByFamily fam nom (IU (cs, cst)) = nub (Map.findWithDefault [] fam  $ (toMap  $ Map.findWithDefault newFM nom cst)) ++ (Map.findWithDefault [] fam  $ (toMap  $ Map.findWithDefault newFM nom cst))
 
 clausesByFamilies :: [FormulaFamily] -> Nominal -> InUseClauseSet -> [FullClause]
-clausesByFamilies families nom iu =  concatMap (\ff -> clausesByFamily ff nom iu) families
+clausesByFamilies families nom iu = nub $ concatMap (\ff -> clausesByFamily ff nom iu) families
 
 allClauses :: InUseClauseSet -> [FullClause]
-allClauses cs = concatMap allClausesFM (allFormulaFamilies cs)
+allClauses cs = nub $ concatMap allClausesFM (allFormulaFamilies cs)
 
 allFormulaFamilies :: InUseClauseSet  -> [FamilyMap]
-allFormulaFamilies (IU cs) = Map.elems $ cs
+allFormulaFamilies (IU (cs, cst)) = (Map.elems $ cs) ++ ( Map.elems $ cst)
 
 allClausesFM :: FamilyMap -> [FullClause]
 allClausesFM (FM fm) = concat . Map.elems $ fm
-
 
 toList :: InUseClauseSet -> [(FormulaFamily, [FullClause])]
 toList cs = concatMap famClause (allFormulaFamilies cs)
