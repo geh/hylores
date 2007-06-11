@@ -42,7 +42,7 @@ import Data.Set(Set)
 import qualified Data.Set as Set(empty, singleton, insert, delete, union,
                                  partition,
                                  null, size,
-                                 findMax, member, isProperSubsetOf, isSubsetOf,
+                                 member, isProperSubsetOf, isSubsetOf,
                                  toList, toAscList, fromList, fromAscList)
 
 import qualified Data.Map as Map(elems)
@@ -54,7 +54,8 @@ import HyLoRes.Formula(Formula, Nominal, Rel,
                        at, inputNom, taut, disj, diamond, diamondInv,
                        prefix, relation, modality, removeModality, removePrefix,
                        isComplementaryLiteralOf,
-                       atFormulaList)
+                       atFormulaList,
+                       admOrdGT)
 import HyLoRes.Formula.Family(FormulaFamily(TrivTrue, TrivFalse), isAtNegLit, isAComplexDia)
 
 import HyLoRes.Clause(Clause(..))
@@ -69,7 +70,7 @@ instance Clause BasicClause where
     subset   c c' = (toFormulaSet c) `Set.isProperSubsetOf` (toFormulaSet c')
     subsetEq c c' = (toFormulaSet c) `Set.isSubsetOf` (toFormulaSet c')
 
-    maxFormula    = Set.findMax . toFormulaSet
+    maxFormula    = foldl1' (\a b -> if admOrdGT a b then a else b) . Set.toList . toFormulaSet
 
     toFormulaList    = Set.toList . toFormulaSet
     toAscFormulaList = Set.toAscList . toFormulaSet

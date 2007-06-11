@@ -51,7 +51,7 @@ module HyLoRes.Formula (
     isComplementaryLiteralOf, countAtoms,
     formulaDepth, removeModality, modality, removePrefix, prefix, targetNom, relation,
     formulaSize, splitDia, boxConsequent, arrConsequent, replaceNom, replaceVar,
-    hasNom, admOrdCmp,
+    hasNom, admOrdCmp, admOrdGT,
 
     -- QuickCheck generators and properties
     atFormula, atFormulaList, prop_compareWeightIsCorrect
@@ -360,10 +360,12 @@ precedenceNomCmp (Nc l1 f1) (Nc l2 f2) = if ( levelCmp == EQ )
 admOrdCmp :: Formula -> Formula -> Ordering
 admOrdCmp f1 f2
              | f1 == f2        = EQ
-             | weightCmp == EQ = if f1 `lpo4` f2 then GT else LT
+             | weightCmp == EQ = if f1 `admOrdGT` f2 then GT else LT
              | otherwise       = weightCmp
                 where weightCmp = compareWeight f1 f2
 
+admOrdGT :: Formula -> Formula -> Bool
+admOrdGT = lpo4
 
 instance Show Nominal where
   show (Ni i)  = "N" ++ (show i)
