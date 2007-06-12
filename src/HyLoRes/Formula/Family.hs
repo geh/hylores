@@ -25,7 +25,7 @@ USA.
 -}
 
 module HyLoRes.Formula.Family(FormulaFamily(..), fullRange,
-                              isAtNegLit, isInLIT_P, isABox, isAComplexDia)
+                              isRel, isAtNegLit, isInLIT_P, isABox, isAComplexDia)
 
 where
 
@@ -50,6 +50,11 @@ data FormulaFamily = AtnP          -- @n p
 
 fullRange :: (FormulaFamily, FormulaFamily)
 fullRange = (AtnP, TrivFalse)
+
+isRel :: FormulaFamily -> Bool
+isRel Relnm    = True
+isRel RelInvnm = True
+isRel  _       = False
 
 isAtNegLit :: FormulaFamily -> Bool
 isAtNegLit AtnNotP = True

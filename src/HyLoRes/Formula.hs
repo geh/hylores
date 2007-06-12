@@ -51,7 +51,7 @@ module HyLoRes.Formula (
     isComplementaryLiteralOf, countAtoms,
     formulaDepth, removeModality, modality, removePrefix, prefix, targetNom, relation,
     formulaSize, splitDia, boxConsequent, arrConsequent, replaceNom, replaceVar,
-    hasNom, hasTargetNom, admOrdCmp, admOrdGT,
+    hasNom, admOrdCmp, admOrdGT,
 
     -- QuickCheck generators and properties
     atFormula, atFormulaList, prop_compareWeightIsCorrect
@@ -767,14 +767,6 @@ hasNom n  (BoxInv _ f)    = hasNom n f
 hasNom n  (Dia _ f)       = hasNom n f
 hasNom n  (DiaInv _ f)    = hasNom n f
 hasNom n  (Down _ f)      = hasNom n f
-
-hasTargetNom :: Formula -> Bool
-hasTargetNom f@(At (Ni _)   (Dia _ _))    = True
-hasTargetNom f@(At (Ni _)   (DiaInv _ _)) = True
-hasTargetNom f@(At (Nc l _) (Dia _ _))    = True
-hasTargetNom f@(At (Nc l _) (DiaInv _ _)) = True
-hasTargetNom f = False
-
 
 
 -- renameNominalsFormula :: Int -> Map.Map Formula Int -> Formula ->

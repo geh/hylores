@@ -44,8 +44,8 @@ import qualified Data.Map as Map(empty, insertWith, adjust, findWithDefault, toL
 
 import HyLoRes.Util(filterFirst)
 
-import HyLoRes.Formula(family,Nominal,prefix,hasTargetNom, targetNom)
-import HyLoRes.Formula.Family(FormulaFamily)
+import HyLoRes.Formula(family, Nominal, prefix, targetNom)
+import HyLoRes.Formula.Family(FormulaFamily, isRel)
 
 import HyLoRes.Clause.FullClause(FullClause, clauseId, distFormula)
 
@@ -73,8 +73,9 @@ addFM cl (FM cs) = FM $ Map.insertWith (const (cl:)) distFamily [cl] cs
 
 add :: FullClause -> InUseClauseSet -> InUseClauseSet
 add cl (IU ( cs , cst))
-    | (hasTargetNom . distFormula $cl) = IU $ (Map.insertWith f (prefix . distFormula $ cl) (addFM cl newFM) cs,  Map.insertWith f (targetNom . distFormula $ cl) (addFM cl newFM) cst)
-    | otherwise = IU $ (Map.insertWith f (prefix . distFormula $ cl) (addFM cl newFM) cs, cst)
+    | (isRel . family . distFormula $ cl) = IU (Map.insertWith f (prefix    . distFormula $ cl) (addFM cl newFM) cs,
+                                                Map.insertWith f (targetNom . distFormula $ cl) (addFM cl newFM) cst)
+    | otherwise                           = IU (Map.insertWith f (prefix    . distFormula $ cl) (addFM cl newFM) cs, cst)
     where f _ = addFM cl
 
 {- remove: Given
@@ -86,7 +87,8 @@ add cl (IU ( cs , cst))
 -}
 remove :: FullClause -> InUseClauseSet -> InUseClauseSet
 remove cl (IU (cs,cst))
-    | (hasTargetNom . distFormula $ cl) = IU $ ( Map.adjust (removeFM cl) nomFormula  cs , Map.adjust (removeFM cl) targetNomFormula cst)
+    | (isRel . family . distFormula $ cl) = IU (Map.adjust (removeFM cl) nomFormula  cs,
+                                                Map.adjust (removeFM cl) targetNomFormula cst)
     | otherwise = IU $ ( Map.adjust (removeFM cl) nomFormula  cs , cst)
     where nomFormula = prefix . distFormula $ cl
           targetNomFormula = targetNom . distFormula $ cl
@@ -108,8 +110,8 @@ toMap (FM fm) = fm
   returns a list with all the clauses whose distinguished formula belongs to
   the family fam -}
 clausesByFamily :: FormulaFamily -> Nominal -> InUseClauseSet -> [FullClause]
---clausesByFamily fam nom (IU (cs, cst)) = Map.findWithDefault [] fam  $ (toMap  $ Map.findWithDefault newFM nom cs)
-clausesByFamily fam nom (IU (cs, cst)) = nub (Map.findWithDefault [] fam  $ (toMap  $ Map.findWithDefault newFM nom cst)) ++ (Map.findWithDefault [] fam  $ (toMap  $ Map.findWithDefault newFM nom cst))
+clausesByFamily fam nom (IU (cs, cst)) = getFrom cs ++ getFrom cst
+    where getFrom = Map.findWithDefault [] fam . toMap . Map.findWithDefault newFM nom
 
 clausesByFamilies :: [FormulaFamily] -> Nominal -> InUseClauseSet -> [FullClause]
 clausesByFamilies families nom iu = nub $ concatMap (\ff -> clausesByFamily ff nom iu) families
