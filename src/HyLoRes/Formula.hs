@@ -51,7 +51,7 @@ module HyLoRes.Formula (
     isComplementaryLiteralOf, countAtoms,
     formulaDepth, removeModality, modality, removePrefix, prefix, targetNom, relation,
     formulaSize, splitDia, boxConsequent, arrConsequent, replaceNom, replaceVar,
-    hasNom, admOrdCmp,
+    hasNom, hasTargetNom, admOrdCmp, admOrdGT,
 
     -- QuickCheck generators and properties
     atFormula, atFormulaList, prop_compareWeightIsCorrect
