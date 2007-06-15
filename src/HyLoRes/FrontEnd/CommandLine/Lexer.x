@@ -38,7 +38,7 @@ tokens :-
 
   [$digit]+                      { \p s -> tok' (Num s) p }
 
-  [!$white]+                     { \p s -> tok' (FileName s) p }
+  \".+\"                         { \p s -> tok' (FileName . init . tail $ s) p }
 
 
 {

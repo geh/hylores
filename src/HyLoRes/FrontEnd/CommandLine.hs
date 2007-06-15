@@ -81,7 +81,7 @@ initialParams = CLP {paramsOk = False,
 initialParamsStr :: String
 initialParamsStr = concat ["% This is the default configuration file for hylores\n",
                            "% Possible valriables to set are:\n",
-                           "% Filename = [file of the formula to resolve]\n",
+                           "% File = \"the file\"\n",
                            "% Timeout = [in seconds, 0 = no timeout]\n",
                            "% Clauseorder = [order to use in Clauses, any combination of the following: \n",
                            "%                  s = size of the clause \n",
@@ -143,14 +143,15 @@ parseParams clp  _           = clp{paramsOk = False}
 defineParams :: CmdLineParams -> [(String,String)] -> CmdLineParams
 defineParams p [] = p
 defineParams p ((f,v):s) =
-  case f of "file"       ->  defineParams p{filename      = v} s
-            "timeout"    ->  defineParams p{maxtimeout       = read v} s
-            "co"         ->  defineParams p{complexityStr = v} s
-            "sf"         ->  defineParams p{selFuncStr    = v} s
-            "sr"         ->  defineParams p{logRules      = read v} s
+  case f of "file"       ->  defineParams p{filename      = v,
+                                            paramsOk      = True}    s
+            "timeout"    ->  defineParams p{maxtimeout    = read v}  s
+            "co"         ->  defineParams p{complexityStr = v}       s
+            "sf"         ->  defineParams p{selFuncStr    = v}       s
+            "sr"         ->  defineParams p{logRules      = read v}  s
             "ss"         ->  defineParams p{logState      = read v } s
-            "savesat"    ->  defineParams p{saveSat = read v} s
-            "statistics" ->  defineParams p{statsStr = v} s
+            "savesat"    ->  defineParams p{saveSat       = read v}  s
+            "statistics" ->  defineParams p{statsStr      = v}       s
             unknown      -> error ("Can't Happen!: Unknown configuration parameter " ++ show unknown ++ " \n")
 
 
