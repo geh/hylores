@@ -139,21 +139,29 @@ runnerFor _     Eqnm       = (resNomRule       `ranWithGivenAs` Side) `andThen`
                              (paramRelRules    `ranWithGivenAs` Side)
 runnerFor _     Neqnm      = (resNomRule       `ranWithGivenAs` Main) `andThen`
                              (paramNomLitRules `ranWithGivenAs` Main)
-runnerFor False Relnm      = (boxRule          `ranWithGivenAs` Side)
+runnerFor False Relnm      = (boxRule          `ranWithGivenAs` Side) `andThen`
+                             (boxIRule         `ranWithGivenAs` Side)
 runnerFor True  Relnm      = (boxRule          `ranWithGivenAs` Side) `andThen`
+                             (boxIRule         `ranWithGivenAs` Side) `andThen`
                              (paramRelRules    `ranWithGivenAs` Main)
-runnerFor False RelInvnm   = (boxRule          `ranWithGivenAs` Side)
+runnerFor False RelInvnm   = (boxRule          `ranWithGivenAs` Side) `andThen`
+                             (boxIRule         `ranWithGivenAs` Side)
 runnerFor True  RelInvnm   = (boxRule          `ranWithGivenAs` Side) `andThen`
+                             (boxIRule         `ranWithGivenAs` Side) `andThen`
                              (paramRelRules    `ranWithGivenAs` Main)
 runnerFor _     AtnDiaF    = (resBoxRule       `ranWithGivenAs` Side) `andThen`
                              (withNoSidePremise diaRule)
 runnerFor _     AtnDiaInvF = (resBoxInvRule    `ranWithGivenAs` Side) `andThen`
                              (withNoSidePremise diaRule)
-runnerFor False AtnBoxF    = (boxRule          `ranWithGivenAs` Main)
+runnerFor False AtnBoxF    = (boxRule          `ranWithGivenAs` Main) `andThen`
+                             (boxIRule         `ranWithGivenAs` Main)
 runnerFor True  AtnBoxF    = (boxRule          `ranWithGivenAs` Main) `andThen`
+                             (boxIRule         `ranWithGivenAs` Main) `andThen`
                              (paramBoxRules    `ranWithGivenAs` Main)
-runnerFor False AtnBoxInvF = (boxRule          `ranWithGivenAs` Main)
+runnerFor False AtnBoxInvF = (boxRule          `ranWithGivenAs` Main) `andThen`
+                             (boxIRule         `ranWithGivenAs` Main) 
 runnerFor True  AtnBoxInvF = (boxRule          `ranWithGivenAs` Main) `andThen`
+                             (boxIRule         `ranWithGivenAs` Main) `andThen`
                              (paramBoxRules    `ranWithGivenAs` Main)
 runnerFor _     AtnDownF   = (withNoSidePremise downRule)
 runnerFor _     AtnDisjF   = (withNoSidePremise disjRule)

@@ -75,7 +75,7 @@ import qualified HyLoRes.ClauseSet.Clauses as CCS(newSet, add, removeById,
 
 import HyLoRes.ClauseSet.InUse(InUseClauseSet)
 import qualified HyLoRes.ClauseSet.InUse as IUCS(newSet, add, remove, clausesByFamily,
-                                                 clausesByFamilies, toList)
+                                                 clausesByFamilies, toList, clausesByFamilyTarget, clausesByFamiliesTarget)
 
 import HyLoRes.ClauseSet.Subsumption.SubsumptionTrie(SubsumptionTrie)
 import qualified HyLoRes.ClauseSet.Subsumption.SubsumptionTrie as ST(empty, add, subsumes)
@@ -352,6 +352,8 @@ candidatesTo' Main R_ResN  = IUCS.clausesByFamily Neqnm
 candidatesTo' Side R_ResN  = IUCS.clausesByFamily Eqnm
 candidatesTo' Main R_Box   = IUCS.clausesByFamilies [AtnBoxF, AtnBoxInvF]
 candidatesTo' Side R_Box   = IUCS.clausesByFamilies [Relnm, RelInvnm]
+candidatesTo' Main R_BoxI   = IUCS.clausesByFamiliesTarget [AtnBoxF, AtnBoxInvF]
+candidatesTo' Side R_BoxI   = IUCS.clausesByFamiliesTarget [Relnm, RelInvnm]
 candidatesTo' Main R_ResB  = IUCS.clausesByFamily AtnBoxF
 candidatesTo' Side R_ResB  = error "Side premises for R_ResB are not stored!"
 candidatesTo' Main R_ResBI = IUCS.clausesByFamily AtnBoxInvF

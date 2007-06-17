@@ -38,7 +38,7 @@ module HyLoRes.Core.Rules(
 
     -- Rules
     resPropRule, resNomRule, resBoxRule, resBoxInvRule,
-    boxRule, diaRule, downRule,
+    boxRule, diaRule, downRule, boxIRule,
     disjRule, conjRule,
     paramPropLitRule, paramNomLitRules,
     paramBoxRules, paramRelRules
@@ -124,6 +124,9 @@ resRuleImpl ruleId mainP sideP =
 {---------- The BOX (elimination) rule ------------}
 boxRule :: BinaryRule
 boxRule = BinaryRule{binaryRuleId = R_Box, runBinaryRule = boxRuleImpl}
+
+boxIRule :: BinaryRule
+boxIRule = BinaryRule{binaryRuleId = R_BoxI, runBinaryRule = boxRuleImpl}
 
 boxRuleImpl :: BinaryRuleImplementation
 boxRuleImpl mainP sideP =

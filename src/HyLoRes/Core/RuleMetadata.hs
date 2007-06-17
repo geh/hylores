@@ -37,6 +37,7 @@ data RuleId = R_ResP     -- Resolution on propositions
             | R_ResB     -- Resolution on boxes
             | R_ResBI    -- Resolution on "past" boxes
             | R_Box      -- ([r]) rule
+            | R_BoxI      -- ([r]) rule for target nom
             | R_Dia      -- (<r>) rule (using nom function)
             | R_Down     -- Down arrow elimination
             | R_ParP     -- Ordered paramodulation on (the labels of) propositions (literals)

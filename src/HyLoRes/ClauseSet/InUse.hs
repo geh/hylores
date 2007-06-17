@@ -35,7 +35,7 @@ module HyLoRes.ClauseSet.InUse(
     add, remove,
 
     -- observers
-    clausesByFamily, clausesByFamilies, toList, allClauses
+    clausesByFamily, clausesByFamilies, toList, allClauses, clausesByFamilyTarget, clausesByFamiliesTarget
 ) where
 
 import Data.List(nub)
@@ -110,11 +110,18 @@ toMap (FM fm) = fm
   returns a list with all the clauses whose distinguished formula belongs to
   the family fam -}
 clausesByFamily :: FormulaFamily -> Nominal -> InUseClauseSet -> [FullClause]
-clausesByFamily fam nom (IU (cs, cst)) = getFrom cs ++ getFrom cst
+clausesByFamily fam nom (IU (cs, _)) = getFrom cs
+    where getFrom = Map.findWithDefault [] fam . toMap . Map.findWithDefault newFM nom
+
+clausesByFamilyTarget :: FormulaFamily -> Nominal -> InUseClauseSet -> [FullClause]
+clausesByFamilyTarget fam nom (IU (_, cst)) = getFrom cst
     where getFrom = Map.findWithDefault [] fam . toMap . Map.findWithDefault newFM nom
 
 clausesByFamilies :: [FormulaFamily] -> Nominal -> InUseClauseSet -> [FullClause]
 clausesByFamilies families nom iu = nub $ concatMap (\ff -> clausesByFamily ff nom iu) families
+
+clausesByFamiliesTarget :: [FormulaFamily] -> Nominal -> InUseClauseSet -> [FullClause]
+clausesByFamiliesTarget families nom iu = nub $ concatMap (\ff -> clausesByFamilyTarget ff nom iu) families
 
 allClauses :: InUseClauseSet -> [FullClause]
 allClauses cs = nub $ concatMap allClausesFM (allFormulaFamilies cs)
