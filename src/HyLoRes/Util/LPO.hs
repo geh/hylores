@@ -27,9 +27,14 @@ USA.
 -}
 
 module HyLoRes.Util.LPO(Term(Term), TermStruct(..),
-                        lpo_ref, lpo3, lpo_d, lpo4,
+                        lpo_gt_ref, lpo_gt_3, lpo_gt_d, lpo_gt_4,
+                        lpo_5,
                         --
-                        prop_trichotomy, prop_irreflexive, prop_antisymmetric, prop_transitive, prop_subformula)
+                        prop_trichotomy_gt,    prop_trichotomy,
+                        prop_irreflexive_gt,   prop_irreflexive,
+                        prop_antisymmetric_gt, prop_antisymmetric,
+                        prop_transitive_gt,    prop_transitive,
+                        prop_subformula_gt,    prop_subformula)
 
 where
 
@@ -60,7 +65,7 @@ class Ord sym => TermStruct t sym | t -> sym where
 instance Ord sym => TermStruct (Term sym) sym where
     asTerm = id
 
-type LPO_Impl = TermStruct t sym => t -> t -> Bool
+type LPO_GT_Impl = TermStruct t sym => t -> t -> Bool
 
 -- ====================================================================== --
 --  MANY OF THE FOLLOWING IMPLEMENTATIONS ARE BASED ON:
@@ -72,8 +77,8 @@ type LPO_Impl = TermStruct t sym => t -> t -> Bool
 -- simple (and extremely inefficient) reference implementation. This
 -- roughly lpo_2 from [1]
 ------------------------------------------------------------------
-lpo_ref :: LPO_Impl
-lpo_ref t1 t2 = asTerm t1 `lpo` asTerm t2
+lpo_gt_ref :: LPO_GT_Impl
+lpo_gt_ref t1 t2 = asTerm t1 `lpo` asTerm t2
     where lpo s t
             | (sym s) > (sym t)  && all (s `lpo`) ts              = True
             | (sym s) == (sym t) && lex ss ts && all (s `lpo`) ts = True
@@ -84,14 +89,14 @@ lpo_ref t1 t2 = asTerm t1 `lpo` asTerm t2
           --
           lex []       []     = False
           lex (si:ss) (ti:ts) = if si == ti then lex ss ts else si `lpo` ti
-          lex  _       _      = error "Term arity differ!"
+          lex  _       _      = error "lpo_gt_ref: Term arity differ!"
 
 -------------------------------------------------------------------
 -- This is the implementation of LPO_3 from [1].
 -- More realistic than lpo_ref but still exponential
 ------------------------------------------------------------------
-lpo3 :: LPO_Impl
-lpo3 t1 t2 = asTerm t1 `lpo` asTerm t2
+lpo_gt_3 :: LPO_GT_Impl
+lpo_gt_3 t1 t2 = asTerm t1 `lpo` asTerm t2
     where lpo s t
             | (sym s) > (sym t)  && all (s `lpo`) ts    = True
             | (sym s) == (sym t) && lexM s ss ts         = True
@@ -104,7 +109,7 @@ lpo3 t1 t2 = asTerm t1 `lpo` asTerm t2
           lexM s (si:ss) (ti:ts) = if si == ti
                                     then lexM s ss ts
                                     else (si `lpo` ti && all (s `lpo`) ts)
-          lexM _  _       _      = error "lpo3: Term arity differs!"
+          lexM _  _       _      = error "lpo_gt_3: Term arity differs!"
 
 -------------------------------------------------------------------
 -- This is the implementation of LPO in HyLoRes (prior to our
@@ -116,8 +121,8 @@ lpo3 t1 t2 = asTerm t1 `lpo` asTerm t2
 -- (in fact, it is exactly the transformed version of lpo3 that is used
 -- in [1] in the presentation of lpo4) and, thus, exponential.
 ------------------------------------------------------------------
-lpo_d :: LPO_Impl
-lpo_d t1 t2 = asTerm t1 `lpo` asTerm t2
+lpo_gt_d :: LPO_GT_Impl
+lpo_gt_d t1 t2 = asTerm t1 `lpo` asTerm t2
     where lpo s t
             | sym s >  sym t = all (s `lpo`) ts       || any (not . (t `lpo`)) ss
             | sym s == sym t = isGTLpoComplex s ss ts || any (not . (t `lpo`)) ss
@@ -137,8 +142,8 @@ lpo_d t1 t2 = asTerm t1 `lpo` asTerm t2
 -- by !(t > s). It might be better to reverse it, whenever testing
 -- for equality becomes O(1)
 ------------------------------------------------------------------
-lpo4 :: LPO_Impl
-lpo4 t1 t2 = asTerm t1 `lpo` asTerm t2
+lpo_gt_4 :: LPO_GT_Impl
+lpo_gt_4 t1 t2 = asTerm t1 `lpo` asTerm t2
     where lpo s t
             | sym s >  sym t = all (s `lpo`) ts
             | sym s == sym t = lexMA s t ss ts
@@ -151,7 +156,45 @@ lpo4 t1 t2 = asTerm t1 `lpo` asTerm t2
             | si == ti    = lexMA s t ss ts
             | si `lpo` ti = all (s `lpo`) ts
             | otherwise   = any (not . (t `lpo`)) ss
-          lexMA _ _ _       _       = error "lpo4: Term arity differs!"
+          lexMA _ _ _       _       = error "lpo_gt_4: Term arity differs!"
+
+
+---------------------------------------------------------------------
+-- Full ordering
+---------------------------------------------------------------------
+
+type LPO_Impl = TermStruct t sym => t -> t -> Ordering
+
+-------------------------------------------------------------------
+-- This is the implementation clpo5 from [1]. A polynomial version
+-- of a full-ordering based on LPO.
+-- The only difference is that (s = t v s > t) was replaced
+-- by !(t > s). It might be better to reverse it, whenever testing
+-- for equality becomes O(1)
+------------------------------------------------------------------
+lpo_5 :: LPO_Impl
+lpo_5 t1 t2 = asTerm t1 `lpo` asTerm t2
+    where lpo s t
+            | sym s == sym t = cLMA s t (subT s) (subT t)
+            | sym s >  sym t =           cMA s (subT t)
+            | otherwise      = flipOrd $ cMA t (subT s)
+          --
+          cLMA _ _ []      []      = EQ
+          cLMA s t (s':ss) (t':ts) = case s' `lpo_5` t' of
+                                        EQ -> cLMA s t ss ts
+                                        GT ->           cMA s ts
+                                        LT -> flipOrd $ cMA t ss
+          cLMA _ _ _       _       = error "`lpo_5: Term arity differs!"
+          --
+          cMA _ []     = GT
+          cMA s (t:ts) = case s `lpo_5` t of
+                            GT -> cMA s ts
+                            _  -> LT
+
+flipOrd :: Ordering -> Ordering
+flipOrd EQ = EQ
+flipOrd GT = LT
+flipOrd LT = GT
 
 -------------------------------------------------------------------
 -- Testing of LPO implementations
@@ -181,18 +224,44 @@ instance Arbitrary TestTerm where
                              (02, liftM5 F4 arbitrary arbitrary arbitrary arbitrary arbitrary)]
     coarbitrary = undefined
 
+prop_trichotomy_gt :: LPO_GT_Impl -> TestTerm -> TestTerm -> Bool
+prop_trichotomy_gt ord s t = (s == t) || (s `ord` t) || (t `ord` s)
+
 prop_trichotomy :: LPO_Impl -> TestTerm -> TestTerm -> Bool
-prop_trichotomy ord s t = (s == t) || (s `ord` t) || (t `ord` s)
+prop_trichotomy ord s t = (s == t) || (s `ord` t /= EQ)
+
+
+prop_irreflexive_gt :: LPO_GT_Impl -> TestTerm -> Bool
+prop_irreflexive_gt ord s = not (s `ord` s)
 
 prop_irreflexive :: LPO_Impl -> TestTerm -> Bool
-prop_irreflexive ord s = not (s `ord` s)
+prop_irreflexive ord s = s `ord` s == EQ
+
+
+prop_antisymmetric_gt :: LPO_GT_Impl -> TestTerm -> TestTerm -> Bool
+prop_antisymmetric_gt ord s t = not (s `ord` t && t `ord` s)
 
 prop_antisymmetric :: LPO_Impl -> TestTerm -> TestTerm -> Bool
-prop_antisymmetric ord s t = not (s `ord` t && t `ord` s)
+prop_antisymmetric ord s t = (s `ord` t) == (flipOrd $ t `ord` s)
+
+
+prop_transitive_gt :: LPO_GT_Impl -> TestTerm -> TestTerm -> TestTerm -> Property
+prop_transitive_gt ord s t r = s `ord` t && t `ord` r ==> s `ord` r
 
 prop_transitive :: LPO_Impl -> TestTerm -> TestTerm -> TestTerm -> Property
-prop_transitive ord s t r = s `ord` t && t `ord` r ==> s `ord` r
+prop_transitive ord s t r = s `ord` t == GT && t `ord` r == GT ==> s `ord` r == GT
+
+
+prop_subformula_gt :: LPO_GT_Impl -> TestTerm -> Bool
+prop_subformula_gt ord s = all ((asTerm s) `ord`) (nub $ properSubformulas (asTerm s))
+    where properSubformulas t = (subT t) ++ (concatMap properSubformulas (subT t))
 
 prop_subformula :: LPO_Impl -> TestTerm -> Bool
-prop_subformula ord s = all ((asTerm s) `ord`) (nub $ properSubformulas (asTerm s))
+prop_subformula ord s = all (GT ==) . map ((asTerm s) `ord`) . nub $ properSubformulas (asTerm s)
     where properSubformulas t = (subT t) ++ (concatMap properSubformulas (subT t))
+
+prop_same_ordering :: LPO_GT_Impl -> LPO_Impl -> TestTerm -> TestTerm ->Bool
+prop_same_ordering ord_gt ord s t = case s `ord` t of
+                                      EQ -> s == t
+                                      GT -> s `ord_gt` t
+                                      LT -> t `ord_gt` s

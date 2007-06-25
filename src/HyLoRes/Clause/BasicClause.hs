@@ -70,7 +70,7 @@ instance Clause BasicClause where
     subset   c c' = (toFormulaSet c) `Set.isProperSubsetOf` (toFormulaSet c')
     subsetEq c c' = (toFormulaSet c) `Set.isSubsetOf` (toFormulaSet c')
 
-    maxFormula    = foldl1' (\a b -> if admOrdGT a b then a else b) . Set.toList . toFormulaSet
+    maxFormula    = foldr1 (\a b -> if a `admOrdGT` b then a else b) . toFormulaList
 
     toFormulaList    = Set.toList . toFormulaSet
     toAscFormulaList = Set.toAscList . toFormulaSet

@@ -65,7 +65,7 @@ import Control.Monad(guard, liftM, liftM2)
 
 {- Imported Own Modules -}
 import HyLoRes.Formula.Family(FormulaFamily(..))
-import HyLoRes.Util.LPO(Term(..), TermStruct(..), lpo4)
+import HyLoRes.Util.LPO(Term(..), TermStruct(..), lpo_gt_4)
 
 type NomId  = Int
 type Var  = Int
@@ -366,7 +366,8 @@ admOrdCmp f1 f2
                 where weightCmp = compareWeight f1 f2
 
 admOrdGT :: Formula -> Formula -> Bool
-admOrdGT = lpo4
+admOrdGT = lpo_gt_4
+
 
 instance Show Nominal where
   show (Ni i)  = "N" ++ (show i)
