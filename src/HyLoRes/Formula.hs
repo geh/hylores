@@ -49,7 +49,7 @@ module HyLoRes.Formula (
     -- Own
     listAtCon, listAtDis,
     isComplementaryLiteralOf, countAtoms,
-    formulaDepth, removeModality, modality, removePrefix, prefix, targetNom, relation,
+    formulaDepth, removeModality, modality, removePrefix, prefix, targetNom, relation, proposition,
     formulaSize, splitDia, boxConsequent, arrConsequent, replaceNom, replaceVar,
     hasNom, admOrdCmp, admOrdGT,
 
@@ -157,6 +157,7 @@ at  n (PosLit (N m)) = if (precedenceNomCmp n m == GT)
 at  n (NegLit (N m)) = if (precedenceNomCmp n m == GT)
                         then (At n (NegLit (N m)))
                         else (At m (NegLit (N n)))
+at  n  (DiaInv r (PosLit (N m)))  = At m (Dia r (PosLit (N n)))
 at  n  f             = At n f
 atv n  f             = Atv n f
 
@@ -657,6 +658,16 @@ relation (Box r _)    = r
 relation (BoxInv r _) = r
 relation  f           = error $ "relation(" ++ show f ++ "): Invalid operation!"
 
+{- proposition: Given
+
+  - a formula of the form p or -p
+
+  returns the proposition symbol (p in both examples)
+-}
+proposition :: Formula -> Prop
+proposition (PosLit (P p)) = p
+proposition (NegLit (P p)) = p
+proposition f              = error $ "proposition(" ++ show f ++ "): Invalid operation!"
 
 {- splitDia: Given
 

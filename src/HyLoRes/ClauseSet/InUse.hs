@@ -35,106 +35,72 @@ module HyLoRes.ClauseSet.InUse(
     add, remove,
 
     -- observers
-    clausesByFamily, clausesByFamilies, toList, allClauses, clausesByFamilyTarget, clausesByFamiliesTarget
+    allClauses, clauses,
+
+    -- indexes
+    atNomNegPropIndex, atNomPropIndex
 ) where
 
-import Data.List(nub)
 import Data.Map(Map)
-import qualified Data.Map as Map(empty, insertWith, adjust, findWithDefault, toList, elems)
+import qualified Data.Map as Map(empty, insertWith, adjust, findWithDefault, elems, singleton)
 
 import HyLoRes.Util(filterFirst)
 
-import HyLoRes.Formula(family, Nominal, prefix, targetNom)
-import HyLoRes.Formula.Family(FormulaFamily, isRel)
+import HyLoRes.Formula(Nominal, targetNom, Prop, proposition)
+import HyLoRes.Formula.Family()
+
+import HyLoRes.Util.Classify(classifyBy)
 
 import HyLoRes.Clause.FullClause(FullClause, clauseId, distFormula)
 
-newtype FamilyMap = FM (Map FormulaFamily [FullClause])
-newtype InUseClauseSet = IU (Map Nominal FamilyMap , Map Nominal FamilyMap)
+data InUseClauseSet = IU { atNomPropIndex :: InUseIndex Prop, atNomNegPropIndex :: InUseIndex Prop }
+
+
+data InUseIndex k = InUseIndex {d :: Map Nominal (Map k [FullClause]), giveNom :: FullClause -> Nominal, giveKey :: FullClause -> k}
+
+newIndex :: (FullClause -> Nominal) -> (FullClause -> k) -> InUseIndex k
+newIndex f g = InUseIndex {d = Map.empty, giveNom = f, giveKey = g}
 
 newSet :: InUseClauseSet
-newSet = IU (Map.empty , Map.empty)
+newSet = IU { atNomPropIndex = newIndex (targetNom . distFormula) (proposition . distFormula),
+		atNomNegPropIndex = newIndex (targetNom . distFormula) (proposition . distFormula) }
 
-newFM :: FamilyMap
-newFM = FM Map.empty
 
-{- add: Given
 
-  - a FullClause cl
-  - an InUseClauseSet cs
+add :: (Ord k) => FullClause -> InUseIndex k -> InUseIndex k
+add cl index = index {d = addToIndex (giveNom index cl) (giveKey index) cl  (d index)} 
+	
 
-  adds the given clause to the clause set, indexed by the FormulaFamily
-  of the distinguished formula. As a precondition, the new clause
-  shouldn't be already in the set.
--}
-addFM :: FullClause -> FamilyMap -> FamilyMap
-addFM cl (FM cs) = FM $ Map.insertWith (const (cl:)) distFamily [cl] cs
-    where distFamily = family . distFormula $ cl
-
-add :: FullClause -> InUseClauseSet -> InUseClauseSet
-add cl (IU ( cs , cst))
-    | (isRel . family . distFormula $ cl) = IU (Map.insertWith f (prefix    . distFormula $ cl) (addFM cl newFM) cs,
-                                                Map.insertWith f (targetNom . distFormula $ cl) (addFM cl newFM) cst)
-    | otherwise                           = IU (Map.insertWith f (prefix    . distFormula $ cl) (addFM cl newFM) cs, cst)
-    where f _ = addFM cl
+addToIndex :: (Ord k) => Nominal -> (FullClause -> k) -> FullClause -> Map Nominal (Map k [FullClause]) -> Map Nominal (Map k [FullClause])
+addToIndex  nom f cl  = Map.insertWith classify  nom (Map.singleton (f cl) [cl])
+	where classify _= classifyBy f cl
 
 {- remove: Given
 
   - a FullClause cl
-  - an InUseClauseSet cs
+  - an InUseIndex index
 
-  removes from cs the (first) clause with an id matching cl's, if any.
+  removes from index the (first) clause with an id matching giveKey cl, if any.
 -}
-remove :: FullClause -> InUseClauseSet -> InUseClauseSet
-remove cl (IU (cs,cst))
-    | (isRel . family . distFormula $ cl) = IU (Map.adjust (removeFM cl) nomFormula  cs,
-                                                Map.adjust (removeFM cl) targetNomFormula cst)
-    | otherwise = IU $ ( Map.adjust (removeFM cl) nomFormula  cs , cst)
-    where nomFormula = prefix . distFormula $ cl
-          targetNomFormula = targetNom . distFormula $ cl
+remove :: (Ord k) => FullClause ->  InUseIndex k -> InUseIndex k
+remove cl index = index { d = removeFromIndex (giveNom index cl) (giveKey index) cl (d index)}
 
-removeFM :: FullClause -> FamilyMap -> FamilyMap
-removeFM cl (FM fm) = FM $ Map.adjust removeFirstMatch distFamily fm
-    where removeFirstMatch = filterFirst ((clId ==) . clauseId)
-          distFamily       = family . distFormula $ cl
-          clId             = clauseId cl
+removeFromIndex :: (Ord k) => Nominal -> (FullClause -> k) -> FullClause -> Map Nominal (Map k [FullClause]) -> Map Nominal (Map k [FullClause])
+removeFromIndex nom f cl m = Map.adjust (removeClause (f cl) cl) nom m
 
-toMap :: FamilyMap -> Map FormulaFamily [FullClause]
-toMap (FM fm) = fm
-
-{- clausesByFamily: Given
-
-  - a formula family fam
-  - an InUseClauseSet cs
-
-  returns a list with all the clauses whose distinguished formula belongs to
-  the family fam -}
-clausesByFamily :: FormulaFamily -> Nominal -> InUseClauseSet -> [FullClause]
-clausesByFamily fam nom (IU (cs, _)) = getFrom cs
-    where getFrom = Map.findWithDefault [] fam . toMap . Map.findWithDefault newFM nom
-
-clausesByFamilyTarget :: FormulaFamily -> Nominal -> InUseClauseSet -> [FullClause]
-clausesByFamilyTarget fam nom (IU (_, cst)) = getFrom cst
-    where getFrom = Map.findWithDefault [] fam . toMap . Map.findWithDefault newFM nom
-
-clausesByFamilies :: [FormulaFamily] -> Nominal -> InUseClauseSet -> [FullClause]
-clausesByFamilies families nom iu = nub $ concatMap (\ff -> clausesByFamily ff nom iu) families
-
-clausesByFamiliesTarget :: [FormulaFamily] -> Nominal -> InUseClauseSet -> [FullClause]
-clausesByFamiliesTarget families nom iu = nub $ concatMap (\ff -> clausesByFamilyTarget ff nom iu) families
+removeClause :: (Ord k) => k -> FullClause -> Map k [FullClause] -> Map k [FullClause]
+removeClause key cl m = Map.adjust (filterFirst ((clId ==) . clauseId))  key m
+	where clId = clauseId cl
 
 allClauses :: InUseClauseSet -> [FullClause]
-allClauses cs = nub $ concatMap allClausesFM (allFormulaFamilies cs)
+allClauses cs =  (allClausesIndex (atNomPropIndex cs)) ++  (allClausesIndex (atNomNegPropIndex cs))
 
-allFormulaFamilies :: InUseClauseSet  -> [FamilyMap]
-allFormulaFamilies (IU (cs, cst)) = (Map.elems $ cs) ++ ( Map.elems $ cst)
+allClausesIndex :: InUseIndex k -> [FullClause]
+allClausesIndex index =  concat (map concat (map Map.elems (Map.elems $ d index)))
 
-allClausesFM :: FamilyMap -> [FullClause]
-allClausesFM (FM fm) = concat . Map.elems $ fm
 
-toList :: InUseClauseSet -> [(FormulaFamily, [FullClause])]
-toList cs = concatMap famClause (allFormulaFamilies cs)
-    where famClause (FM fm) = Map.toList fm
+clauses :: (Ord k) => InUseIndex k -> Nominal -> k ->[FullClause]
+clauses index nom k =  Map.findWithDefault [] k (Map.findWithDefault Map.empty nom (d index))
 
 -- showSave :: InUseClauseSet -> String
 -- showSave cs = "begin\n" ++
@@ -149,4 +115,3 @@ toList cs = concatMap famClause (allFormulaFamilies cs)
 -- renameNominals n f (cl:lcl) = let
 --                                (nn, fn, cln) = SC.renameNominalsClause n f cl
 --                                in cln:(renameNominals nn fn lcl)
-
