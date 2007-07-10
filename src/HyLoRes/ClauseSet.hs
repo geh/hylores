@@ -42,7 +42,7 @@ module HyLoRes.ClauseSet(
 
     -- observers
     nextClauseId, sizeOfNew, nothingInNew, newContainsEmptyClause, nothingInClauses,
-    candidatesTo,
+--     candidatesTo,
 
     -- other
     asIFormula, printClauseSet
@@ -74,7 +74,8 @@ import qualified HyLoRes.ClauseSet.Clauses as CCS(newSet, add, removeById,
                                                   minView, oldView, isEmpty)
 
 import HyLoRes.ClauseSet.InUse(InUseClauseSet)
-import qualified HyLoRes.ClauseSet.InUse as IUCS(newSet, add, remove, clauses, atNomNegPropIndex, atNomPropIndex, allClauses)
+import qualified HyLoRes.ClauseSet.InUse as IUCS(newSet, add, remove, clauses, atNomNegPropIndex,
+                                                 atNomPropIndex, clausesByFamily)
 
 import HyLoRes.ClauseSet.Subsumption.SubsumptionTrie(SubsumptionTrie)
 import qualified HyLoRes.ClauseSet.Subsumption.SubsumptionTrie as ST(empty, add, subsumes)
@@ -348,31 +349,31 @@ removeFromIndex :: FullClause -> InUseClauseSet -> InUseClauseSet
 removeFromIndex cl cs =  case (family $ distFormula cl) of
 			AtnP -> cs {IUCS.atNomPropIndex = IUCS.remove cl (IUCS.atNomPropIndex cs) }
 
---candidatesTo :: PremiseType -> RuleId -> Nominal -> ClauseSet [FullClause]
---candidatesTo pt rule nominal = gets $ candidatesTo' pt rule nominal . inUse
+candidatesTo :: PremiseType -> RuleId -> Formula -> ClauseSet [FullClause]
+candidatesTo pt rule f = gets $ candidatesTo' pt rule f . inUse
 
---candidatesTo' :: PremiseType -> RuleId -> Nominal -> InUseClauseSet -> [FullClause]
---candidatesTo' Main R_ResP  = IUCS.clauses IUCS.atNonNegPropIndex
---candidatesTo' Side R_ResP  = IUCS.clauses IUCS.atNonPropIndex
---candidatesTo' Main R_ResN  = IUCS.clausesByFamily Neqnm
---candidatesTo' Side R_ResN  = IUCS.clausesByFamily Eqnm
---candidatesTo' Main R_Box   = IUCS.clausesByFamilies [AtnBoxF, AtnBoxInvF]
---candidatesTo' Side R_Box   = IUCS.clausesByFamilies [Relnm, RelInvnm]
---candidatesTo' Main R_BoxI   = IUCS.clausesByFamiliesTarget [AtnBoxF, AtnBoxInvF]
---candidatesTo' Side R_BoxI   = IUCS.clausesByFamiliesTarget [Relnm, RelInvnm]
---candidatesTo' Main R_ResB  = IUCS.clausesByFamily AtnBoxF
---candidatesTo' Side R_ResB  = error "Side premises for R_ResB are not stored!"
---candidatesTo' Main R_ResBI = IUCS.clausesByFamily AtnBoxInvF
---candidatesTo' Side R_ResBI = error "Side premises for R_ResBI are not stored!"
---candidatesTo' Main R_ParP  = IUCS.clausesByFamilies [AtnP, AtnNotP]
---candidatesTo' Side R_ParP  = IUCS.clausesByFamily Eqnm
---candidatesTo' Main R_ParN  = IUCS.clausesByFamilies [Eqnm, Neqnm]
---candidatesTo' Side R_ParN  = IUCS.clausesByFamily Eqnm
---candidatesTo' Main R_ParB  = IUCS.clausesByFamilies [AtnBoxF, AtnBoxInvF]
---candidatesTo' Side R_ParB  = IUCS.clausesByFamily Eqnm
---candidatesTo' Main R_ParR  = IUCS.clausesByFamily Relnm
---candidatesTo' Side R_ParR  = IUCS.clausesByFamily Eqnm
---candidatesTo' pt   rule    = error $ "Unexpected request 'candidatesTo " ++ (show pt) ++ " " ++ (show rule) ++ "'!"
+candidatesTo' :: PremiseType -> RuleId -> Formula -> InUseClauseSet -> [FullClause]
+candidatesTo' Main R_ResP given = IUCS.clauses (prefix given) (proposition . removePrefix $ given) . IUCS.atNomNegPropIndex 
+candidatesTo' Side R_ResP given = IUCS.clauses (prefix given) (proposition . removePrefix $ given) . IUCS.atNomPropIndex
+-- candidatesTo' Main R_ResN  = IUCS.clausesByFamily Neqnm
+-- candidatesTo' Side R_ResN  = IUCS.clausesByFamily Eqnm
+-- candidatesTo' Main R_Box   = IUCS.clausesByFamilies [AtnBoxF, AtnBoxInvF]
+-- candidatesTo' Side R_Box   = IUCS.clausesByFamilies [Relnm, RelInvnm]
+-- candidatesTo' Main R_BoxI   = IUCS.clausesByFamiliesTarget [AtnBoxF, AtnBoxInvF]
+-- candidatesTo' Side R_BoxI   = IUCS.clausesByFamiliesTarget [Relnm, RelInvnm]
+-- candidatesTo' Main R_ResB  = IUCS.clausesByFamily AtnBoxF
+-- candidatesTo' Side R_ResB  = error "Side premises for R_ResB are not stored!"
+-- candidatesTo' Main R_ResBI = IUCS.clausesByFamily AtnBoxInvF
+-- candidatesTo' Side R_ResBI = error "Side premises for R_ResBI are not stored!"
+-- candidatesTo' Main R_ParP  = IUCS.clausesByFamilies [AtnP, AtnNotP]
+-- candidatesTo' Side R_ParP  = IUCS.clausesByFamily Eqnm
+-- candidatesTo' Main R_ParN  = IUCS.clausesByFamilies [Eqnm, Neqnm]
+-- candidatesTo' Side R_ParN  = IUCS.clausesByFamily Eqnm
+-- candidatesTo' Main R_ParB  = IUCS.clausesByFamilies [AtnBoxF, AtnBoxInvF]
+-- candidatesTo' Side R_ParB  = IUCS.clausesByFamily Eqnm
+-- candidatesTo' Main R_ParR  = IUCS.clausesByFamily Relnm
+-- candidatesTo' Side R_ParR  = IUCS.clausesByFamily Eqnm
+-- candidatesTo' pt   rule    = error $ "Unexpected request 'candidatesTo " ++ (show pt) ++ " " ++ (show rule) ++ "'!"
 
 -------------------------------------------------------------------------------
 -- Subsumption                                                               --
@@ -455,17 +456,10 @@ printFamily fam cs =
         mapM_ (\cl -> print cl >> putStr "\n            ") cs
         putStr "}\n"
 
---printInUse :: ClauseSetIO ()
---printInUse =  
-
--- do
--- inUseClauses <- gets $ IUCS.allClauses . inUse
---		liftIO $ putStr "InUse: {"
---		liftIO $ inUseClauses
---		liftIO $ "}"
-
---    do
---        inUseClauses <- gets $ IUCS.toList . inUse
---        liftIO $ putStr "InUse: {\n"
---        liftIO $ mapM_ (uncurry printFamily) inUseClauses
---        liftIO $ putStr "}"
+printInUse :: ClauseSetIO ()
+printInUse =
+    do
+       clsByFamily <- gets $ IUCS.clausesByFamily . inUse
+       liftIO $ putStr "InUse: {\n"
+       liftIO $ mapM_ (uncurry printFamily) clsByFamily
+       liftIO $ putStr "}"

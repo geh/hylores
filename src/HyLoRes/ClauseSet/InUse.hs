@@ -35,19 +35,21 @@ module HyLoRes.ClauseSet.InUse(
     add, remove,
 
     -- observers
-    allClauses, clauses,
+    allClauses, clauses, clausesByFamily,
 
     -- indexes
     atNomNegPropIndex, atNomPropIndex
 ) where
 
+import Data.Maybe(fromMaybe)
+
 import Data.Map(Map)
-import qualified Data.Map as Map(empty, insertWith, adjust, findWithDefault, elems, singleton)
+import qualified Data.Map as Map(empty, insertWith, adjust, elems, singleton, lookup)
 
 import HyLoRes.Util(filterFirst)
 
 import HyLoRes.Formula(Nominal, targetNom, Prop, proposition)
-import HyLoRes.Formula.Family()
+import HyLoRes.Formula.Family(FormulaFamily(..))
 
 import HyLoRes.Util.Classify(classifyBy)
 
@@ -56,24 +58,22 @@ import HyLoRes.Clause.FullClause(FullClause, clauseId, distFormula)
 data InUseClauseSet = IU { atNomPropIndex :: InUseIndex Prop, atNomNegPropIndex :: InUseIndex Prop }
 
 
-data InUseIndex k = InUseIndex {d :: Map Nominal (Map k [FullClause]), giveNom :: FullClause -> Nominal, giveKey :: FullClause -> k}
+data InUseIndex k = InUseIndex {d       :: Map Nominal (Map k [FullClause]),
+                                giveNom :: FullClause -> Nominal,
+                                giveKey :: FullClause -> k}
 
 newIndex :: (FullClause -> Nominal) -> (FullClause -> k) -> InUseIndex k
 newIndex f g = InUseIndex {d = Map.empty, giveNom = f, giveKey = g}
 
 newSet :: InUseClauseSet
 newSet = IU { atNomPropIndex = newIndex (targetNom . distFormula) (proposition . distFormula),
-		atNomNegPropIndex = newIndex (targetNom . distFormula) (proposition . distFormula) }
-
+              atNomNegPropIndex = newIndex (targetNom . distFormula) (proposition . distFormula) }
 
 
 add :: (Ord k) => FullClause -> InUseIndex k -> InUseIndex k
-add cl index = index {d = addToIndex (giveNom index cl) (giveKey index) cl  (d index)} 
-	
+add cl index = index {d = addToIndex (giveNom index cl) (giveKey index) (d index)} 
+    where addToIndex nom f = Map.insertWith (\_ -> classifyBy f cl)  nom (Map.singleton (f cl) [cl])
 
-addToIndex :: (Ord k) => Nominal -> (FullClause -> k) -> FullClause -> Map Nominal (Map k [FullClause]) -> Map Nominal (Map k [FullClause])
-addToIndex  nom f cl  = Map.insertWith classify  nom (Map.singleton (f cl) [cl])
-	where classify _= classifyBy f cl
 
 {- remove: Given
 
@@ -83,35 +83,24 @@ addToIndex  nom f cl  = Map.insertWith classify  nom (Map.singleton (f cl) [cl])
   removes from index the (first) clause with an id matching giveKey cl, if any.
 -}
 remove :: (Ord k) => FullClause ->  InUseIndex k -> InUseIndex k
-remove cl index = index { d = removeFromIndex (giveNom index cl) (giveKey index) cl (d index)}
-
-removeFromIndex :: (Ord k) => Nominal -> (FullClause -> k) -> FullClause -> Map Nominal (Map k [FullClause]) -> Map Nominal (Map k [FullClause])
-removeFromIndex nom f cl m = Map.adjust (removeClause (f cl) cl) nom m
-
-removeClause :: (Ord k) => k -> FullClause -> Map k [FullClause] -> Map k [FullClause]
-removeClause key cl m = Map.adjust (filterFirst ((clId ==) . clauseId))  key m
-	where clId = clauseId cl
+remove cl index = index { d = removeFromIndex (giveNom index cl) (giveKey index) (d index)}
+    where removeFromIndex nom f = Map.adjust (removeClause (f cl)) nom
+          removeClause          = Map.adjust (filterFirst ((clId ==) . clauseId))
+          clId                  = clauseId cl
 
 allClauses :: InUseClauseSet -> [FullClause]
-allClauses cs =  (allClausesIndex (atNomPropIndex cs)) ++  (allClausesIndex (atNomNegPropIndex cs))
+allClauses cs =  concat [allClausesIndex (atNomPropIndex cs),
+                         allClausesIndex (atNomNegPropIndex cs)]
 
 allClausesIndex :: InUseIndex k -> [FullClause]
-allClausesIndex index =  concat (map concat (map Map.elems (Map.elems $ d index)))
+allClausesIndex = concat . concatMap Map.elems . Map.elems . d
 
 
-clauses :: (Ord k) => InUseIndex k -> Nominal -> k ->[FullClause]
-clauses index nom k =  Map.findWithDefault [] k (Map.findWithDefault Map.empty nom (d index))
+clauses :: (Ord k) => Nominal -> k -> InUseIndex k -> [FullClause]
+clauses nom k index = fromMaybe [] $ do iuIdx <- Map.lookup nom (d index)
+                                        Map.lookup k iuIdx
 
--- showSave :: InUseClauseSet -> String
--- showSave cs = "begin\n" ++
---               (concat (intersperse ";\n" (map (SC.showSave) lc'))) ++
---               "\nend\n"
---     where lc  = map (toSimpleClause . asSelClause) .  allClauses $ cs
---           lc' = renameNominals (-1) Map.empty lc
---
---
--- renameNominals :: Int -> Map Formula Int -> [SimpleClause] -> [SimpleClause]
--- renameNominals _ _ [] = []
--- renameNominals n f (cl:lcl) = let
---                                (nn, fn, cln) = SC.renameNominalsClause n f cl
---                                in cln:(renameNominals nn fn lcl)
+
+clausesByFamily :: InUseClauseSet -> [(FormulaFamily, [FullClause])]
+clausesByFamily inUse = [(AtnP,    allClausesIndex $ atNomPropIndex inUse),
+                         (AtnNotP, allClausesIndex $ atNomNegPropIndex inUse )]
