@@ -640,6 +640,7 @@ prefix  f       = error $ "prefix: No prefix to remove (" ++ show f ++ ")"
 -}
 targetNom :: Formula -> Nominal
 targetNom (At _ (PosLit (N j)))            = j
+targetNom (At _ (NegLit (N j)))            = j
 targetNom (At _ (Dia _ (PosLit (N j))))    = j
 targetNom (At _ (DiaInv _ (PosLit (N j)))) = j
 targetNom  f                               = error $ "targetNom(" ++ show f ++ "): Invalid operation!"

@@ -35,10 +35,11 @@ module HyLoRes.ClauseSet.InUse(
     add, remove,
 
     -- observers
-    allClauses, clauses, clausesByFamily,
+    allClauses, allClausesIndexByNom, clauses, clausesByFamily,
 
     -- indexes
-    atNomNegPropIndex, atNomPropIndex
+    atNomNegPropIndex, atNomPropIndex, eqNomIndex, notEqNomIndex, atNomBoxIndex, atNomBoxInvIndex,
+    relNomIndex, relInvNomIndex, relTargetNomIndex, relInvTargetNomIndex
 ) where
 
 import Data.Maybe(fromMaybe)
@@ -48,14 +49,23 @@ import qualified Data.Map as Map(empty, insertWith, adjust, elems, singleton, lo
 
 import HyLoRes.Util(filterFirst)
 
-import HyLoRes.Formula(Nominal, targetNom, Prop, proposition)
+import HyLoRes.Formula(Nominal, prefix, targetNom, Prop, proposition, Rel, relation, removePrefix)
 import HyLoRes.Formula.Family(FormulaFamily(..))
 
 import HyLoRes.Util.Classify(classifyBy)
 
 import HyLoRes.Clause.FullClause(FullClause, clauseId, distFormula)
 
-data InUseClauseSet = IU { atNomPropIndex :: InUseIndex Prop, atNomNegPropIndex :: InUseIndex Prop }
+data InUseClauseSet = IU { atNomPropIndex       :: InUseIndex Prop,
+			   atNomNegPropIndex    :: InUseIndex Prop,
+			   eqNomIndex	        :: InUseIndex Nominal,
+			   notEqNomIndex        :: InUseIndex Nominal,
+			   atNomBoxIndex        :: InUseIndex Rel,
+			   atNomBoxInvIndex     :: InUseIndex Rel,
+			   relNomIndex	        :: InUseIndex Rel,
+			   relInvNomIndex       :: InUseIndex Rel,
+			   relTargetNomIndex    :: InUseIndex Rel,
+			   relInvTargetNomIndex :: InUseIndex Rel}
 
 
 data InUseIndex k = InUseIndex {d       :: Map Nominal (Map k [FullClause]),
@@ -66,8 +76,16 @@ newIndex :: (FullClause -> Nominal) -> (FullClause -> k) -> InUseIndex k
 newIndex f g = InUseIndex {d = Map.empty, giveNom = f, giveKey = g}
 
 newSet :: InUseClauseSet
-newSet = IU { atNomPropIndex = newIndex (targetNom . distFormula) (proposition . distFormula),
-              atNomNegPropIndex = newIndex (targetNom . distFormula) (proposition . distFormula) }
+newSet = IU { atNomPropIndex = newIndex (prefix . distFormula) (proposition . removePrefix . distFormula),
+              atNomNegPropIndex = newIndex (prefix . distFormula) (proposition . removePrefix . distFormula),
+	      eqNomIndex = newIndex (prefix . distFormula) (targetNom . distFormula),
+	      notEqNomIndex = newIndex (prefix . distFormula) (targetNom . distFormula),
+	      atNomBoxIndex = newIndex (prefix . distFormula) (relation . removePrefix . distFormula),
+	      atNomBoxInvIndex = newIndex (prefix . distFormula) (relation . removePrefix . distFormula),
+	      relNomIndex = newIndex (prefix . distFormula) (relation . removePrefix . distFormula),
+	      relInvNomIndex = newIndex (prefix . distFormula) (relation . removePrefix . distFormula),
+	      relTargetNomIndex = newIndex (targetNom . distFormula) (relation . removePrefix . distFormula),
+	      relInvTargetNomIndex = newIndex (targetNom . distFormula) (relation . removePrefix . distFormula) }
 
 
 add :: (Ord k) => FullClause -> InUseIndex k -> InUseIndex k
@@ -90,10 +108,20 @@ remove cl index = index { d = removeFromIndex (giveNom index cl) (giveKey index)
 
 allClauses :: InUseClauseSet -> [FullClause]
 allClauses cs =  concat [allClausesIndex (atNomPropIndex cs),
-                         allClausesIndex (atNomNegPropIndex cs)]
+                         allClausesIndex (atNomNegPropIndex cs),
+			 allClausesIndex (eqNomIndex cs),
+			 allClausesIndex (notEqNomIndex cs),
+			 allClausesIndex (atNomBoxIndex cs),
+	   		 allClausesIndex (atNomBoxInvIndex cs),
+			 allClausesIndex (relNomIndex cs),
+			 allClausesIndex (relInvNomIndex cs)]
 
 allClausesIndex :: InUseIndex k -> [FullClause]
 allClausesIndex = concat . concatMap Map.elems . Map.elems . d
+
+allClausesIndexByNom :: Nominal -> InUseIndex k -> [FullClause]
+allClausesIndexByNom nom index = do iuIdx <- Map.lookup nom (d index)
+				    concat . Map.elems $ iuIdx
 
 
 clauses :: (Ord k) => Nominal -> k -> InUseIndex k -> [FullClause]
@@ -103,4 +131,10 @@ clauses nom k index = fromMaybe [] $ do iuIdx <- Map.lookup nom (d index)
 
 clausesByFamily :: InUseClauseSet -> [(FormulaFamily, [FullClause])]
 clausesByFamily inUse = [(AtnP,    allClausesIndex $ atNomPropIndex inUse),
-                         (AtnNotP, allClausesIndex $ atNomNegPropIndex inUse )]
+                         (AtnNotP, allClausesIndex $ atNomNegPropIndex inUse ),
+			 (Eqnm, allClausesIndex $ eqNomIndex inUse),
+			 (Neqnm, allClausesIndex $ notEqNomIndex inUse),
+			 (AtnBoxF, allClausesIndex $ atNomBoxIndex inUse),
+			 (AtnBoxInvF, allClausesIndex $ atNomBoxInvIndex inUse),
+			 (Relnm, allClausesIndex $ relNomIndex inUse),
+			 (RelInvnm, allClausesIndex $ relInvNomIndex inUse)]

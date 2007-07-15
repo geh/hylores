@@ -33,7 +33,7 @@ import Data.List(foldl')
 
 import Data.Array.IArray(Array, array, range, (!))
 
-import HyLoRes.Formula(family, prefix)
+import HyLoRes.Formula(family)
 import HyLoRes.Formula.Family(FormulaFamily(..), fullRange)
 
 import HyLoRes.Clause.FullClause(FullClause, distFormula)
@@ -75,7 +75,7 @@ type NonGivenClause = FullClause
 ranWithGivenAs :: BinaryRule -> GivenClauseRole -> GivenClause -> HLRMonad RuleRunnerResult
 ranWithGivenAs rule givenClauseRole givenClause =
     do
-        auxs        <- liftClauseSet $ candidatesTo (opposite givenClauseRole) (binaryRuleId rule)  (prefix . distFormula $ givenClause)
+        auxs        <- liftClauseSet $ candidatesTo (opposite givenClauseRole) (binaryRuleId rule)  (distFormula $ givenClause)
         let runRule = case givenClauseRole of
                           Main -> runBinaryRule rule givenClause
                           Side -> flip (runBinaryRule rule) givenClause

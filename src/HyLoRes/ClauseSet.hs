@@ -42,7 +42,7 @@ module HyLoRes.ClauseSet(
 
     -- observers
     nextClauseId, sizeOfNew, nothingInNew, newContainsEmptyClause, nothingInClauses,
---     candidatesTo,
+     candidatesTo,
 
     -- other
     asIFormula, printClauseSet
@@ -74,8 +74,9 @@ import qualified HyLoRes.ClauseSet.Clauses as CCS(newSet, add, removeById,
                                                   minView, oldView, isEmpty)
 
 import HyLoRes.ClauseSet.InUse(InUseClauseSet)
-import qualified HyLoRes.ClauseSet.InUse as IUCS(newSet, add, remove, clauses, atNomNegPropIndex,
-                                                 atNomPropIndex, clausesByFamily)
+import qualified HyLoRes.ClauseSet.InUse as IUCS(newSet, add, remove, allClausesIndexByNom, clauses,	atNomNegPropIndex,
+                                                 atNomPropIndex, eqNomIndex, notEqNomIndex, atNomBoxIndex, 							 atNomBoxInvIndex, relNomIndex, relInvNomIndex, relTargetNomIndex,
+						 relInvTargetNomIndex, clausesByFamily)
 
 import HyLoRes.ClauseSet.Subsumption.SubsumptionTrie(SubsumptionTrie)
 import qualified HyLoRes.ClauseSet.Subsumption.SubsumptionTrie as ST(empty, add, subsumes)
@@ -328,7 +329,18 @@ addToInUse cl =
 
 addToIndex :: FullClause -> InUseClauseSet -> InUseClauseSet
 addToIndex cl cs =  case (family $ distFormula cl) of
-			AtnP -> cs {IUCS.atNomPropIndex = IUCS.add cl (IUCS.atNomPropIndex cs) }  
+			AtnP       -> cs {IUCS.atNomPropIndex = IUCS.add cl (IUCS.atNomPropIndex cs) }  
+			AtnNotP    -> cs {IUCS.atNomNegPropIndex = IUCS.add cl (IUCS.atNomNegPropIndex cs) }  
+			Eqnm       -> cs {IUCS.eqNomIndex = IUCS.add cl (IUCS.eqNomIndex cs) }
+			Neqnm      -> cs {IUCS.notEqNomIndex = IUCS.add cl (IUCS.notEqNomIndex cs) }
+			AtnBoxF    -> cs {IUCS.atNomBoxIndex = IUCS.add cl (IUCS.atNomBoxIndex cs) }
+			AtnBoxInvF -> cs {IUCS.atNomBoxInvIndex = IUCS.add cl (IUCS.atNomBoxInvIndex cs) }
+			Relnm	   -> cs {IUCS.relNomIndex = IUCS.add cl (IUCS.relNomIndex cs),
+					  IUCS.relTargetNomIndex = IUCS.add cl (IUCS.relTargetNomIndex cs) }
+			RelInvnm   -> cs {IUCS.relInvNomIndex = IUCS.add cl (IUCS.relInvNomIndex cs),
+					  IUCS.relInvTargetNomIndex = IUCS.add cl (IUCS.relInvTargetNomIndex cs) }
+			_    -> error $ "Unexpected request 'addToIndex " ++ (show cl) 
+ 
 
 {- removeFromInUse: Given
 
@@ -347,33 +359,51 @@ removeFromInUse cl =
 
 removeFromIndex :: FullClause -> InUseClauseSet -> InUseClauseSet
 removeFromIndex cl cs =  case (family $ distFormula cl) of
-			AtnP -> cs {IUCS.atNomPropIndex = IUCS.remove cl (IUCS.atNomPropIndex cs) }
+			AtnP       -> cs {IUCS.atNomPropIndex = IUCS.remove cl (IUCS.atNomPropIndex cs) }
+			AtnNotP    -> cs {IUCS.atNomNegPropIndex = IUCS.remove cl (IUCS.atNomNegPropIndex cs) }
+			Eqnm       -> cs {IUCS.eqNomIndex = IUCS.remove cl (IUCS.eqNomIndex cs) }
+			Neqnm      -> cs {IUCS.notEqNomIndex = IUCS.remove cl (IUCS.notEqNomIndex cs) }
+			AtnBoxF    -> cs {IUCS.atNomBoxIndex = IUCS.remove cl (IUCS.atNomBoxIndex cs) }
+			AtnBoxInvF -> cs {IUCS.atNomBoxInvIndex = IUCS.remove cl (IUCS.atNomBoxInvIndex cs) }
+			Relnm	   -> cs {IUCS.relNomIndex = IUCS.remove cl (IUCS.relNomIndex cs),
+					  IUCS.relTargetNomIndex = IUCS.remove cl (IUCS.relTargetNomIndex cs) }
+			RelInvnm   -> cs {IUCS.relInvNomIndex = IUCS.remove cl (IUCS.relInvNomIndex cs),
+					  IUCS.relInvTargetNomIndex = IUCS.remove cl (IUCS.relInvTargetNomIndex cs) }
+			_    -> error $ "Unexpected request 'removeFromIndex " ++ (show cl) 
+ 
 
 candidatesTo :: PremiseType -> RuleId -> Formula -> ClauseSet [FullClause]
 candidatesTo pt rule f = gets $ candidatesTo' pt rule f . inUse
 
 candidatesTo' :: PremiseType -> RuleId -> Formula -> InUseClauseSet -> [FullClause]
-candidatesTo' Main R_ResP given = IUCS.clauses (prefix given) (proposition . removePrefix $ given) . IUCS.atNomNegPropIndex 
-candidatesTo' Side R_ResP given = IUCS.clauses (prefix given) (proposition . removePrefix $ given) . IUCS.atNomPropIndex
--- candidatesTo' Main R_ResN  = IUCS.clausesByFamily Neqnm
--- candidatesTo' Side R_ResN  = IUCS.clausesByFamily Eqnm
--- candidatesTo' Main R_Box   = IUCS.clausesByFamilies [AtnBoxF, AtnBoxInvF]
--- candidatesTo' Side R_Box   = IUCS.clausesByFamilies [Relnm, RelInvnm]
--- candidatesTo' Main R_BoxI   = IUCS.clausesByFamiliesTarget [AtnBoxF, AtnBoxInvF]
--- candidatesTo' Side R_BoxI   = IUCS.clausesByFamiliesTarget [Relnm, RelInvnm]
--- candidatesTo' Main R_ResB  = IUCS.clausesByFamily AtnBoxF
--- candidatesTo' Side R_ResB  = error "Side premises for R_ResB are not stored!"
--- candidatesTo' Main R_ResBI = IUCS.clausesByFamily AtnBoxInvF
--- candidatesTo' Side R_ResBI = error "Side premises for R_ResBI are not stored!"
--- candidatesTo' Main R_ParP  = IUCS.clausesByFamilies [AtnP, AtnNotP]
--- candidatesTo' Side R_ParP  = IUCS.clausesByFamily Eqnm
--- candidatesTo' Main R_ParN  = IUCS.clausesByFamilies [Eqnm, Neqnm]
--- candidatesTo' Side R_ParN  = IUCS.clausesByFamily Eqnm
--- candidatesTo' Main R_ParB  = IUCS.clausesByFamilies [AtnBoxF, AtnBoxInvF]
--- candidatesTo' Side R_ParB  = IUCS.clausesByFamily Eqnm
--- candidatesTo' Main R_ParR  = IUCS.clausesByFamily Relnm
--- candidatesTo' Side R_ParR  = IUCS.clausesByFamily Eqnm
--- candidatesTo' pt   rule    = error $ "Unexpected request 'candidatesTo " ++ (show pt) ++ " " ++ (show rule) ++ "'!"
+candidatesTo' Main R_ResP given cs = IUCS.clauses (prefix given) (proposition . removePrefix $ given) . IUCS.atNomNegPropIndex $ cs --IUCS.clausesByFamily AtnNotP
+candidatesTo' Side R_ResP given cs = IUCS.clauses (prefix given) (proposition . removePrefix $ given) . IUCS.atNomPropIndex $ cs -- IUCS.clausesByFamily AtnP
+candidatesTo' Main R_ResN given cs = IUCS.clauses (prefix given) (targetNom given) . IUCS.notEqNomIndex $ cs --IUCS.clausesByFamily Neqnm
+candidatesTo' Side R_ResN given cs = IUCS.clauses (prefix given) (targetNom given) . IUCS.eqNomIndex $ cs -- IUCS.clausesByFamily Eqnm
+candidatesTo' Main R_Box  given cs = concat [IUCS.clauses (prefix given) (relation . removePrefix $ given) . IUCS.atNomBoxIndex $ cs ,
+				     IUCS.clauses (prefix given) (relation . removePrefix $ given) . IUCS.atNomBoxInvIndex $ cs ]--IUCS.clausesByFamilies [AtnBoxF, AtnBoxInvF]
+candidatesTo' Side R_Box  given cs = concat [IUCS.clauses (prefix given) (relation . removePrefix $ given) . IUCS.relNomIndex $ cs ,
+				     IUCS.clauses (prefix given) (relation . removePrefix $ given) . IUCS.relInvNomIndex $ cs ]-- IUCS.clausesByFamilies [Relnm, RelInvnm]
+candidatesTo' Main R_BoxI given cs  = concat [IUCS.clauses (targetNom given) (relation . removePrefix $ given) . IUCS.atNomBoxIndex $ cs ,
+				     IUCS.clauses (targetNom given) (relation . removePrefix $ given) . IUCS.atNomBoxInvIndex $ cs ]-- IUCS.clausesByFamiliesTarget [AtnBoxF, AtnBoxInvF]
+candidatesTo' Side R_BoxI given cs = concat [IUCS.allClausesIndexByNom (prefix given) . IUCS.relTargetNomIndex $ cs ,
+				     IUCS.allClausesIndexByNom (prefix given) . IUCS.relInvTargetNomIndex $ cs ]-- IUCS.clausesByFamiliesTarget [Relnm, RelInvnm]
+candidatesTo' Main R_ResB given cs  = IUCS.clauses (prefix given) (relation . removePrefix $ given) . IUCS.atNomBoxIndex $ cs -- IUCS.clausesByFamily AtnBoxF
+candidatesTo' Side R_ResB given cs = error "Side premises for R_ResB are not stored!"
+candidatesTo' Main R_ResBI given cs = IUCS.clauses (prefix given) (relation . removePrefix $ given) . IUCS.atNomBoxInvIndex $ cs -- IUCS.clausesByFamily AtnBoxInvF
+candidatesTo' Side R_ResBI given cs = error "Side premises for R_ResBI are not stored!"
+candidatesTo' Main R_ParP  given cs = concat [IUCS.allClausesIndexByNom (prefix given) . IUCS.atNomPropIndex $ cs ,
+				     IUCS.allClausesIndexByNom (prefix given) . IUCS.atNomNegPropIndex $ cs ] -- IUCS.clausesByFamilies [AtnP, AtnNotP]
+candidatesTo' Side R_ParP  given cs = IUCS.allClausesIndexByNom (prefix given) . IUCS.eqNomIndex $ cs-- IUCS.clausesByFamily Eqnm
+candidatesTo' Main R_ParN  given cs = concat [IUCS.allClausesIndexByNom (prefix given) . IUCS.eqNomIndex $ cs,
+					IUCS.allClausesIndexByNom (prefix given) . IUCS.notEqNomIndex $ cs ] -- IUCS.clausesByFamilies [Eqnm, Neqnm]
+candidatesTo' Side R_ParN given cs = IUCS.allClausesIndexByNom (prefix given) . IUCS.eqNomIndex $ cs -- IUCS.clausesByFamily Eqnm
+candidatesTo' Main R_ParB given cs  = concat [IUCS.allClausesIndexByNom (prefix given) . IUCS.atNomBoxIndex $ cs ,
+					IUCS.allClausesIndexByNom (prefix given) . IUCS.atNomBoxInvIndex $ cs]-- IUCS.clausesByFamilies [AtnBoxF, AtnBoxInvF]
+candidatesTo' Side R_ParB given cs = IUCS.allClausesIndexByNom (prefix given) . IUCS.eqNomIndex $ cs -- IUCS.clausesByFamily Eqnm
+candidatesTo' Main R_ParR given cs = IUCS.allClausesIndexByNom (prefix given) . IUCS.relNomIndex $ cs -- IUCS.clausesByFamily Relnm
+candidatesTo' Side R_ParR given cs = IUCS.allClausesIndexByNom (prefix given) . IUCS.eqNomIndex $ cs -- IUCS.clausesByFamily Eqnm
+candidatesTo' pt   rule  given cs =  error $ "Unexpected request 'candidatesTo " ++ (show pt) ++ " " ++ (show rule) ++ "'!"
 
 -------------------------------------------------------------------------------
 -- Subsumption                                                               --
