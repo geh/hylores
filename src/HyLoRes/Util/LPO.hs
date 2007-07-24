@@ -34,7 +34,8 @@ module HyLoRes.Util.LPO(Term(Term), TermStruct(..),
                         prop_irreflexive_gt,   prop_irreflexive,
                         prop_antisymmetric_gt, prop_antisymmetric,
                         prop_transitive_gt,    prop_transitive,
-                        prop_subformula_gt,    prop_subformula)
+                        prop_subformula_gt,    prop_subformula,
+                        prop_same_ordering)
 
 where
 
