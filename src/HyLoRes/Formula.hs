@@ -157,7 +157,6 @@ at  n (PosLit (N m)) = if (precedenceNomCmp n m == GT)
 at  n (NegLit (N m)) = if (precedenceNomCmp n m == GT)
                         then (At n (NegLit (N m)))
                         else (At m (NegLit (N n)))
-at  n  (DiaInv r (PosLit (N m)))  = At m (Dia r (PosLit (N n)))
 at  n  f             = At n f
 atv n  f             = Atv n f
 
