@@ -42,7 +42,7 @@ module HyLoRes.ClauseSet.Clauses(
     prop_sameAsRefImpl
 ) where
 
-import Test.QuickCheck(Arbitrary(..), sized, elements, oneof)
+import Test.QuickCheck ( Arbitrary(..), sized, elements, oneof, variant )
 
 import Control.Monad(when, guard, liftM)
 import Control.Monad.State(State, runState, get, put, gets, modify)
@@ -60,12 +60,17 @@ import qualified Data.IntMap as IMap(empty, insert, delete,
 
 import Data.Queue(Queue, addToQueue, deQueue, listToQueue, queueToList)
 
-import HyLoRes.Util(commaSeparateHdr, compareUsing, adjustOrInsert, filterFirst)
-import HyLoRes.Formula(family, countAtoms, formulaDepth, level, prefix)
-import HyLoRes.Formula.Family(isABox, isAComplexDia)
+import HyLoRes.Util ( ShowRight(..), commaSeparateHdr, compareUsing, adjustOrInsert, filterFirst )
+
+import Logics.HyLo.Formula ( Formula(..), composeFold )
+import HyLoRes.Formula     ( IsOrdering, At, Nom, Opaque, level, label, symbol, unNNF,
+                             doCaseF, defaultIs, AtFormulaCases(..) )
+
 
 import qualified HyLoRes.Clause as C(Clause(..))
-import HyLoRes.Clause.FullClause(FullClause, ClauseId, clauseId, distFormula)
+import HyLoRes.Clause.FullClause ( FullClause, ClauseId, clauseIdToInt, clauseId, distFormula, showPretty )
+
+import HyLoRes.Test.AdmOrdering ( Adm4Test )
 
 {- Declared Types -}
 
@@ -74,31 +79,33 @@ type ComplexityParamStr = String
 
 type Age = Int
 
+type OpaqueFullClause cmp = FullClause cmp (At Nom Opaque)
 
-data ClausesClauseSet = CCS{queuesByComplexity :: Map ClauseComplexity (Queue (FullClause, Age)),
-                            clauseDataByAge    :: Map Age (ClauseId, ClauseComplexity),   -- can't use IntMap because it lacks findMin-related functions!
-                            clauseDataById     :: IntMap  (Age, ClauseComplexity),
-                            nextTimestamp      :: Age,
-                            complexityOf       :: FullClause -> ClauseComplexity}
+data ClausesClauseSet cmp = CCS{queuesByComplexity :: Map ClauseComplexity (Queue (OpaqueFullClause cmp, Age)),
+                                clauseDataByAge    :: Map Age (ClauseId, ClauseComplexity),   -- can't use IntMap because it lacks findMin-related functions!
+                                clauseDataById     :: IntMap  (Age, ClauseComplexity),
+                                nextTimestamp      :: Age,
+                                complexityOf       :: OpaqueFullClause cmp -> ClauseComplexity}
 
-instance Show ClausesClauseSet where
-    show  ccs = (commaSeparateHdr "Clauses: { " (asFullClauseList ccs)) ++ " }"
+instance IsOrdering cmp => Show (ClausesClauseSet cmp) where
+    show  ccs = (commaSeparateHdr "Clauses: { " show_clauses) ++ " }"
+        where show_clauses = map (ShowRight . showPretty) $ asFullClauseList ccs
 
-asFullClauseList :: ClausesClauseSet -> [FullClause]
+asFullClauseList :: ClausesClauseSet cmp -> [OpaqueFullClause cmp]
 asFullClauseList = map fst . concatMap queueToList  . Map.elems . queuesByComplexity
 
 
-newSet :: ComplexityParamStr -> ClausesClauseSet
+newSet :: IsOrdering cmp => ComplexityParamStr -> ClausesClauseSet cmp
 newSet p = CCS{queuesByComplexity = Map.empty,
                clauseDataByAge    = Map.empty,
                clauseDataById     = IMap.empty,
                nextTimestamp      = 0,
                complexityOf       = buildComplexity p}
 
-add :: FullClause -> ClausesClauseSet -> ClausesClauseSet
+add :: FullClause cmp (At Nom Opaque) -> ClausesClauseSet cmp -> ClausesClauseSet cmp
 add cl ccs = ccs{queuesByComplexity = adjustOrInsert addCl c newQueue qbc,
                  clauseDataByAge    = Map.insert ts (clId, c) dba,
-                 clauseDataById     = IMap.insert (clauseId cl) (ts, c) dbi,
+                 clauseDataById     = IMap.insert (clauseIdToInt . clauseId $ cl) (ts, c) dbi,
                  nextTimestamp      = ts + 1}
         where addCl    = flip addToQueue (cl, ts)
               c        = complexityOf ccs cl
@@ -110,7 +117,7 @@ add cl ccs = ccs{queuesByComplexity = adjustOrInsert addCl c newQueue qbc,
               clId     = clauseId cl
 
 
-minView :: ClausesClauseSet -> Maybe (FullClause, ClausesClauseSet)
+minView :: ClausesClauseSet cmp -> Maybe (FullClause cmp (At Nom Opaque), ClausesClauseSet cmp)
 minView ccs = do
                 guard (not . isEmpty $ ccs)
                 --
@@ -122,7 +129,7 @@ minView ccs = do
                 ((minCl, age),  q') <- deQueue q
                 --
                 let ccs' = ccs{clauseDataByAge = Map.delete age cba,
-                               clauseDataById  = IMap.delete (clauseId minCl) cbi}
+                               clauseDataById  = IMap.delete (clauseIdToInt . clauseId $ minCl) cbi}
                 --
                 if queueIsEmpty q'
                   then return $! (minCl, ccs'{queuesByComplexity = qbc'})
@@ -130,7 +137,7 @@ minView ccs = do
 
 
 
-oldView :: ClausesClauseSet -> Maybe (FullClause, ClausesClauseSet)
+oldView :: ClausesClauseSet cmp -> Maybe (FullClause cmp (At Nom Opaque), ClausesClauseSet cmp)
 oldView ccs = do
                 guard (not . isEmpty $ ccs)
                 --
@@ -143,7 +150,7 @@ oldView ccs = do
                 ((oldCl,_), q')    <- deQueue q
                 --
                 let ccs' = ccs{clauseDataByAge = cba',
-                               clauseDataById  = IMap.delete i cbi}
+                               clauseDataById  = IMap.delete (clauseIdToInt i) cbi}
                 if queueIsEmpty q'
                     then return $! (oldCl, ccs'{queuesByComplexity = Map.delete c qbc})
                     else return $! (oldCl, ccs'{queuesByComplexity = Map.insert c q' qbc})
@@ -152,33 +159,33 @@ oldView ccs = do
 queueIsEmpty :: Queue a -> Bool
 queueIsEmpty = null . queueToList
 
-removeUpdate :: ClauseId -> Queue (FullClause, Age) -> Maybe (Queue (FullClause, Age))
+removeUpdate :: ClauseId -> Queue (OpaqueFullClause cmp, Age) -> Maybe (Queue (OpaqueFullClause cmp, Age))
 removeUpdate clId q =
     do
         let newList = filterFirst ((clId ==) . clauseId . fst) . queueToList $ q
         guard (not . null $ newList)
         return $ listToQueue newList
 
-removeById :: ClauseId -> ClausesClauseSet -> ClausesClauseSet
+removeById :: ClauseId -> ClausesClauseSet cmp -> ClausesClauseSet cmp
 removeById clId ccs = ccs{queuesByComplexity = qbc',
                           clauseDataByAge    = cba',
                           clauseDataById     = cbi'}
-    where mac  = IMap.lookup clId cbi
+    where mac  = IMap.lookup (clauseIdToInt clId) cbi
           cba  = clauseDataByAge ccs
           cba' = maybe cba (\(a,_) -> Map.delete a cba) mac
           cbi  = clauseDataById ccs
-          cbi' = IMap.delete clId cbi
+          cbi' = IMap.delete (clauseIdToInt clId) cbi
           qbc  = queuesByComplexity ccs
           qbc' = maybe qbc (\(_,c) -> Map.update (removeUpdate clId) c qbc) mac
 
-containsClause :: ClauseId -> ClausesClauseSet -> Bool
-containsClause clId = IMap.member clId . clauseDataById
+containsClause :: ClauseId -> ClausesClauseSet cmp -> Bool
+containsClause clId = IMap.member (clauseIdToInt clId) . clauseDataById
 
-isEmpty :: ClausesClauseSet -> Bool
+isEmpty :: ClausesClauseSet cmp -> Bool
 isEmpty = IMap.null . clauseDataById
 
 
-size :: ClausesClauseSet -> Int
+size :: ClausesClauseSet cmp -> Int
 size = IMap.size . clauseDataById
 
 
@@ -211,29 +218,37 @@ size = IMap.size . clauseDataById
 
   returns the ClauseComplexity of c parameterized by p.
 -}
-buildComplexity :: ComplexityParamStr -> FullClause -> ClauseComplexity
+buildComplexity :: IsOrdering cmp => ComplexityParamStr -> FullClause cmp (At Nom Opaque) -> ClauseComplexity
 buildComplexity p c = map c2v p
            where c2v 's' = C.size c
-                 c2v 'v' = foldl' (flip $ (+) . countAtoms) 0 (C.toFormulaList c)
-                 c2v 'V' = countAtoms distF
-                 c2v 'd' = foldl' (flip $ max . formulaDepth) 0 (C.toFormulaList c)
-                 c2v 'D' = formulaDepth  distF
-                 c2v 'l' = foldl' (flip $ max . level . prefix) 0 (C.toFormulaList c)
-                 c2v 'L' = (level . prefix) distF
-                 c2v 'M' = if (isAComplexDia . family $ distF)
-                               then 1
-                               else 0
-                 c2v 'B' = if ( isABox . family $ distF )
-                                then 1
-                                else 0
-                 c2v _   = error "Error in string specifying order for selection of given clause\n."
+                 c2v 'v' = foldl' (flip $ (+) . countAtoms . unNNF) 0 (C.toFormulaList c)
+                 c2v 'V' = countAtoms .unNNF $ distF
+                 c2v 'd' = foldl' (flip $ max . formulaDepth . unNNF) 0 (C.toFormulaList c)
+                 c2v 'D' = formulaDepth .unNNF $ distF
+                 c2v 'l' = foldl' (flip $ max . level . symbol . label) 0 (C.toFormulaList c)
+                 c2v 'L' = (level . symbol . label) distF
+                 c2v 'M' = doCaseF distF (defaultIs (const 0)){atDiamF = const 1}
+                 c2v 'B' = doCaseF distF (defaultIs (const 0)){atBoxF  = const 1}
+                 c2v _   = error "Error in string specifying order for selection of given clause."
                  distF   = distFormula c
+
+countAtoms :: Formula nom prop rel var -> Int
+countAtoms (Prop _) = 1
+countAtoms (Nom  _) = 1
+countAtoms (SVar _) = 1
+countAtoms  f       = composeFold 0 (+) countAtoms f
+
+formulaDepth :: Formula nom prop rel var -> Int
+formulaDepth (Diam _ f) = 1 + formulaDepth f
+formulaDepth (Box  _ f) = 1 + formulaDepth f
+formulaDepth  f         = composeFold 0 max formulaDepth f
+
 
 -----------------------------------------------------
 -- QuickCheck stuff
 -----------------------------------------------------
 
-prop_sameAsRefImpl :: RandomComplexityStr -> [TestAction] -> Bool
+prop_sameAsRefImpl :: RandomComplexityStr -> [TestAction Adm4Test] -> Bool
 prop_sameAsRefImpl rcs actions = resultsCCS == resultsL &&
                                  sort (asFullClauseList ccs) == sort (asFullClauseListL ref)
     where compl       = unRCS rcs
@@ -244,39 +259,45 @@ newtype RandomComplexityStr = RCS{unRCS:: ComplexityParamStr} deriving Show
 
 instance Arbitrary RandomComplexityStr where
     arbitrary   = liftM RCS $ sized (\n -> sequence . replicate n $ elements "svVdDlLMB")
-    coarbitrary = undefined
+    coarbitrary = coarbitrary . map fromEnum . unRCS
 
-data TestAction = Add FullClause
-                | MinView
-                | OldView
-                | Remove Int
-                | IsEmpty
-                | Size
-                deriving Show
+data TestAction cmp = Add (OpaqueFullClause cmp)
+                    | MinView
+                    | OldView
+                    | Remove ClauseId
+                    | IsEmpty
+                    | Size
+                   deriving Show
 
-instance Arbitrary TestAction where
-    arbitrary = oneof [liftM Add arbitrary,
+instance IsOrdering cmp => Arbitrary (TestAction cmp) where
+    arbitrary = oneof [Add    `liftM` arbitrary,
                        return MinView,
                        return OldView,
-                       liftM Remove arbitrary,
+                       Remove `liftM` arbitrary,
                        return IsEmpty,
                        return Size]
-    coarbitrary = undefined
+    --
+    coarbitrary (Add cl)   = variant 0 . coarbitrary cl
+    coarbitrary  MinView   = variant 1
+    coarbitrary  OldView   = variant 2
+    coarbitrary (Remove i) = variant 3 . coarbitrary i
+    coarbitrary  IsEmpty   = variant 4
+    coarbitrary  Size      = variant 5
 
-data ActionResult = Void
-                    | V (Maybe FullClause)
-                    | B Bool
-                    | I Int
-                    deriving(Eq, Show)
+data ActionResult cmp = Void
+                       | V (Maybe (OpaqueFullClause cmp))
+                       | B Bool
+                       | I Int
+                       deriving(Eq, Show)
 
-runView :: (a -> Maybe (FullClause, a)) -> State a (Maybe FullClause)
+runView :: (a -> Maybe (OpaqueFullClause cmp, a)) -> State a (Maybe (OpaqueFullClause cmp))
 runView f = do
               cs <- get
               case f cs of
                   Nothing       -> return Nothing
                   Just (c, cs') -> put cs' >> return (Just c)
 
-action :: TestAction -> State ClausesClauseSet ActionResult
+action :: TestAction cmp -> State (ClausesClauseSet cmp) (ActionResult cmp)
 action (Add cl)   = do
                         b <- gets (containsClause $ clauseId cl)
                         when (not b) $ do
@@ -290,44 +311,44 @@ action  IsEmpty   = gets isEmpty          >>= return . B
 action  Size      = gets size             >>= return . I
 
 
-runActions :: (TestAction -> State a ActionResult) -> [TestAction] -> a -> ([ActionResult], a)
+runActions :: (TestAction cmp -> State a (ActionResult cmp)) -> [TestAction cmp] -> a -> ([ActionResult cmp], a)
 runActions f as = runState (mapM f as)
 
 
 {- Inefficient reference implementation based on a list;
    used to quickCheck functionality -}
 
-type RefImpl = (FullClause -> ClauseComplexity, [(ClauseComplexity, Order, FullClause)])
+type RefImpl cmp = (OpaqueFullClause cmp -> ClauseComplexity, [(ClauseComplexity, Order, OpaqueFullClause cmp)])
 type Order = Int
 
-newSetL :: ComplexityParamStr -> RefImpl
+newSetL :: IsOrdering cmp => ComplexityParamStr -> RefImpl cmp
 newSetL s = (buildComplexity s, [])
 
-addL :: FullClause -> RefImpl -> RefImpl
+addL :: IsOrdering cmp => OpaqueFullClause cmp -> RefImpl cmp -> RefImpl cmp
 addL cl (f, xs) = (f, insert (f cl, newer + 1, cl) xs)
     where newer = foldl' (flip $ max . snd2) 0 xs
 
-minViewL :: RefImpl -> Maybe (FullClause, RefImpl)
+minViewL :: RefImpl cmp -> Maybe (OpaqueFullClause cmp, RefImpl cmp)
 minViewL (_, [])     = Nothing
 minViewL (f, (x:xs)) = Just (thr2 x, (f, xs))
 
-oldViewL :: RefImpl -> Maybe (FullClause, RefImpl)
+oldViewL :: IsOrdering cmp => RefImpl cmp -> Maybe (OpaqueFullClause cmp, RefImpl cmp)
 oldViewL (_, []) = Nothing
 oldViewL (f, xs) = let (x:_') = sortBy (compareUsing snd2) xs in Just (thr2 x, (f, delete x xs))
 
-removeByIdL :: ClauseId -> RefImpl -> RefImpl
+removeByIdL :: ClauseId -> RefImpl cmp -> RefImpl cmp
 removeByIdL clId (f, xs) = (f, (filter ((clId /=) . clauseId . thr2) xs))
 
-isEmptyL :: RefImpl -> Bool
+isEmptyL :: RefImpl cmp -> Bool
 isEmptyL (_, xs) = null xs
 
-sizeL :: RefImpl -> Int
+sizeL :: RefImpl cmp -> Int
 sizeL (_, xs) = length xs
 
-asFullClauseListL :: RefImpl -> [FullClause]
+asFullClauseListL :: RefImpl cmp -> [OpaqueFullClause cmp]
 asFullClauseListL (_, xs) = map thr2 xs
 
-containsClauseL :: ClauseId -> RefImpl -> Bool
+containsClauseL :: ClauseId -> RefImpl cmp -> Bool
 containsClauseL clId (_, xs) = clId `elem` map (clauseId . thr2) xs
 
 snd2 :: (a, b, c) -> b
@@ -336,7 +357,7 @@ snd2 (_, x, _)  = x
 thr2 :: (a, b, c) -> c
 thr2 (_, _, x)  = x
 
-actionL :: TestAction -> State RefImpl ActionResult
+actionL :: IsOrdering cmp => TestAction cmp -> State (RefImpl cmp) (ActionResult cmp)
 actionL (Add cl)   = do
                         b <- gets (containsClauseL $ clauseId cl)
                         when (not b) $ do

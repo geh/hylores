@@ -140,3 +140,8 @@ printCommaSeparateHdr hdr l = do
 showListWith :: (a -> ShowS) -> ShowS -> [a] -> ShowS -> ShowS
 showListWith f open xs close = open . commaSep xs . close
     where commaSep = foldr1 (.) . intersperse (showString ", ") . map f
+
+data ShowRight = ShowRight String
+
+instance Show ShowRight where
+    show (ShowRight s) = s

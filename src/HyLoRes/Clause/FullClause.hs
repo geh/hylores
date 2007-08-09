@@ -32,6 +32,7 @@ module HyLoRes.Clause.FullClause(FullClause, ClauseId, IFormula,
                                  clauseId, toIFormulaList,
                                  selectedFormula, distFormula,
                                  showPretty,
+                                 clauseIdToInt,
                                  --
                                  prop_read_ClauseId,
                                  prop_read_FullClause,
@@ -73,7 +74,7 @@ data FullClause cmp dist = FullClause {clauseId       :: ClauseId,
                                        toBasicClause  :: BasicClause cmp,
                                        toIFormulaList :: [IFormula]}
 
-newtype ClauseId = ClauseId Int deriving(Eq, Ord, Num, Arbitrary)
+newtype ClauseId = ClauseId{clauseIdToInt :: Int} deriving(Eq, Ord, Num, Arbitrary)
 
 instance Show ClauseId where
     showsPrec _ (ClauseId i) = showChar 'C' . shows i
