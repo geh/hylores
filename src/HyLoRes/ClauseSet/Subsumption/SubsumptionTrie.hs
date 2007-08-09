@@ -36,8 +36,8 @@ import Data.List(sort, nub)
 
 import Test.QuickCheck(Arbitrary(..), Property, classify)
 
-import HyLoRes.Formula.Rep(IFormula)
-import HyLoRes.Clause.FullClause(FullClause, toIFormulaList)
+import HyLoRes.Formula.Rep ( IFormula )
+import HyLoRes.Clause.FullClause( FullClause, toIFormulaList )
 
 data SubsumptionTrie = Nil
                      | Node{val   :: !IFormula,
@@ -56,10 +56,10 @@ instance Show SubsumptionTrie where
 empty :: SubsumptionTrie
 empty = Nil
 
-add :: FullClause -> SubsumptionTrie -> SubsumptionTrie
+add :: FullClause cmp f -> SubsumptionTrie -> SubsumptionTrie
 add = addSortedList . asSortedList
 
-asSortedList :: FullClause -> [IFormula]
+asSortedList :: FullClause cmp f -> [IFormula]
 asSortedList = sort . toIFormulaList
 
 addSortedList :: [IFormula] -> SubsumptionTrie -> SubsumptionTrie
@@ -72,7 +72,7 @@ addSortedList l@(x:xs) st  = case compare x (val st) of
                                LT -> st{left  = addSortedList l  (left  st)}
                                GT -> st{right = addSortedList l  (right st)}
 
-subsumes :: SubsumptionTrie -> FullClause -> Bool
+subsumes :: SubsumptionTrie -> FullClause cmp f -> Bool
 subsumes st  = subsumesSL st . asSortedList
 
 subsumesSL :: SubsumptionTrie -> [IFormula] -> Bool
