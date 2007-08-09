@@ -58,7 +58,9 @@ import Data.IntMap(IntMap)
 import qualified Data.IntMap as IMap(empty, insert, delete,
                                      lookup, member, null, size)
 
-import Data.Queue(Queue, addToQueue, deQueue, listToQueue, queueToList)
+import Data.Sequence                  ( Seq, (|>), ViewL(..) )
+import qualified Data.Sequence as Seq ( viewl, singleton, null, fromList )
+import Data.Foldable                  ( toList )
 
 import HyLoRes.Util ( ShowRight(..), commaSeparateHdr, compareUsing, adjustOrInsert, filterFirst )
 
@@ -81,7 +83,7 @@ type Age = Int
 
 type OpaqueFullClause cmp = FullClause cmp (At Nom Opaque)
 
-data ClausesClauseSet cmp = CCS{queuesByComplexity :: Map ClauseComplexity (Queue (OpaqueFullClause cmp, Age)),
+data ClausesClauseSet cmp = CCS{queuesByComplexity :: Map ClauseComplexity (Seq (OpaqueFullClause cmp, Age)),
                                 clauseDataByAge    :: Map Age (ClauseId, ClauseComplexity),   -- can't use IntMap because it lacks findMin-related functions!
                                 clauseDataById     :: IntMap  (Age, ClauseComplexity),
                                 nextTimestamp      :: Age,
@@ -92,7 +94,7 @@ instance IsOrdering cmp => Show (ClausesClauseSet cmp) where
         where show_clauses = map (ShowRight . showPretty) $ asFullClauseList ccs
 
 asFullClauseList :: ClausesClauseSet cmp -> [OpaqueFullClause cmp]
-asFullClauseList = map fst . concatMap queueToList  . Map.elems . queuesByComplexity
+asFullClauseList = map fst . concatMap toList  . Map.elems . queuesByComplexity
 
 
 newSet :: IsOrdering cmp => ComplexityParamStr -> ClausesClauseSet cmp
@@ -107,9 +109,9 @@ add cl ccs = ccs{queuesByComplexity = adjustOrInsert addCl c newQueue qbc,
                  clauseDataByAge    = Map.insert ts (clId, c) dba,
                  clauseDataById     = IMap.insert (clauseIdToInt . clauseId $ cl) (ts, c) dbi,
                  nextTimestamp      = ts + 1}
-        where addCl    = flip addToQueue (cl, ts)
+        where addCl    = (|> (cl, ts))
               c        = complexityOf ccs cl
-              newQueue = listToQueue [(cl, ts)]
+              newQueue = Seq.singleton (cl, ts)
               qbc      = queuesByComplexity ccs
               dba      = clauseDataByAge ccs
               dbi      = clauseDataById ccs
@@ -126,12 +128,12 @@ minView ccs = do
                 let cbi = clauseDataById ccs
                 --
                 ((_, q), qbc')      <- return $! Map.deleteFindMin qbc
-                ((minCl, age),  q') <- deQueue q
+                (minCl, age) :<  q' <- return $! Seq.viewl q
                 --
                 let ccs' = ccs{clauseDataByAge = Map.delete age cba,
                                clauseDataById  = IMap.delete (clauseIdToInt . clauseId $ minCl) cbi}
                 --
-                if queueIsEmpty q'
+                if Seq.null q'
                   then return $! (minCl, ccs'{queuesByComplexity = qbc'})
                   else return $! (minCl, ccs'{queuesByComplexity = Map.updateMin (const (Just q')) qbc})
 
@@ -147,24 +149,21 @@ oldView ccs = do
                 --
                 ((_, (i,c)), cba') <- return $! Map.deleteFindMin cba
                 q                  <- Map.lookup c qbc
-                ((oldCl,_), q')    <- deQueue q
+                (oldCl,_) :< q'    <- return $! Seq.viewl q
                 --
                 let ccs' = ccs{clauseDataByAge = cba',
                                clauseDataById  = IMap.delete (clauseIdToInt i) cbi}
-                if queueIsEmpty q'
+                if Seq.null q'
                     then return $! (oldCl, ccs'{queuesByComplexity = Map.delete c qbc})
                     else return $! (oldCl, ccs'{queuesByComplexity = Map.insert c q' qbc})
 
 
-queueIsEmpty :: Queue a -> Bool
-queueIsEmpty = null . queueToList
-
-removeUpdate :: ClauseId -> Queue (OpaqueFullClause cmp, Age) -> Maybe (Queue (OpaqueFullClause cmp, Age))
+removeUpdate :: ClauseId -> Seq (OpaqueFullClause cmp, Age) -> Maybe (Seq (OpaqueFullClause cmp, Age))
 removeUpdate clId q =
     do
-        let newList = filterFirst ((clId ==) . clauseId . fst) . queueToList $ q
+        let newList = filterFirst ((clId ==) . clauseId . fst) . toList $ q
         guard (not . null $ newList)
-        return $ listToQueue newList
+        return $ Seq.fromList newList
 
 removeById :: ClauseId -> ClausesClauseSet cmp -> ClausesClauseSet cmp
 removeById clId ccs = ccs{queuesByComplexity = qbc',
