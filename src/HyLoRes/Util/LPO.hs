@@ -26,47 +26,46 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module HyLoRes.Util.LPO(Term(Term), TermStruct(..),
-                        lpo_gt_ref, lpo_gt_3, lpo_gt_d, lpo_gt_4,
-                        lpo_5,
+module HyLoRes.Util.LPO(lpo_gt_ref, lpo_gt_d, lpo_gt_4, lpo_5,
                         --
-                        prop_trichotomy_gt,    prop_trichotomy,
-                        prop_irreflexive_gt,   prop_irreflexive,
-                        prop_antisymmetric_gt, prop_antisymmetric,
-                        prop_transitive_gt,    prop_transitive,
-                        prop_subformula_gt,    prop_subformula,
-                        prop_same_ordering)
+                        prop_trichotomy_lpo_gt_ref,
+                        prop_irreflexive_lpo_gt_ref,
+                        prop_antisymmetric_lpo_gt_ref,
+                        prop_transitive_lpo_gt_ref,
+                        prop_subformula_lpo_gt_ref,
+                        prop_rewrite_ordering_lpo_gt_ref,
+                        --
+                        prop_trichotomy_lpo_gt_d,
+                        prop_irreflexive_lpo_gt_d,
+                        prop_antisymmetric_lpo_gt_d,
+                        prop_transitive_lpo_gt_d,
+                        prop_subformula_lpo_gt_d,
+                        prop_rewrite_ordering_lpo_gt_d,
+                        --
+                        prop_trichotomy_lpo_gt_4,
+                        prop_irreflexive_lpo_gt_4,
+                        prop_antisymmetric_lpo_gt_4,
+                        prop_transitive_lpo_gt_4,
+                        prop_subformula_lpo_gt_4,
+                        prop_rewrite_ordering_lpo_gt_4,
+                        --
+                        prop_trichotomy_lpo_5,
+                        prop_irreflexive_lpo_5,
+                        prop_antisymmetric_lpo_5,
+                        prop_transitive_lpo_5,
+                        prop_subformula_lpo_5,
+                        prop_rewrite_ordering_lpo_5,
+                        prop_same_ordering_lpo_5)
 
 where
 
-import Test.QuickCheck
-import Control.Monad(liftM, liftM2, liftM3, liftM4, liftM5)
-import Data.List(nub)
+import Test.QuickCheck(Property)
+
 import Prelude hiding(lex)
 
-data Term sym = Term sym [Term sym]
+import HyLoRes.Util.Term(asTerm, sym, subT)
+import HyLoRes.Util.Ordering
 
-instance Show sym => Show (Term sym) where
-    showsPrec _ (Term s []) = shows s
-    showsPrec _ (Term s ts) = shows s . showString " " . showList ts
-
-instance Eq sym => Eq (Term sym) where
-    (Term f ss) == (Term g ts) = (f, ss) == (g, ts)
-
-sym :: Term s -> s
-sym (Term s _) = s
-
-subT :: Term s -> [Term s]
-subT (Term _ ss) = ss
-
-class Ord sym => TermStruct t sym | t -> sym where
-    asTerm :: t -> Term sym
-
--- This instance is used in the prop_subformula test
-instance Ord sym => TermStruct (Term sym) sym where
-    asTerm = id
-
-type LPO_GT_Impl = TermStruct t sym => t -> t -> Bool
 
 -- ====================================================================== --
 --  MANY OF THE FOLLOWING IMPLEMENTATIONS ARE BASED ON:
@@ -78,7 +77,7 @@ type LPO_GT_Impl = TermStruct t sym => t -> t -> Bool
 -- simple (and extremely inefficient) reference implementation. This
 -- roughly lpo_2 from [1]
 ------------------------------------------------------------------
-lpo_gt_ref :: LPO_GT_Impl
+lpo_gt_ref :: TermOrdering_Gt
 lpo_gt_ref t1 t2 = asTerm t1 `lpo` asTerm t2
     where lpo s t
             | (sym s) > (sym t)  && all (s `lpo`) ts              = True
@@ -93,26 +92,6 @@ lpo_gt_ref t1 t2 = asTerm t1 `lpo` asTerm t2
           lex  _       _      = error "lpo_gt_ref: Term arity differ!"
 
 -------------------------------------------------------------------
--- This is the implementation of LPO_3 from [1].
--- More realistic than lpo_ref but still exponential
-------------------------------------------------------------------
-lpo_gt_3 :: LPO_GT_Impl
-lpo_gt_3 t1 t2 = asTerm t1 `lpo` asTerm t2
-    where lpo s t
-            | (sym s) > (sym t)  && all (s `lpo`) ts    = True
-            | (sym s) == (sym t) && lexM s ss ts         = True
-            | any (\s_i -> s_i == t || s_i `lpo` t) ss  = True
-            | otherwise                                 = False
-            where ss = subT s
-                  ts = subT t
-                  --
-          lexM _  []      []     = False
-          lexM s (si:ss) (ti:ts) = if si == ti
-                                    then lexM s ss ts
-                                    else (si `lpo` ti && all (s `lpo`) ts)
-          lexM _  _       _      = error "lpo_gt_3: Term arity differs!"
-
--------------------------------------------------------------------
 -- This is the implementation of LPO in HyLoRes (prior to our
 -- reading of [1]).
 -- Observe that since we work with ground terms (and a total ordering)
@@ -122,7 +101,7 @@ lpo_gt_3 t1 t2 = asTerm t1 `lpo` asTerm t2
 -- (in fact, it is exactly the transformed version of lpo3 that is used
 -- in [1] in the presentation of lpo4) and, thus, exponential.
 ------------------------------------------------------------------
-lpo_gt_d :: LPO_GT_Impl
+lpo_gt_d :: TermOrdering_Gt
 lpo_gt_d t1 t2 = asTerm t1 `lpo` asTerm t2
     where lpo s t
             | sym s >  sym t = all (s `lpo`) ts       || any (not . (t `lpo`)) ss
@@ -143,7 +122,7 @@ lpo_gt_d t1 t2 = asTerm t1 `lpo` asTerm t2
 -- by !(t > s). It might be better to reverse it, whenever testing
 -- for equality becomes O(1)
 ------------------------------------------------------------------
-lpo_gt_4 :: LPO_GT_Impl
+lpo_gt_4 :: TermOrdering_Gt
 lpo_gt_4 t1 t2 = asTerm t1 `lpo` asTerm t2
     where lpo s t
             | sym s >  sym t = all (s `lpo`) ts
@@ -164,8 +143,6 @@ lpo_gt_4 t1 t2 = asTerm t1 `lpo` asTerm t2
 -- Full ordering
 ---------------------------------------------------------------------
 
-type LPO_Impl = TermStruct t sym => t -> t -> Ordering
-
 -------------------------------------------------------------------
 -- This is the implementation clpo5 from [1]. A polynomial version
 -- of a full-ordering based on LPO.
@@ -173,7 +150,7 @@ type LPO_Impl = TermStruct t sym => t -> t -> Ordering
 -- by !(t > s). It might be better to reverse it, whenever testing
 -- for equality becomes O(1)
 ------------------------------------------------------------------
-lpo_5 :: LPO_Impl
+lpo_5 :: TermOrdering
 lpo_5 t1 t2 = asTerm t1 `lpo` asTerm t2
     where lpo s t
             | sym s == sym t = cLMA s t (subT s) (subT t)
@@ -192,77 +169,87 @@ lpo_5 t1 t2 = asTerm t1 `lpo` asTerm t2
                             GT -> cMA s ts
                             _  -> LT
 
-flipOrd :: Ordering -> Ordering
-flipOrd EQ = EQ
-flipOrd GT = LT
-flipOrd LT = GT
-
 -------------------------------------------------------------------
 -- Testing of LPO implementations
 -------------------------------------------------------------------
 
-newtype TestSym = Sym Int deriving(Eq, Ord, Show)
+prop_trichotomy_lpo_gt_ref :: TestTerm -> TestTerm -> Bool
+prop_trichotomy_lpo_gt_ref = metaprop_trichotomy_gt lpo_gt_ref
 
-data TestTerm = F0 Int
-              | F1 Int TestTerm
-              | F2 Int TestTerm TestTerm
-              | F3 Int TestTerm TestTerm TestTerm
-              | F4 Int TestTerm TestTerm TestTerm TestTerm
-              deriving(Eq, Show)
+prop_irreflexive_lpo_gt_ref :: TestTerm -> Bool
+prop_irreflexive_lpo_gt_ref = metaprop_irreflexive_gt lpo_gt_ref
 
-instance TermStruct TestTerm TestSym where
-    asTerm (F0 i)             = Term (Sym $ 5 * i + 0) $ []
-    asTerm (F1 i t1)          = Term (Sym $ 5 * i + 1) $ [asTerm t1]
-    asTerm (F2 i t1 t2)       = Term (Sym $ 5 * i + 2) $ map asTerm [t1,t2]
-    asTerm (F3 i t1 t2 t3)    = Term (Sym $ 5 * i + 3) $ map asTerm [t1,t2,t3]
-    asTerm (F4 i t1 t2 t3 t4) = Term (Sym $ 5 * i + 4) $ map asTerm [t1,t2,t3,t4]
+prop_antisymmetric_lpo_gt_ref :: TestTerm -> TestTerm -> Bool
+prop_antisymmetric_lpo_gt_ref = metaprop_antisymmetric_gt lpo_gt_ref
 
-instance Arbitrary TestTerm where
-    arbitrary   = frequency [(40, liftM  F0 arbitrary),
-                             (40, liftM2 F1 arbitrary arbitrary),
-                             (15, liftM3 F2 arbitrary arbitrary arbitrary),
-                             (03, liftM4 F3 arbitrary arbitrary arbitrary arbitrary),
-                             (02, liftM5 F4 arbitrary arbitrary arbitrary arbitrary arbitrary)]
-    coarbitrary = undefined
+prop_transitive_lpo_gt_ref :: TestTerm -> TestTerm -> TestTerm -> Property
+prop_transitive_lpo_gt_ref = metaprop_transitive_gt lpo_gt_ref
 
-prop_trichotomy_gt :: LPO_GT_Impl -> TestTerm -> TestTerm -> Bool
-prop_trichotomy_gt ord s t = (s == t) || (s `ord` t) || (t `ord` s)
+prop_subformula_lpo_gt_ref :: TestTerm -> Bool
+prop_subformula_lpo_gt_ref = metaprop_subformula_gt lpo_gt_ref
 
-prop_trichotomy :: LPO_Impl -> TestTerm -> TestTerm -> Bool
-prop_trichotomy ord s t = (s == t) || (s `ord` t /= EQ)
+prop_rewrite_ordering_lpo_gt_ref :: Int -> TestTerm -> TestTerm -> TestTerm -> Bool
+prop_rewrite_ordering_lpo_gt_ref = metaprop_rewrite_ordering lpo_gt_ref
 
+--
 
-prop_irreflexive_gt :: LPO_GT_Impl -> TestTerm -> Bool
-prop_irreflexive_gt ord s = not (s `ord` s)
+prop_trichotomy_lpo_gt_d :: TestTerm -> TestTerm -> Bool
+prop_trichotomy_lpo_gt_d = metaprop_trichotomy_gt lpo_gt_d
 
-prop_irreflexive :: LPO_Impl -> TestTerm -> Bool
-prop_irreflexive ord s = s `ord` s == EQ
+prop_irreflexive_lpo_gt_d:: TestTerm -> Bool
+prop_irreflexive_lpo_gt_d = metaprop_irreflexive_gt lpo_gt_d
 
+prop_antisymmetric_lpo_gt_d :: TestTerm -> TestTerm -> Bool
+prop_antisymmetric_lpo_gt_d = metaprop_antisymmetric_gt lpo_gt_d
 
-prop_antisymmetric_gt :: LPO_GT_Impl -> TestTerm -> TestTerm -> Bool
-prop_antisymmetric_gt ord s t = not (s `ord` t && t `ord` s)
+prop_transitive_lpo_gt_d :: TestTerm -> TestTerm -> TestTerm -> Property
+prop_transitive_lpo_gt_d = metaprop_transitive_gt lpo_gt_d
 
-prop_antisymmetric :: LPO_Impl -> TestTerm -> TestTerm -> Bool
-prop_antisymmetric ord s t = (s `ord` t) == (flipOrd $ t `ord` s)
+prop_subformula_lpo_gt_d :: TestTerm -> Bool
+prop_subformula_lpo_gt_d = metaprop_subformula_gt lpo_gt_d
 
+prop_rewrite_ordering_lpo_gt_d :: Int -> TestTerm -> TestTerm -> TestTerm -> Bool
+prop_rewrite_ordering_lpo_gt_d = metaprop_rewrite_ordering lpo_gt_d
 
-prop_transitive_gt :: LPO_GT_Impl -> TestTerm -> TestTerm -> TestTerm -> Property
-prop_transitive_gt ord s t r = s `ord` t && t `ord` r ==> s `ord` r
+--
 
-prop_transitive :: LPO_Impl -> TestTerm -> TestTerm -> TestTerm -> Property
-prop_transitive ord s t r = s `ord` t == GT && t `ord` r == GT ==> s `ord` r == GT
+prop_trichotomy_lpo_gt_4 :: TestTerm -> TestTerm -> Bool
+prop_trichotomy_lpo_gt_4 = metaprop_trichotomy_gt lpo_gt_4
 
+prop_irreflexive_lpo_gt_4 :: TestTerm -> Bool
+prop_irreflexive_lpo_gt_4 = metaprop_irreflexive_gt lpo_gt_4
 
-prop_subformula_gt :: LPO_GT_Impl -> TestTerm -> Bool
-prop_subformula_gt ord s = all ((asTerm s) `ord`) (nub $ properSubformulas (asTerm s))
-    where properSubformulas t = (subT t) ++ (concatMap properSubformulas (subT t))
+prop_antisymmetric_lpo_gt_4 :: TestTerm -> TestTerm -> Bool
+prop_antisymmetric_lpo_gt_4 = metaprop_antisymmetric_gt lpo_gt_4
 
-prop_subformula :: LPO_Impl -> TestTerm -> Bool
-prop_subformula ord s = all (GT ==) . map ((asTerm s) `ord`) . nub $ properSubformulas (asTerm s)
-    where properSubformulas t = (subT t) ++ (concatMap properSubformulas (subT t))
+prop_transitive_lpo_gt_4 :: TestTerm -> TestTerm -> TestTerm -> Property
+prop_transitive_lpo_gt_4 = metaprop_transitive_gt lpo_gt_4
 
-prop_same_ordering :: LPO_GT_Impl -> LPO_Impl -> TestTerm -> TestTerm ->Bool
-prop_same_ordering ord_gt ord s t = case s `ord` t of
-                                      EQ -> s == t
-                                      GT -> s `ord_gt` t
-                                      LT -> t `ord_gt` s
+prop_subformula_lpo_gt_4 :: TestTerm -> Bool
+prop_subformula_lpo_gt_4 = metaprop_subformula_gt lpo_gt_4
+
+prop_rewrite_ordering_lpo_gt_4 :: Int -> TestTerm -> TestTerm -> TestTerm -> Bool
+prop_rewrite_ordering_lpo_gt_4 = metaprop_rewrite_ordering lpo_gt_4
+
+--
+
+prop_trichotomy_lpo_5 :: TestTerm -> TestTerm -> Bool
+prop_trichotomy_lpo_5 = metaprop_trichotomy lpo_5
+
+prop_irreflexive_lpo_5 :: TestTerm -> Bool
+prop_irreflexive_lpo_5 = metaprop_irreflexive lpo_5
+
+prop_antisymmetric_lpo_5 :: TestTerm -> TestTerm -> Bool
+prop_antisymmetric_lpo_5 = metaprop_antisymmetric lpo_5
+
+prop_transitive_lpo_5 :: TestTerm -> TestTerm -> TestTerm -> Property
+prop_transitive_lpo_5 = metaprop_transitive lpo_5
+
+prop_subformula_lpo_5 :: TestTerm -> Bool
+prop_subformula_lpo_5 = metaprop_subformula lpo_5
+
+prop_rewrite_ordering_lpo_5 :: Int -> TestTerm -> TestTerm -> TestTerm -> Bool
+prop_rewrite_ordering_lpo_5 = metaprop_rewrite_ordering lpo_5
+
+prop_same_ordering_lpo_5 :: TestTerm -> TestTerm ->Bool
+prop_same_ordering_lpo_5 = metaprop_same_ordering lpo_gt_ref lpo_5

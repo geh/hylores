@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fglasgow-exts #-}
 ----------------------------------------------------
 --                                                --
 -- HyLoRes.Formula.Rep:                           --
@@ -44,7 +45,7 @@ module HyLoRes.Formula.Rep (
     buildFromList,
 
     -- QuickCheck testcases
-    prop_indexesDontChange, prop_negLiteralsAreNeg, prop_ZeroNotAllowedAsVal
+    prop_indexesDontChange, prop_negPropsAreNeg, prop_negNomsAreNeg, prop_zeroNotAllowedAsVal
 )
 
 where
@@ -54,44 +55,47 @@ import Data.Maybe(fromJust, fromMaybe)
 import Data.Map(Map)
 import qualified Data.Map as Map(empty, lookup, size)
 
-import Control.Monad.State(State(..))
+import Control.Monad.State(State(..), liftM)
 
 import HyLoRes.Util(($.), insertLookup)
 
-import HyLoRes.Formula(Formula, neg, family, atFormula, atFormulaList)
-import HyLoRes.Formula.Family(isAtNegLit)
+import HyLoRes.Formula ( AtFormula, Formula, At, Nom, Prop, Neg, IsOrdering,
+                         asAtFormula, neg,
+                         doCase, defaultIs, AtFormulaCases(..) )
 
-import Test.QuickCheck(forAll, (==>))
-import qualified Test.QuickCheck(Property)
+import HyLoRes.Test.AdmOrdering( Adm4Test )
 
 
 {- Index to a Formula -}
-type IFormula = Int
+newtype IFormula = IF Int deriving (Eq, Ord, Show, Read, Num)
 
-newtype FormRep = FormRep (Map Formula IFormula) deriving Show
+newtype FormRep cmp = FormRep (Map (AtFormula cmp) IFormula) deriving Show
 
-emptyFR :: FormRep
+emptyFR :: FormRep cmp
 emptyFR = FormRep Map.empty
 
-insertInRepIdx :: FormRep -> Formula -> (IFormula, FormRep)
+insertInRepIdx :: IsOrdering cmp => FormRep cmp -> AtFormula cmp -> (IFormula, FormRep cmp)
 insertInRepIdx (FormRep m) f = (properVal, FormRep newMap)
     where (valInMap, newMap)   = insertLookup properF aNewVal m
-          aNewVal              = Map.size m + 1  -- 0 is an illegal value, for 0 == (negate 0)
+          aNewVal              = IF $ Map.size m + 1  -- 0 is an illegal value, for 0 == (negate 0)
           val                  = fromMaybe aNewVal valInMap
-          (properF, properVal) = if isAtNegLit . family $ f
+          (properF, properVal) = if isAtNegLit f
                                    then (neg f, negate val)
                                    else (    f,        val)
 
-insertInRep :: FormRep -> Formula -> FormRep
+isAtNegLit :: AtFormula cmp -> Bool
+isAtNegLit f = doCase f (defaultIs (const False)){atNegProp = const True,
+                                                  atNegNom  = const True}
+
+insertInRep :: IsOrdering cmp => FormRep cmp -> AtFormula cmp -> FormRep cmp
 insertInRep = snd $. insertInRepIdx
 
-lookupIndex :: FormRep -> Formula -> Maybe IFormula
+lookupIndex :: IsOrdering cmp => FormRep cmp -> AtFormula cmp -> Maybe IFormula
 lookupIndex (FormRep m) f
-    | isAtNegLit . family $ f = do n <- Map.lookup (neg f) m
-                                   return (negate n)
-    | otherwise               = Map.lookup f m
+    | isAtNegLit f = negate `liftM` Map.lookup (neg f) m
+    | otherwise    = Map.lookup f m
 
-getIndex :: FormRep -> Formula -> IFormula
+getIndex :: IsOrdering cmp => FormRep cmp -> AtFormula cmp -> IFormula
 getIndex = fromJust $. lookupIndex
 
 
@@ -99,22 +103,29 @@ getIndex = fromJust $. lookupIndex
 -- QuickCheck stuff
 -------------------------------------------------------------------------------
 
-buildFromList :: [Formula] -> ([IFormula], FormRep)
+buildFromList :: [AtFormula Adm4Test] -> ([IFormula], FormRep Adm4Test)
 buildFromList xs = runState allInserts emptyFR
     where allInserts = mapM (State . flip insertInRepIdx) xs
 
-prop_indexesDontChange :: Test.QuickCheck.Property
-prop_indexesDontChange = forAll atFormulaList $ \fs -> testProp fs
-    where testProp fs = map (getIndex afterManyInsertions) severalCopiesOfFs == indexes
-              where (indexes, afterManyInsertions) = buildFromList severalCopiesOfFs
-                    severalCopiesOfFs              = concat . take 5 $ repeat fs
+prop_indexesDontChange :: [AtFormula Adm4Test] -> Bool
+prop_indexesDontChange fs = map (getIndex afterManyInsertions) severalCopiesOfFs == indexes
+    where severalCopiesOfFs              = concat . take 5 $ repeat fs
+          (indexes, afterManyInsertions) = buildFromList severalCopiesOfFs
 
-prop_negLiteralsAreNeg :: Test.QuickCheck.Property
-prop_negLiteralsAreNeg = forAll atFormula $ \f -> isLit f ==> testProp f
-    where isLit    f = (isAtNegLit . family $ f) || (isAtNegLit . family . neg $ f)
-          testProp f = (getIndex rep f) == (negate $ getIndex rep (neg f))
-              where rep = (insertInRep emptyFR f)
 
-prop_ZeroNotAllowedAsVal :: Test.QuickCheck.Property
-prop_ZeroNotAllowedAsVal = forAll atFormulaList $ \fs -> all (/= 0) (iFormulasFor fs)
+prop_negPropsAreNeg :: Formula Adm4Test (At Nom (Neg Prop)) -> Bool
+prop_negPropsAreNeg f =  idx_f < 0 && idx_neg_f == negate idx_f
+    where rep       = insertInRep emptyFR (asAtFormula f)
+          idx_f     = getIndex rep (asAtFormula f)
+          idx_neg_f = getIndex rep (asAtFormula . neg $ f)
+
+prop_negNomsAreNeg :: Formula Adm4Test (At Nom (Neg Nom)) -> Bool
+prop_negNomsAreNeg f =  idx_f < 0 && idx_neg_f == negate idx_f
+    where rep       = insertInRep emptyFR (asAtFormula f)
+          idx_f     = getIndex rep (asAtFormula f)
+          idx_neg_f = getIndex rep (asAtFormula . neg $ f)
+
+
+prop_zeroNotAllowedAsVal :: [AtFormula Adm4Test] -> Bool
+prop_zeroNotAllowedAsVal fs = all (/= 0) (iFormulasFor fs)
     where iFormulasFor = fst . buildFromList

@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fglasgow-exts #-}
 ----------------------------------------------------
 --                                                --
 -- HyLoRes.Clause:                                --
@@ -25,17 +26,17 @@ USA.
 
 module HyLoRes.Clause(Clause(..)) where
 
-import HyLoRes.Formula(Formula)
+import HyLoRes.Formula(AtFormula, IsOrdering)
 
-class Clause c where
+class IsOrdering cmp => Clause c cmp | c -> cmp where
     isEmpty     :: c -> Bool
     size        :: c -> Int
 
-    contains    :: c -> Formula -> Bool
+    contains    :: c -> AtFormula cmp -> Bool
     subset      :: c -> c -> Bool
     subsetEq    :: c -> c -> Bool
 
-    maxFormula  :: c -> Formula -- precondition: not . isEmpty
+    maxFormula  :: c -> AtFormula cmp -- precondition: not . isEmpty
 
-    toFormulaList    :: c -> [Formula]
-    toAscFormulaList :: c -> [Formula]
+    toFormulaList    :: c -> [AtFormula cmp]
+    toAscFormulaList :: c -> [AtFormula cmp]

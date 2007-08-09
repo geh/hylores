@@ -28,123 +28,195 @@ USA.
 -}
 
 module HyLoRes.Clause.FullClause(FullClause, ClauseId, IFormula,
-                                 makeFullClause,
+                                 makeFullClause, doCase,
                                  clauseId, toIFormulaList,
-                                 selectedFormula, distFormula, splitByDist,
+                                 selectedFormula, distFormula,
+                                 showPretty,
                                  --
-                                 SelFunc,
-                                 selFunc,
-                                 nil,         -- (fast) nil selection function
-                                 firstMatch,  -- makes a selection function given some boolean criteria)
-)
+                                 prop_read_ClauseId,
+                                 prop_read_FullClause,
+                                 prop_selIsSelectable)
 
 where
 
-import Test.QuickCheck(Arbitrary(..))
+import Test.QuickCheck ( Arbitrary(..), sized, elements )
 
-import Data.List(foldl')
-import Data.Maybe(fromMaybe)
+import Data.List ( foldl' )
+import Data.Maybe( fromMaybe, isJust )
 
-import HyLoRes.Util(compareUsing, showListWith)
+import Text.Read                    ( Read(..), get, lift, (+++) )
+import Text.ParserCombinators.ReadP ( char, string, (<++) )
 
-import HyLoRes.Formula(Formula)
+import Control.Monad ( liftM, liftM2, guard )
+
+import HyLoRes.Util( compareUsing, showListWith )
+
+import HyLoRes.Formula( AtFormula, Formula, IsOrdering, At, Nom, Box, Opaque, asAtFormula,
+                        AtFormulaCases(..) )
+import qualified HyLoRes.Formula as F ( doCase )
+
+
 import HyLoRes.Clause(Clause(..))
-import HyLoRes.Clause.BasicClause(BasicClause, delete)
+import HyLoRes.Clause.BasicClause(BasicClause, delete, fromList, singletonClause)
 
+import HyLoRes.Clause.SelFunction( SelFunc, isSelectable, nil )
 
 import HyLoRes.Formula.Rep(IFormula, FormRep, getIndex, insertInRep, emptyFR)
 
-data FullClause = FullClause {clauseId         :: ClauseId,
-                              toBasicClause    :: BasicClause,
-                              cachedMaxFormula :: Formula,
-                              selectedFormula  :: Maybe Formula,
-                              toIFormulaList   :: [IFormula]}
+import HyLoRes.Test.AdmOrdering ( Adm4Test )
 
-type ClauseId = Int
 
-instance Eq FullClause where
+data FullClause cmp dist = FullClause {clauseId       :: ClauseId,
+                                       distFormula    :: Formula cmp dist,
+                                       wasSelected    :: Bool,
+                                       restOfClause   :: BasicClause cmp,
+                                       toBasicClause  :: BasicClause cmp,
+                                       toIFormulaList :: [IFormula]}
+
+newtype ClauseId = ClauseId Int deriving(Eq, Ord, Num, Arbitrary)
+
+instance Show ClauseId where
+    showsPrec _ (ClauseId i) = showChar 'C' . shows i
+
+instance Read ClauseId where
+    readPrec = do 'C' <- get; ClauseId `liftM` readPrec
+
+instance IsOrdering cmp => Eq (FullClause cmp dist) where
     c1 == c2 = (toBasicClause c1) == (toBasicClause c2)
 
-instance Ord FullClause where
+instance IsOrdering cmp => Ord (FullClause cmp dist) where
     compare = compareUsing toBasicClause
 
-instance Show FullClause where
-    showsPrec _ cl = showChar 'C' . shows (clauseId cl) . showString ": " .
-                     showListWith showF (showChar '{') (toAscFormulaList cl) (showChar '}')
-        where showF    f = shows f . maxDecor f . selDecor f
-              maxDecor f = if f == maxFormula cl then showChar '+' else id
-              selDecor f = if (Just f) == selectedFormula cl then showChar '*' else id
+instance IsOrdering cmp => Show (FullClause cmp (At Nom f)) where
+    showsPrec _ = showsFC True
+
+showPretty :: IsOrdering cmp => FullClause cmp (At Nom f) -> String
+showPretty cl = showsFC False cl []
+
+showsFC :: IsOrdering cmp => Bool -> FullClause cmp (At Nom f) -> ShowS
+showsFC includeIFormulas cl = shows (clauseId cl) . showString ": " .
+                              showListWith showF (showChar '{') (toAscFormulaList cl) (showChar '}') .
+                              if includeIFormulas
+                                then showChar '-' . shows (toIFormulaList cl)
+                                else id
+    where showF    f = shows f . maxDecor f . if wasSelected cl then selDecor f else id
+          maxDecor f = if f == max_f then showChar '+' else id
+          selDecor f = if f == (asAtFormula . distFormula) cl then showChar '*' else id
+          max_f      = maxFormula cl
+
+instance IsOrdering cmp => Read (FullClause cmp (At Nom Opaque)) where
+    readPrec =
+        do clId <- readPrec
+           lift (string ": ")
+           '{' <- get
+           deco_fs <- sepBy1 decoForm (lift $ string ", ")
+           --
+           (dist,wasSel):_ <- return $ [(f,True)  | (f,_,True) <- deco_fs] ++
+                                       [(f,False) | (f,True,_) <- deco_fs]
+           --
+           '}' <- get
+           '-' <- get
+           ifs <- readPrec
+           --
+           let res = FullClause{clauseId       = clId,
+                                distFormula    = dist,
+                                wasSelected    = wasSel,
+                                restOfClause   = delete (distFormula res) (toBasicClause res),
+                                toBasicClause  = fromList $ [f | (f,_,_) <- deco_fs],
+                                toIFormulaList = ifs}
+           return res
+      --
+      where sepBy1 p sep = liftM2 (:) p (many (sep >> p))
+            many   p     = return [] +++ many1 p
+            many1  p     = liftM2 (:) p (many p)
+            --
+            decoForm = do f <- readPrec
+                          isMax <- lift $ (do char '+'; return True) <++ (return False)
+                          isSel <- lift $ (do char '*'; return True) <++ (return False)
+                          return (f, isMax, isSel)
 
 
-instance Clause FullClause where
-    isEmpty         = isEmpty . toBasicClause
-    size            = size . toBasicClause
+instance IsOrdering cmp => Clause (FullClause cmp dist) cmp where
+    isEmpty          = isEmpty . toBasicClause
+    size             = size . toBasicClause
 
-    contains        = contains . toBasicClause
-    c `subset` c'   = (toBasicClause c) `subset` (toBasicClause c')
-    c `subsetEq` c' = (toBasicClause c) `subsetEq` (toBasicClause c')
+    contains         = contains . toBasicClause
+    c `subset` c'    = (toBasicClause c) `subset` (toBasicClause c')
+    c `subsetEq` c'  = (toBasicClause c) `subsetEq` (toBasicClause c')
 
-    maxFormula      = cachedMaxFormula
+    maxFormula       = maxFormula . toBasicClause
 
     toFormulaList    = toFormulaList . toBasicClause
     toAscFormulaList = toAscFormulaList . toBasicClause
 
-
-makeFullClause :: FormRep -> SelFunc -> ClauseId -> BasicClause -> FullClause
+makeFullClause :: IsOrdering cmp => FormRep cmp
+                                 -> SelFunc cmp
+                                 -> ClauseId
+                                 -> BasicClause cmp
+                                 -> FullClause cmp (At Nom Opaque)
 makeFullClause fr sf clId cl = FullClause{clauseId         = clId,
+                                          distFormula      = dist_f,
+                                          wasSelected      = isJust selected,
+                                          restOfClause     = delete dist_f cl,
                                           toBasicClause    = cl,
-                                          cachedMaxFormula = maxFormula cl,
-                                          selectedFormula  = selectFormula sf cl,
                                           toIFormulaList   = map (getIndex fr) (toFormulaList cl)}
+    where selected = selectFormula sf cl
+          dist_f   = fromMaybe (maxFormula cl) selected
 
-selectFormula :: SelFunc -> BasicClause -> Maybe Formula
-selectFormula  N      _  = Nothing
-selectFormula (F s b) cl = fst $ foldl' (flip s) (Nothing, b) (toAscFormulaList cl)
+selectFormula :: IsOrdering cmp => SelFunc cmp -> BasicClause cmp -> Maybe (AtFormula cmp)
+selectFormula selFun = selFun . filter isSelectable . toAscFormulaList
 
-distFormula :: FullClause -> Formula
-distFormula cl = fromMaybe (maxFormula cl) (selectedFormula cl)
+selectedFormula :: FullClause cmp (At Nom dist) -> Maybe (AtFormula cmp)
+selectedFormula cl = do guard (wasSelected cl); return (asAtFormula . distFormula $ cl)
 
-splitByDist :: FullClause -> (Formula, BasicClause)
-splitByDist cl = (distF, delete distF . toBasicClause $ cl)
-    where distF = distFormula cl
+doCase :: FullClause cmp (At Nom Opaque) -> AtFormulaCases (FullClause cmp) r -> r
+doCase cl cases = F.doCase (distFormula cl) Cases {
+                    atTop     = \f -> atTop     cases cl{distFormula = f},
+                    atProp    = \f -> atProp    cases cl{distFormula = f},
+                    atNom     = \f -> atNom     cases cl{distFormula = f},
+                    --
+                    atNegTop  = \f -> atNegTop  cases cl{distFormula = f},
+                    atNegProp = \f -> atNegProp cases cl{distFormula = f},
+                    atNegNom  = \f -> atNegNom  cases cl{distFormula = f},
+                    --
+                    atConj    = \f -> atConj    cases cl{distFormula = f},
+                    atDisj    = \f -> atDisj    cases cl{distFormula = f},
+                    --
+                    atDiamNom = \f -> atDiamNom cases cl{distFormula = f},
+                    atDiamF   = \f -> atDiamF   cases cl{distFormula = f},
+                    atBoxF    = \f -> atBoxF    cases cl{distFormula = f},
+                    --
+                    atDownF   = \f -> atDownF   cases cl{distFormula = f}
+                    }
 
------------------------------------------------
--- Selection functions
------------------------------------------------
-
-{-
- Formulas are selected using fold. Thus, as a SelFunc is a pair made of
- - the function that will be used to fold the clause. 'a' is the
-   state or information that the selection function might need, while
-   Maybe Formula is the (so far) selected formula, if any
- - the initial "state" needed by the selection function.
-
- N is a special selection function that selects nothing. We use it to avoid
- folding the clause when nothing will be selected anyway.
--}
-data SelFunc = N
-             | forall a . F (Formula -> (Maybe Formula, a) -> (Maybe Formula, a)) a
-
-nil :: SelFunc
-nil = N
-
-selFunc :: (Formula -> (Maybe Formula, a) -> (Maybe Formula, a)) -> a -> SelFunc
-selFunc s b = F s b
-
-firstMatch :: (Formula -> Bool) -> SelFunc
-firstMatch p = F sf ()
-              where sf f (Nothing, x) = (pickOrNothing f, x)
-                    sf _  r           = r
-                    pickOrNothing f   = if (p f) then (Just f) else Nothing
 
 -----------------------------------------------------
 -- QuickCheck stuff
 -----------------------------------------------------
 
-instance Arbitrary FullClause where
-    arbitrary = do aBasicClause <- arbitrary
-                   clId         <- arbitrary
-                   let fr       =  foldl' insertInRep emptyFR (toFormulaList aBasicClause)
-                   return $ makeFullClause fr nil clId aBasicClause
+instance (Arbitrary (BasicClause cmp), IsOrdering cmp) => Arbitrary (FullClause cmp (At Nom Opaque)) where
+    arbitrary =
+        do aBasicClause <- arbitrary
+           clId         <- arbitrary
+           idx          <- arbitrary
+           sf           <- elements [nil, \fs -> do guard (not . null $ fs); return $ fs !! (idx `mod` length fs)]
+           let loadFR   =  foldl' insertInRep emptyFR
+           if not . isEmpty $ aBasicClause
+             then return (makeFullClause (loadFR $ toFormulaList aBasicClause) sf clId aBasicClause)
+             else sized $ \s ->
+               if s > 0
+                 then arbitrary
+                 else do f     <- arbitrary
+                         let f' = asAtFormula (f :: Formula cmp (At Nom (Box Opaque)))
+                         return (makeFullClause (insertInRep emptyFR f') sf clId (singletonClause f'))
+    --
+    coarbitrary = coarbitrary . toFormulaList
 
-    coarbitrary = undefined
+prop_read_ClauseId :: ClauseId -> Bool
+prop_read_ClauseId cId = cId == (read . show $ cId)
+
+prop_read_FullClause :: FullClause Adm4Test (At Nom Opaque) -> Bool
+prop_read_FullClause cl = cl == (read . show $ cl)
+
+prop_selIsSelectable :: FullClause Adm4Test (At Nom Opaque) -> Bool
+prop_selIsSelectable cl = fromMaybe True (isSelectable `liftM` selectedFormula cl)
