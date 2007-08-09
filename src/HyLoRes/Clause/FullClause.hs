@@ -32,7 +32,6 @@ module HyLoRes.Clause.FullClause(FullClause, ClauseId, IFormula,
                                  clauseId, toIFormulaList,
                                  selectedFormula, distFormula,
                                  showPretty,
-                                 clauseIdToInt,
                                  --
                                  prop_read_ClauseId,
                                  prop_read_FullClause,
@@ -50,7 +49,7 @@ import Text.ParserCombinators.ReadP ( char, string, (<++) )
 
 import Control.Monad ( liftM, liftM2, guard )
 
-import HyLoRes.Util( compareUsing, showListWith )
+import HyLoRes.Util( compareUsing, showListWith, IsInt )
 
 import HyLoRes.Formula( AtFormula, Formula, IsOrdering, At, Nom, Box, Opaque, asAtFormula,
                         AtFormulaCases(..) )
@@ -74,7 +73,7 @@ data FullClause cmp dist = FullClause {clauseId       :: ClauseId,
                                        toBasicClause  :: BasicClause cmp,
                                        toIFormulaList :: [IFormula]}
 
-newtype ClauseId = ClauseId{clauseIdToInt :: Int} deriving(Eq, Ord, Num, Arbitrary)
+newtype ClauseId = ClauseId Int deriving(Eq, Ord, Num, IsInt, Arbitrary)
 
 instance Show ClauseId where
     showsPrec _ (ClauseId i) = showChar 'C' . shows i

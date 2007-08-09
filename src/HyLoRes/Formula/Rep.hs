@@ -59,7 +59,7 @@ import Control.Monad.State(State(..), liftM)
 
 import Test.QuickCheck ( Arbitrary )
 
-import HyLoRes.Util(($.), insertLookup)
+import HyLoRes.Util(($.), insertLookup, IsInt)
 
 import HyLoRes.Formula ( AtFormula, Formula, At, Nom, Prop, Neg, IsOrdering,
                          asAtFormula, neg,
@@ -69,7 +69,7 @@ import HyLoRes.Test.AdmOrdering( Adm4Test )
 
 
 {- Index to a Formula -}
-newtype IFormula = IF Int deriving (Eq, Ord, Show, Read, Num, Arbitrary)
+newtype IFormula = IF Int deriving (Eq, Ord, Show, Read, Num, IsInt, Arbitrary )
 
 newtype FormRep cmp = FormRep (Map (AtFormula cmp) IFormula) deriving Show
 

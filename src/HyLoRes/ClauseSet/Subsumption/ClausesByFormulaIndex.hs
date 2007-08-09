@@ -45,9 +45,10 @@ import Control.Monad.State(State, runState, get, put)
 import Data.Maybe(fromMaybe)
 import Data.List(sortBy, foldl', foldl1')
 
-import HyLoRes.Util(compareUsing)
+import HyLoRes.Util ( compareUsing, toInt )
 
-import HyLoRes.Clause.FullClause(FullClause, IFormula, ClauseId, clauseId, toIFormulaList)
+import HyLoRes.Clause.FullClause ( FullClause, IFormula, ClauseId,
+                                   clauseId, toIFormulaList )
 
 type SetOfClauseIds = IntSet
 
@@ -57,13 +58,13 @@ newtype ClausesByFormulaIndex = I{asDict :: IntMap SetOfClauseIds}
 emptyIndex :: ClausesByFormulaIndex
 emptyIndex = I Map.empty
 
-addToIndex :: FullClause -> ClausesByFormulaIndex -> ClausesByFormulaIndex
+addToIndex :: FullClause cmp f -> ClausesByFormulaIndex -> ClausesByFormulaIndex
 addToIndex cl (I cbf) = I (foldl' (flip f) cbf iForms)
     where f ifrm = Map.insertWith (const $ Set.insert clId) ifrm (Set.singleton clId)
-          iForms = toIFormulaList cl
-          clId   = clauseId cl
+          iForms = map toInt $ toIFormulaList cl
+          clId   = toInt . clauseId $ cl
 
-addToIndexLookupSubs :: FullClause -> ClausesByFormulaIndex -> (SetOfClauseIds, ClausesByFormulaIndex)
+addToIndexLookupSubs :: FullClause cmp f -> ClausesByFormulaIndex -> (SetOfClauseIds, ClausesByFormulaIndex)
 addToIndexLookupSubs cl = runState $
                               do
                                   let clId = clauseId cl
@@ -77,20 +78,20 @@ addToIndexLookupSubs cl = runState $
 
 insertLookupClause :: ClauseId -> IFormula -> State ClausesByFormulaIndex SetOfClauseIds
 insertLookupClause c f =
-    do
-        I st        <- get
-        (prev, st') <- return $ Map.insertLookupWithKey (const . const $  Set.insert c) f (Set.singleton c) st
+    do  I st        <- get
+        let (c', f') = (toInt c, toInt f)
+        (prev, st') <- return $ Map.insertLookupWithKey (const . const $  Set.insert c') f' (Set.singleton c') st
         put (I st')
         return $ fromMaybe Set.empty prev
 
-removeFromIndex :: FullClause -> ClausesByFormulaIndex -> ClausesByFormulaIndex
+removeFromIndex :: FullClause cmp f -> ClausesByFormulaIndex -> ClausesByFormulaIndex
 removeFromIndex cl idx = foldl' (remove clId) idx iFormulaList
     where clId         = clauseId cl
           iFormulaList = toIFormulaList cl
 
 remove :: ClauseId -> ClausesByFormulaIndex -> IFormula -> ClausesByFormulaIndex
-remove clId cbfi formulaId = I . Map.update removeFromSet formulaId . asDict $ cbfi
+remove clId cbfi formulaId = I . Map.update removeFromSet (toInt formulaId) . asDict $ cbfi
     where removeFromSet s = do
-                                let s' = Set.delete clId s
+                                let s' = Set.delete (toInt clId) s
                                 guard ( not . Set.null $ s' )
                                 return s'

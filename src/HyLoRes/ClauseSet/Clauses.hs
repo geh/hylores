@@ -62,7 +62,7 @@ import Data.Sequence                  ( Seq, (|>), ViewL(..) )
 import qualified Data.Sequence as Seq ( viewl, singleton, null, fromList )
 import Data.Foldable                  ( toList )
 
-import HyLoRes.Util ( ShowRight(..), commaSeparateHdr, compareUsing, adjustOrInsert, filterFirst )
+import HyLoRes.Util ( ShowRight(..), commaSeparateHdr, compareUsing, adjustOrInsert, filterFirst, toInt )
 
 import Logics.HyLo.Formula ( Formula(..), composeFold )
 import HyLoRes.Formula     ( IsOrdering, At, Nom, Opaque, level, label, symbol, unNNF,
@@ -70,7 +70,7 @@ import HyLoRes.Formula     ( IsOrdering, At, Nom, Opaque, level, label, symbol, 
 
 
 import qualified HyLoRes.Clause as C(Clause(..))
-import HyLoRes.Clause.FullClause ( FullClause, ClauseId, clauseIdToInt, clauseId, distFormula, showPretty )
+import HyLoRes.Clause.FullClause ( FullClause, ClauseId, clauseId, distFormula, showPretty )
 
 import HyLoRes.Test.AdmOrdering ( Adm4Test )
 
@@ -107,7 +107,7 @@ newSet p = CCS{queuesByComplexity = Map.empty,
 add :: FullClause cmp (At Nom Opaque) -> ClausesClauseSet cmp -> ClausesClauseSet cmp
 add cl ccs = ccs{queuesByComplexity = adjustOrInsert addCl c newQueue qbc,
                  clauseDataByAge    = Map.insert ts (clId, c) dba,
-                 clauseDataById     = IMap.insert (clauseIdToInt . clauseId $ cl) (ts, c) dbi,
+                 clauseDataById     = IMap.insert (toInt . clauseId $ cl) (ts, c) dbi,
                  nextTimestamp      = ts + 1}
         where addCl    = (|> (cl, ts))
               c        = complexityOf ccs cl
@@ -131,7 +131,7 @@ minView ccs = do
                 (minCl, age) :<  q' <- return $! Seq.viewl q
                 --
                 let ccs' = ccs{clauseDataByAge = Map.delete age cba,
-                               clauseDataById  = IMap.delete (clauseIdToInt . clauseId $ minCl) cbi}
+                               clauseDataById  = IMap.delete (toInt . clauseId $ minCl) cbi}
                 --
                 if Seq.null q'
                   then return $! (minCl, ccs'{queuesByComplexity = qbc'})
@@ -152,7 +152,7 @@ oldView ccs = do
                 (oldCl,_) :< q'    <- return $! Seq.viewl q
                 --
                 let ccs' = ccs{clauseDataByAge = cba',
-                               clauseDataById  = IMap.delete (clauseIdToInt i) cbi}
+                               clauseDataById  = IMap.delete (toInt i) cbi}
                 if Seq.null q'
                     then return $! (oldCl, ccs'{queuesByComplexity = Map.delete c qbc})
                     else return $! (oldCl, ccs'{queuesByComplexity = Map.insert c q' qbc})
@@ -169,16 +169,16 @@ removeById :: ClauseId -> ClausesClauseSet cmp -> ClausesClauseSet cmp
 removeById clId ccs = ccs{queuesByComplexity = qbc',
                           clauseDataByAge    = cba',
                           clauseDataById     = cbi'}
-    where mac  = IMap.lookup (clauseIdToInt clId) cbi
+    where mac  = IMap.lookup (toInt clId) cbi
           cba  = clauseDataByAge ccs
           cba' = maybe cba (\(a,_) -> Map.delete a cba) mac
           cbi  = clauseDataById ccs
-          cbi' = IMap.delete (clauseIdToInt clId) cbi
+          cbi' = IMap.delete (toInt clId) cbi
           qbc  = queuesByComplexity ccs
           qbc' = maybe qbc (\(_,c) -> Map.update (removeUpdate clId) c qbc) mac
 
 containsClause :: ClauseId -> ClausesClauseSet cmp -> Bool
-containsClause clId = IMap.member (clauseIdToInt clId) . clauseDataById
+containsClause clId = IMap.member (toInt clId) . clauseDataById
 
 isEmpty :: ClausesClauseSet cmp -> Bool
 isEmpty = IMap.null . clauseDataById

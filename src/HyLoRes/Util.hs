@@ -145,3 +145,9 @@ data ShowRight = ShowRight String
 
 instance Show ShowRight where
     show (ShowRight s) = s
+
+class IsInt a where
+    toInt :: a -> Int
+
+instance IsInt Int where
+    toInt = id
