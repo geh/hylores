@@ -28,7 +28,7 @@ USA.
 -}
 
 module HyLoRes.Clause.FullClause(FullClause, ClauseId, IFormula,
-                                 makeFullClause, doCase,
+                                 makeFullClause, opaqueClause, doCase,
                                  clauseId, toIFormulaList,
                                  selectedFormula, distFormula,
                                  showPretty,
@@ -88,12 +88,12 @@ instance IsOrdering cmp => Ord (FullClause cmp dist) where
     compare = compareUsing toBasicClause
 
 instance IsOrdering cmp => Show (FullClause cmp (At Nom f)) where
-    showsPrec _ = showsFC True
+    showsPrec _ = showsFC True . opaqueClause
 
 showPretty :: IsOrdering cmp => FullClause cmp (At Nom f) -> String
-showPretty cl = showsFC False cl []
+showPretty cl = showsFC False (opaqueClause cl) []
 
-showsFC :: IsOrdering cmp => Bool -> FullClause cmp (At Nom f) -> ShowS
+showsFC :: IsOrdering cmp => Bool -> FullClause cmp (At Nom Opaque) -> ShowS
 showsFC includeIFormulas cl = shows (clauseId cl) . showString ": " .
                               showListWith showF (showChar '{') (toAscFormulaList cl) (showChar '}') .
                               if includeIFormulas
@@ -101,7 +101,7 @@ showsFC includeIFormulas cl = shows (clauseId cl) . showString ": " .
                                 else id
     where showF    f = shows f . maxDecor f . if wasSelected cl then selDecor f else id
           maxDecor f = if f == max_f then showChar '+' else id
-          selDecor f = if f == (asAtFormula . distFormula) cl then showChar '*' else id
+          selDecor f = if f == distFormula cl then showChar '*' else id
           max_f      = maxFormula cl
 
 instance IsOrdering cmp => Read (FullClause cmp (At Nom Opaque)) where
@@ -168,6 +168,9 @@ selectFormula selFun = selFun . filter isSelectable . toAscFormulaList
 
 selectedFormula :: FullClause cmp (At Nom dist) -> Maybe (AtFormula cmp)
 selectedFormula cl = do guard (wasSelected cl); return (asAtFormula . distFormula $ cl)
+
+opaqueClause :: FullClause cmp (At Nom f) -> FullClause cmp (At Nom Opaque)
+opaqueClause cl = cl{distFormula = asAtFormula (distFormula cl)}
 
 doCase :: FullClause cmp (At Nom Opaque) -> AtFormulaCases (FullClause cmp) r -> r
 doCase cl cases = F.doCase (distFormula cl) Cases {
