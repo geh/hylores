@@ -43,19 +43,21 @@ module HyLoRes.Statistics(
 
 ) where
 
-import Control.Monad(guard, unless, when, liftM, liftM2)
-import Control.Monad.Reader(ReaderT, MonadReader(ask), MonadIO(liftIO), lift)
+import Control.Monad        ( guard, unless, when, liftM, liftM2 )
+import Control.Monad.Reader ( ReaderT, MonadReader(ask), MonadIO(liftIO), lift )
 
-import Data.List(intersperse, nub, (\\))
+import Data.List (intersperse, nub, (\\) )
 
-import Data.Unique(Unique, newUnique)
+import Data.Unique ( Unique, newUnique )
 
-import Data.Array.IO(IOUArray, Ix, MArray, newArray, readArray, writeArray, getAssocs)
-import Data.IORef(IORef, newIORef, readIORef, writeIORef)
+import Data.Array.IO ( IOUArray, Ix, MArray, newArray, readArray, writeArray, getAssocs )
+import Data.IORef    ( IORef, newIORef, readIORef, writeIORef )
 
-import HyLoRes.Clause(Clause(..))
-import HyLoRes.Clause.BasicClause(BasicClause)
-import HyLoRes.Clause.FullClause(FullClause)
+import HyLoRes.Formula ( IsOrdering )
+
+import HyLoRes.Clause             ( Clause(..) )
+import HyLoRes.Clause.BasicClause ( BasicClause )
+import HyLoRes.Clause.FullClause  ( FullClause, ClauseId )
 
 import HyLoRes.Core.RuleMetadata(RuleId, ruleIdRange)
 
@@ -116,17 +118,17 @@ updateStep = liftIO . updateStep' =<< getStats
           updateStep' (Stat _ _  _ Nothing) = return ()
           updateStep' (Stat _ _  r _)       = modifyIORef' r (1 +)
 
-recordGivenClause :: MonadStatistics m => FullClause -> m ()
+recordGivenClause :: (MonadStatistics m, IsOrdering cmp) => FullClause cmp f -> m ()
 recordGivenClause cl  = do updateMetrics (recordGivenClauseM cl)
                            updateStep
 
-recordFiredRule :: MonadStatistics m => RuleId -> [BasicClause] -> m ()
+recordFiredRule :: MonadStatistics m => RuleId -> [BasicClause cmp] -> m ()
 recordFiredRule rule cls = updateMetrics (recordFiredRuleM rule cls)
 
 recordSubsumedPremise :: MonadStatistics m => m ()
 recordSubsumedPremise = updateMetrics recordSubsumedPremiseM
 
-recordNewClauseRep :: MonadStatistics m => Int -> m ()
+recordNewClauseRep :: MonadStatistics m => ClauseId -> m ()
 recordNewClauseRep nextId  = updateMetrics (recordNewClauseRepM nextId)
 
 printOutAllMetrics :: Statistics -> IO ()
@@ -192,15 +194,15 @@ modifyArray :: (MArray a e m, Ix i) => a i e -> i -> (e -> e) -> m ()
 modifyArray a i f = do new <- liftM f (readArray a i)
                        writeArray a i $! new
 
-recordGivenClauseM :: FullClause -> Metric -> IO ()
+recordGivenClauseM :: IsOrdering cmp => FullClause cmp f -> Metric -> IO ()
 recordGivenClauseM cl (GS s c) = modifyIORef' s (size cl +) >> modifyIORef' c (1 +)
 recordGivenClauseM _   _       = return ()
 
-recordNewClauseRepM :: Int -> Metric -> IO ()
-recordNewClauseRepM nextId (CG' x) = writeIORef x $! (nextId - 1)
+recordNewClauseRepM :: ClauseId -> Metric -> IO ()
+recordNewClauseRepM nextId (CG' x) = writeIORef x $! (fromEnum nextId - 1)
 recordNewClauseRepM _       _      = return ()
 
-recordFiredRuleM :: RuleId -> [BasicClause] -> Metric -> IO ()
+recordFiredRuleM :: RuleId -> [BasicClause cmp] -> Metric -> IO ()
 recordFiredRuleM _    cls (CG x) = modifyIORef' x (length cls +)
 recordFiredRuleM rule _   (RC a) = modifyArray a rule  (1 +)
 recordFiredRuleM _    _    _     = return ()
