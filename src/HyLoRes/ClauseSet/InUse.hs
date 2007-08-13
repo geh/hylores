@@ -90,10 +90,20 @@ newSet = IU {atNomIdx       = newIdx (fst  . flatten . distFormula) (snd  . flat
                snd3 (_,x,_) = x
                thd3 (_,_,x) = x
 
-add :: (Ord k, IsOrdering cmp) => FullClause cmp f -> InUseIdx cmp f k -> InUseIdx cmp f k
-add cl idx = idx{asMap = addToMap (nomPicker idx cl) (keyPicker idx) (asMap idx)}
+addIdx :: (Ord k, IsOrdering cmp) => FullClause cmp f -> InUseIdx cmp f k -> InUseIdx cmp f k
+addIdx cl idx = idx{asMap = addToMap (nomPicker idx cl) (keyPicker idx) (asMap idx)}
     where addToMap i f = Map.insertWith (\_ -> classifyBy f cl)  i (Map.singleton (f cl) [cl])
 
+add :: IsOrdering cmp => FullClause cmp (At Nom f) -> InUseClauseSet cmp -> InUseClauseSet cmp
+add cl iu =  doCase cl (defaultIs (\c -> error $ "InUse.add: can't store " ++ show c)){
+                               atNom     = \c -> iu{atNomIdx       = addIdx c (atNomIdx       iu)},
+                               atNegNom  = \c -> iu{atNegNomIdx    = addIdx c (atNegNomIdx    iu)},
+                               atProp    = \c -> iu{atPropIdx      = addIdx c (atPropIdx      iu)},
+                               atNegProp = \c -> iu{atNegPropIdx   = addIdx c (atNegPropIdx   iu)},
+                               atDiamNom = \c -> iu{atDiaNomIdx    = addIdx c (atDiaNomIdx    iu),
+                                                    atDiaNomRevIdx = addIdx c (atDiaNomRevIdx iu)},
+                               atBoxF    = \c -> iu{atBoxFIdx      = addIdx c (atBoxFIdx      iu)}
+                             }
 
 {- remove: Given
 
@@ -102,11 +112,22 @@ add cl idx = idx{asMap = addToMap (nomPicker idx cl) (keyPicker idx) (asMap idx)
 
   removes from index the (first) clause with an id matching giveKey cl, if any.
 -}
-remove :: (Ord k, IsOrdering cmp) => FullClause cmp f ->  InUseIdx cmp f k -> InUseIdx cmp f k
-remove cl idx = idx{asMap = removeFromMap (nomPicker idx cl) (keyPicker idx) (asMap idx)}
+removeIdx :: (Ord k, IsOrdering cmp) => FullClause cmp f ->  InUseIdx cmp f k -> InUseIdx cmp f k
+removeIdx cl idx = idx{asMap = removeFromMap (nomPicker idx cl) (keyPicker idx) (asMap idx)}
     where removeFromMap nom f = Map.adjust (removeClause (f cl)) nom
           removeClause        = Map.adjust (filterFirst ((clId ==) . clauseId))
           clId                = clauseId cl
+
+remove :: IsOrdering cmp => FullClause cmp (At Nom f) -> InUseClauseSet cmp -> InUseClauseSet cmp
+remove cl iu = doCase cl (defaultIs (\c -> error $ "InUse.remove: can't remove " ++ show c)){
+                            atNom     = \c -> iu{atNomIdx       = removeIdx c (atNomIdx       iu)},
+                            atNegNom  = \c -> iu{atNegNomIdx    = removeIdx c (atNegNomIdx    iu)},
+                            atProp    = \c -> iu{atPropIdx      = removeIdx c (atPropIdx      iu)},
+                            atNegProp = \c -> iu{atNegPropIdx   = removeIdx c (atNegPropIdx   iu)},
+                            atDiamNom = \c -> iu{atDiaNomIdx    = removeIdx c (atDiaNomIdx    iu),
+                                                 atDiaNomRevIdx = removeIdx c (atDiaNomRevIdx iu)},
+                            atBoxF    = \c -> iu{atBoxFIdx      = removeIdx c (atBoxFIdx      iu)}
+                            }
 
 allClauses :: InUseClauseSet cmp -> [FullClause cmp (At Nom Opaque)]
 allClauses cs =  concat [allClausesIdx . atPropIdx    $ cs,
@@ -134,4 +155,3 @@ allClausesByFamily iu = [("AtN"   , allClausesIdx . atNomIdx     $ iu),
                          ("At!P"  , allClausesIdx . atNegPropIdx $ iu),
                          ("AtDiaN", allClausesIdx . atDiaNomIdx  $ iu),
                          ("AtBoxF", allClausesIdx . atBoxFIdx    $ iu)]
-

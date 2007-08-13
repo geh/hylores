@@ -42,12 +42,15 @@ module HyLoRes.ClauseSet(
 
     -- observers
     nextClauseId, sizeOfNew, nothingInNew, newContainsEmptyClause, nothingInClauses,
-     candidatesTo,
+
+    -- in-use
+    getInUse,
 
     -- other
     asIFormula, printClauseSet
+)
 
-) where
+where
 
 import Control.Monad(guard)
 import Control.Monad.State (MonadState, MonadIO, get, gets, put, liftIO)
@@ -55,19 +58,20 @@ import Control.Monad.State (MonadState, MonadIO, get, gets, put, liftIO)
 import Data.List(foldl', sortBy)
 import Data.Maybe(catMaybes)
 
-import Data.IntMap(IntMap, (!))
-import qualified Data.IntMap as Map(empty, insert, delete)
+import Data.EnumMap ( EnumMap, (!) )
+import qualified Data.EnumMap as Map ( empty, insert, delete )
 
-import qualified Data.IntSet as Set(toList, null)
+import qualified Data.EnumSet as Set ( toList, null )
 
-{- Imported Own Types -}
-import HyLoRes.Util(compareUsing, printCommaSeparateHdr)
+import HyLoRes.Util ( compareUsing, printCommaSeparateHdr, ShowRight(..) )
 
 import HyLoRes.Formula
 
 import HyLoRes.Clause(Clause(..))
-import HyLoRes.Clause.BasicClause(BasicClause, normalize)
-import HyLoRes.Clause.FullClause(FullClause, SelFunc, ClauseId, makeFullClause, clauseId, distFormula)
+import HyLoRes.Clause.BasicClause ( BasicClause, normalize )
+import HyLoRes.Clause.SelFunction ( SelFunc )
+import HyLoRes.Clause.FullClause ( FullClause, ClauseId, makeFullClause,
+                                   clauseId, opaqueClause, showPretty )
 
 import HyLoRes.ClauseSet.Clauses(ClausesClauseSet, ComplexityParamStr)
 import qualified HyLoRes.ClauseSet.Clauses as CCS(newSet, add, removeById,
@@ -75,12 +79,7 @@ import qualified HyLoRes.ClauseSet.Clauses as CCS(newSet, add, removeById,
 
 import           HyLoRes.ClauseSet.InUse      ( InUseClauseSet )
 import qualified HyLoRes.ClauseSet.InUse as IU( newSet, add, remove,
-                                                allClausesIndexByNom, clauses, clausesByFamily,
-                                                atNomPropIndex, atNomNegPropIndex,
-                                                eqNomIndex,     notEqNomIndex,
-                                                atNomBoxIndex,  atNomBoxInvIndex,
-                                                relNomIndex,    relTargetNomIndex,
-                                                relInvNomIndex, relInvTargetNomIndex)
+                                                allClausesByFamily )
 
 import HyLoRes.ClauseSet.Subsumption.SubsumptionTrie(SubsumptionTrie)
 import qualified HyLoRes.ClauseSet.Subsumption.SubsumptionTrie as ST(empty, add, subsumes)
@@ -94,36 +93,35 @@ import qualified HyLoRes.ClauseSet.Subsumption.ClausesByFormulaIndex as CbFI(emp
 import HyLoRes.Formula.Rep(FormRep,IFormula)
 import qualified HyLoRes.Formula.Rep as FR(emptyFR, insertInRep, getIndex)
 
-import HyLoRes.Core.RuleMetadata(RuleId(..), PremiseType(..))
 
-type New     = [BasicClause]
-type Clauses = ClausesClauseSet
-type InUse   = InUseClauseSet
+type New     cmp = [BasicClause cmp]
+type Clauses cmp = ClausesClauseSet cmp
+type InUse   cmp = InUseClauseSet cmp
 
-type ClauseSet a   = forall m. (MonadState CSRecord m) => m a
-type ClauseSetIO a   = forall m. (MonadIO m, MonadState CSRecord m) => m a
+type ClauseSet   cmp a = forall m. (MonadState (CSRecord cmp) m) => m a
+type ClauseSetIO cmp a = forall m. (MonadIO m, MonadState (CSRecord cmp) m) => m a
 
 data ClauseLocation = Clauses | InUse
 
-data CSRecord = CR{new              :: New,
-                   clauses          :: Clauses,
-                   inUse            :: InUse,
-                   allFullClauses   :: IntMap (ClauseLocation, FullClause), -- ClauseId is the key
-                   formRep          :: FormRep,
-                   subsTrie         :: SubsumptionTrie,
-                   clausesByFormula :: ClausesByFormulaIndex,
-                   nextClId         :: Int,
-                   selFunc          :: SelFunc}
+data CSRecord cmp  = CR{new              :: New cmp,
+                        clauses          :: Clauses cmp,
+                        inUse            :: InUse cmp,
+                        allFullClauses   :: EnumMap ClauseId (ClauseLocation, FullClause cmp (At Nom Opaque)),
+                        formRep          :: FormRep cmp,
+                        subsTrie         :: SubsumptionTrie,
+                        clausesByFormula :: ClausesByFormulaIndex,
+                        nextClId         :: ClauseId,
+                        selFunc          :: SelFunc cmp}
 
 data SubsumptionType = ForwardSubsumption
                      | BackwardSubsumption
                      deriving Eq
 
-data SubsumptionInfo = FwSubs{fwSubsumedClause :: FullClause }
-                     | BwSubs{subsumerId       :: ClauseId,
-                              subsumedClauses  :: SetOfClauseIds}
+data SubsumptionInfo cmp = FwSubs{fwSubsumedClause :: FullClause cmp (At Nom Opaque)}
+                         | BwSubs{subsumerId       :: ClauseId,
+                                  subsumedClauses  :: SetOfClauseIds}
 
-subsumptionType :: SubsumptionInfo -> SubsumptionType
+subsumptionType :: SubsumptionInfo cmp -> SubsumptionType
 subsumptionType (FwSubs _)   = ForwardSubsumption
 subsumptionType (BwSubs _ _) = BackwardSubsumption
 
@@ -135,20 +133,21 @@ subsumptionType (BwSubs _ _) = BackwardSubsumption
   returns a new, empty, clause repository, with s as its selection function and
   p as the complexity filter of the Clauses set.
 -}
-emptyClauseSet :: ComplexityParamStr -> SelFunc -> CSRecord
+emptyClauseSet :: IsOrdering cmp => ComplexityParamStr -> SelFunc cmp -> CSRecord cmp
 emptyClauseSet p s = CR{new              = [],
-                    clauses          = CCS.newSet p,
-                    inUse            = IU.newSet,
-                    allFullClauses   = Map.empty,
-                    formRep          = FR.emptyFR,
-                    subsTrie         = ST.empty,
-                    clausesByFormula = CbFI.emptyIndex,
-                    nextClId         = 0,
-                    selFunc          = s}
+                        clauses          = CCS.newSet p,
+                        inUse            = IU.newSet,
+                        allFullClauses   = Map.empty,
+                        formRep          = FR.emptyFR,
+                        subsTrie         = ST.empty,
+                        clausesByFormula = CbFI.emptyIndex,
+                        nextClId         = 0,
+                        selFunc          = s}
 
 
 
-initialClauseSetFor :: (MonadState CSRecord m) => ComplexityParamStr -> SelFunc -> (m a -> CSRecord -> b) -> m a -> b
+initialClauseSetFor :: (MonadState (CSRecord cmp) m, IsOrdering cmp)
+                    => ComplexityParamStr -> SelFunc cmp -> (m a -> (CSRecord cmp) -> b) -> m a -> b
 initialClauseSetFor p s f = flip f $ emptyClauseSet p s
 
 
@@ -163,14 +162,14 @@ initialClauseSetFor p s f = flip f $ emptyClauseSet p s
 
   normalizes cl and adds it to cs.New
 -}
-
-addToNew :: BasicClause -> ClauseSet ()
+addToNew :: IsOrdering cmp => BasicClause cmp -> ClauseSet cmp ()
 addToNew cl = do
                 cs <- get
                 let oldNew = new cs
                 let cl' = normalize cl
                 fr' <- return $! foldl' FR.insertInRep (formRep cs)  (toAscFormulaList cl')
                 put cs{new = cl':oldNew, formRep = fr'}
+
 
 
 {- addAllToNew: Given
@@ -180,21 +179,22 @@ addToNew cl = do
 
   adds all the given clauses to New (using addToNew)
 -}
-addAllToNew :: [BasicClause] -> ClauseSet ()
+addAllToNew :: IsOrdering cmp => [BasicClause cmp] -> ClauseSet cmp ()
 addAllToNew cls = sequence_ (map addToNew cls)
 
 
 {- nothingInNew:
   returns True iff the New set is empty
 -}
-nothingInNew :: ClauseSet Bool
+nothingInNew :: ClauseSet cmp Bool
 nothingInNew  = gets (null . new)
+
 
 {- nextClauseId:
   returns the next clause Id from the ClauseSet -}
-
-nextClauseId :: ClauseSet ClauseId
+nextClauseId :: ClauseSet cmp ClauseId
 nextClauseId = gets nextClId
+
 
 {- newContainsEmptyClause: Given
 
@@ -202,7 +202,7 @@ nextClauseId = gets nextClId
 
   returns True iff the New clauses set contains the empty clause
 -}
-newContainsEmptyClause :: ClauseSet Bool
+newContainsEmptyClause :: IsOrdering cmp => ClauseSet cmp Bool
 newContainsEmptyClause = gets (any isEmpty . new)
 
 {- sizeOfNew: Given
@@ -210,7 +210,7 @@ newContainsEmptyClause = gets (any isEmpty . new)
 
   returns the number of clauses in New
 -}
-sizeOfNew :: ClauseSet Int
+sizeOfNew :: ClauseSet cmp Int
 sizeOfNew = gets $ length . new
 
 -------------------------------------------------------------------------------
@@ -226,7 +226,7 @@ sizeOfNew = gets $ length . new
   subsumed by any of the new clauses are also removed. A list with
   information on subsumptions is returned
 -}
-newToClauses :: ClauseSet [SubsumptionInfo]
+newToClauses :: IsOrdering cmp => ClauseSet cmp [SubsumptionInfo cmp]
 newToClauses =
     do
         cs <- get
@@ -236,7 +236,7 @@ newToClauses =
         subsInfo <- mapM addToClauses sortedNew
         return . catMaybes $ subsInfo
 
-addToClauses :: BasicClause -> ClauseSet (Maybe SubsumptionInfo)
+addToClauses :: IsOrdering cmp => BasicClause cmp -> ClauseSet cmp (Maybe (SubsumptionInfo cmp))
 addToClauses cl =
     do
         newClauseId    <- gets nextClId
@@ -258,7 +258,7 @@ addToClauses cl =
                         return $ BwSubs newClauseId bwSubs
 
 
-removeFromClauses :: FullClause -> ClauseSet ()
+removeFromClauses :: FullClause cmp f -> ClauseSet cmp ()
 removeFromClauses cl =
     do
         cs <- get
@@ -272,7 +272,7 @@ removeFromClauses cl =
 
   returns True iff the Clauses set is empty
 -}
-nothingInClauses :: ClauseSet Bool
+nothingInClauses :: ClauseSet cmp Bool
 nothingInClauses = gets (CCS.isEmpty . clauses)
 
 
@@ -283,7 +283,7 @@ nothingInClauses = gets (CCS.isEmpty . clauses)
   returns the minimum clause in the Clauses set (according to
   the complexity string) and removes it from Clauses
 -}
-minInClauses :: ClauseSet FullClause
+minInClauses :: ClauseSet cmp (FullClause cmp (At Nom Opaque))
 minInClauses =
     do
         cs            <- get
@@ -299,7 +299,7 @@ minInClauses =
 
   returns the oldest clause in the Clauses set and removes it from Clauses
 -}
-oldestInClauses :: ClauseSet FullClause
+oldestInClauses :: ClauseSet cmp (FullClause cmp (At Nom Opaque))
 oldestInClauses =
     do
         cs <- get
@@ -321,29 +321,14 @@ oldestInClauses =
   must have been formerly part of the clause set (since it won't be
   added to the ordered tree list)
 -}
-addToInUse :: FullClause -> ClauseSet ()
+addToInUse :: IsOrdering cmp => FullClause cmp (At Nom f) -> ClauseSet cmp ()
 addToInUse cl =
     do
-        cs      <- get
-        put cs{inUse            = addToIndex cl (inUse cs),
-               allFullClauses   = Map.insert (clauseId cl) (InUse, cl) (allFullClauses cs),
-               clausesByFormula = CbFI.addToIndex cl (clausesByFormula  cs)
-               }
-
-
-addToIndex :: FullClause -> InUseClauseSet -> InUseClauseSet
-addToIndex cl cs =  case (family $ distFormula cl) of
-                        AtnP       -> cs {IU.atNomPropIndex       = IU.add cl (IU.atNomPropIndex       cs) }
-                        AtnNotP    -> cs {IU.atNomNegPropIndex    = IU.add cl (IU.atNomNegPropIndex    cs) }
-                        Eqnm       -> cs {IU.eqNomIndex           = IU.add cl (IU.eqNomIndex           cs) }
-                        Neqnm      -> cs {IU.notEqNomIndex        = IU.add cl (IU.notEqNomIndex        cs) }
-                        AtnBoxF    -> cs {IU.atNomBoxIndex        = IU.add cl (IU.atNomBoxIndex        cs) }
-                        AtnBoxInvF -> cs {IU.atNomBoxInvIndex     = IU.add cl (IU.atNomBoxInvIndex     cs) }
-                        Relnm      -> cs {IU.relNomIndex          = IU.add cl (IU.relNomIndex          cs),
-                                          IU.relTargetNomIndex    = IU.add cl (IU.relTargetNomIndex    cs) }
-                        RelInvnm   -> cs {IU.relInvNomIndex       = IU.add cl (IU.relInvNomIndex       cs),
-                                          IU.relInvTargetNomIndex = IU.add cl (IU.relInvTargetNomIndex cs) }
-                        _          -> error $ "Unexpected request 'addToIndex " ++ (show cl)
+      cs      <- get
+      put cs{inUse            = IU.add cl (inUse cs),
+             allFullClauses   = Map.insert (clauseId cl) (InUse, opaqueClause cl) (allFullClauses cs),
+             clausesByFormula = CbFI.addToIndex cl (clausesByFormula  cs)
+             }
 
 
 {- removeFromInUse: Given
@@ -354,69 +339,15 @@ addToIndex cl cs =  case (family $ distFormula cl) of
   removes cl from the in-use set. it's assumed that cl is removed because it is
   subsumed by another clause in cs, so we don't remove it from the ordered tree list.
 -}
-removeFromInUse :: FullClause -> ClauseSet ()
+removeFromInUse :: IsOrdering cmp => FullClause cmp (At Nom f) -> ClauseSet cmp ()
 removeFromInUse cl =
     do
         cs <- get
-        put cs{inUse = removeFromIndex cl (inUse cs)}
+        put cs{inUse = IU.remove cl (inUse cs)}
         removeFromIndexes cl
 
-removeFromIndex :: FullClause -> InUseClauseSet -> InUseClauseSet
-removeFromIndex cl cs =  case (family $ distFormula cl) of
-                           AtnP       -> cs {IU.atNomPropIndex       = IU.remove cl (IU.atNomPropIndex       cs) }
-                           AtnNotP    -> cs {IU.atNomNegPropIndex    = IU.remove cl (IU.atNomNegPropIndex    cs) }
-                           Eqnm       -> cs {IU.eqNomIndex           = IU.remove cl (IU.eqNomIndex           cs) }
-                           Neqnm      -> cs {IU.notEqNomIndex        = IU.remove cl (IU.notEqNomIndex        cs) }
-                           AtnBoxF    -> cs {IU.atNomBoxIndex        = IU.remove cl (IU.atNomBoxIndex        cs) }
-                           AtnBoxInvF -> cs {IU.atNomBoxInvIndex     = IU.remove cl (IU.atNomBoxInvIndex     cs) }
-                           Relnm      -> cs {IU.relNomIndex          = IU.remove cl (IU.relNomIndex          cs),
-                                             IU.relTargetNomIndex    = IU.remove cl (IU.relTargetNomIndex    cs) }
-                           RelInvnm   -> cs {IU.relInvNomIndex       = IU.remove cl (IU.relInvNomIndex       cs),
-                                             IU.relInvTargetNomIndex = IU.remove cl (IU.relInvTargetNomIndex cs) }
-                           _          -> error $ "Unexpected request 'removeFromIndex " ++ (show cl)
-
-
-candidatesTo :: PremiseType -> RuleId -> Formula -> ClauseSet [FullClause]
-candidatesTo pt rule f = gets $ candidatesTo' pt rule f . inUse
-
-candidatesTo' :: PremiseType -> RuleId -> Formula -> InUseClauseSet -> [FullClause]
-candidatesTo' Main R_ResP  given =          IU.clauses (prefix    given) (propSym   given) . IU.atNomNegPropIndex
-candidatesTo' Side R_ResP  given =          IU.clauses (prefix    given) (propSym   given) . IU.atNomPropIndex
-candidatesTo' Main R_ResN  given =          IU.clauses (prefix    given) (targetNom given) . IU.notEqNomIndex
-candidatesTo' Side R_ResN  given =          IU.clauses (prefix    given) (targetNom given) . IU.eqNomIndex
-candidatesTo' Main R_Box   given = allFrom [IU.clauses (prefix    given) (relSym    given) . IU.atNomBoxIndex,
-                                            IU.clauses (prefix    given) (relSym    given) . IU.atNomBoxInvIndex]
-candidatesTo' Side R_Box   given = allFrom [IU.clauses (prefix    given) (relSym    given) . IU.relNomIndex,
-                                            IU.clauses (prefix    given) (relSym    given) . IU.relInvNomIndex]
-candidatesTo' Main R_BoxI  given = allFrom [IU.clauses (targetNom given) (relSym    given) . IU.atNomBoxIndex,
-                                            IU.clauses (targetNom given) (relSym    given) . IU.atNomBoxInvIndex]
-candidatesTo' Side R_BoxI  given = allFrom [IU.allClausesIndexByNom      (prefix    given) . IU.relTargetNomIndex,
-                                            IU.allClausesIndexByNom      (prefix    given) . IU.relInvTargetNomIndex]
-candidatesTo' Main R_ResB  given =          IU.clauses (prefix    given) (relSym    given) . IU.atNomBoxIndex
-candidatesTo' Side R_ResB  _     = error "Side premises for R_ResB are not stored!"
-candidatesTo' Main R_ResBI given =          IU.clauses (prefix    given) (relSym    given) . IU.atNomBoxInvIndex
-candidatesTo' Side R_ResBI _     = error "Side premises for R_ResBI are not stored!"
-candidatesTo' Main R_ParP  given = allFrom [IU.allClausesIndexByNom      (prefix    given) . IU.atNomPropIndex,
-                                            IU.allClausesIndexByNom      (prefix    given) . IU.atNomNegPropIndex]
-candidatesTo' Side R_ParP  given =          IU.allClausesIndexByNom      (prefix    given) . IU.eqNomIndex
-candidatesTo' Main R_ParN  given = allFrom [IU.allClausesIndexByNom      (prefix    given) . IU.eqNomIndex,
-                                            IU.allClausesIndexByNom      (prefix    given) . IU.notEqNomIndex]
-candidatesTo' Side R_ParN  given =          IU.allClausesIndexByNom      (prefix    given) . IU.eqNomIndex
-candidatesTo' Main R_ParB  given = allFrom [IU.allClausesIndexByNom      (prefix    given) . IU.atNomBoxIndex,
-                                            IU.allClausesIndexByNom      (prefix    given) . IU.atNomBoxInvIndex]
-candidatesTo' Side R_ParB  given =          IU.allClausesIndexByNom      (prefix    given) . IU.eqNomIndex
-candidatesTo' Main R_ParR  given =          IU.allClausesIndexByNom      (prefix    given) . IU.relNomIndex
-candidatesTo' Side R_ParR  given =          IU.allClausesIndexByNom      (prefix    given) . IU.eqNomIndex
-candidatesTo' pt   rule    _     = error $ "Unexpected request 'candidatesTo " ++ (show pt) ++ " " ++ (show rule) ++ "'!"
-
-propSym :: Formula -> Prop
-propSym = proposition . removePrefix
-
-relSym :: Formula -> Rel
-relSym = relation . removePrefix
-
-allFrom :: [InUseClauseSet -> [FullClause]] -> InUseClauseSet -> [FullClause]
-allFrom fs = \iu -> concatMap ($ iu) fs
+getInUse :: ClauseSet cmp (InUseClauseSet cmp)
+getInUse = gets inUse
 
 -------------------------------------------------------------------------------
 -- Subsumption                                                               --
@@ -429,10 +360,10 @@ allFrom fs = \iu -> concatMap ($ iu) fs
 
   returns True iff cl is subsumed by a a clause in Clauses or InUse.
 -}
-subsumes :: FullClause -> ClauseSet Bool
+subsumes :: FullClause cmp f -> ClauseSet cmp Bool
 subsumes cl = gets (\cs -> ST.subsumes (subsTrie cs) cl)
 
-removeClauseById :: ClauseId -> ClauseSet ()
+removeClauseById :: IsOrdering cmp => ClauseId -> ClauseSet cmp ()
 removeClauseById clId =
     do
         (location, fullClause) <- gets $ (! clId) . allFullClauses
@@ -451,10 +382,10 @@ removeClauseById clId =
 
   returns the IFormula associated to f (f must already be in cs)
 -}
-asIFormula :: Formula-> ClauseSet IFormula
-asIFormula f = gets (\cs -> FR.getIndex (formRep cs) f)
+asIFormula :: IsOrdering cmp => Formula cmp (At Nom f) -> ClauseSet cmp IFormula
+asIFormula f = gets $ \cs -> FR.getIndex (formRep cs) (asAtFormula f)
 
-removeFromIndexes :: FullClause -> ClauseSet ()
+removeFromIndexes :: FullClause cmp f -> ClauseSet cmp ()
 removeFromIndexes cl =
     do
         cs <- get
@@ -469,40 +400,40 @@ removeFromIndexes cl =
 -- Show                                                                      --
 -------------------------------------------------------------------------------
 
-printClauseSet :: ClauseSetIO ()
+printClauseSet :: IsOrdering cmp => ClauseSetIO cmp ()
 printClauseSet  =
     do
         printNew
-        liftIO $ putStr "\n"
+        liftIO $ putStrLn ""
         printClauses
-        liftIO $ putStr "\n"
+        liftIO $ putStrLn ""
         printInUse
-        liftIO $ putStr "\n"
+        liftIO $ putStrLn ""
 
-printNew :: ClauseSetIO ()
+printNew :: IsOrdering cmp => ClauseSetIO cmp ()
 printNew =
     do
         cs <- get
         liftIO $ printCommaSeparateHdr "New: { " (new cs)
         liftIO $ putStr " }"
 
-printClauses :: ClauseSetIO ()
+printClauses :: IsOrdering cmp => ClauseSetIO cmp ()
 printClauses = get >>= liftIO . print . clauses
 
 
-printFamily :: FormulaFamily -> [FullClause] -> IO ()
+printFamily :: IsOrdering cmp => String -> [FullClause cmp (At Nom f)] -> IO ()
 printFamily fam cs =
     do
         putStr "    "
-        putStr . show $ fam
+        print . ShowRight $ fam
         putStr ": { "
-        mapM_ (\cl -> print cl >> putStr "\n            ") cs
+        mapM_ (\cl -> print (showPretty cl) >> putStr "\n            ") cs
         putStr "}\n"
 
-printInUse :: ClauseSetIO ()
+printInUse :: IsOrdering cmp => ClauseSetIO cmp ()
 printInUse =
     do
-       clsByFamily <- gets $ IU.clausesByFamily . inUse
+       clsByFamily <- gets $ IU.allClausesByFamily . inUse
        liftIO $ putStr "InUse: {\n"
        liftIO $ mapM_ (uncurry printFamily) clsByFamily
        liftIO $ putStr "}"
