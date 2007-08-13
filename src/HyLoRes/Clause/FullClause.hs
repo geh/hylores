@@ -49,7 +49,7 @@ import Text.ParserCombinators.ReadP ( char, string, (<++) )
 
 import Control.Monad ( liftM, liftM2, guard )
 
-import HyLoRes.Util( compareUsing, showListWith, IsInt )
+import HyLoRes.Util( compareUsing, showListWith )
 
 import HyLoRes.Formula( AtFormula, Formula, IsOrdering, At, Nom, Box, Opaque, asAtFormula,
                         AtFormulaCases(..) )
@@ -73,7 +73,7 @@ data FullClause cmp dist = FullClause {clauseId       :: ClauseId,
                                        toBasicClause  :: BasicClause cmp,
                                        toIFormulaList :: [IFormula]}
 
-newtype ClauseId = ClauseId Int deriving(Eq, Ord, Num, IsInt, Arbitrary)
+newtype ClauseId = ClauseId Int deriving(Eq, Ord, Num, Enum, Arbitrary)
 
 instance Show ClauseId where
     showsPrec _ (ClauseId i) = showChar 'C' . shows i

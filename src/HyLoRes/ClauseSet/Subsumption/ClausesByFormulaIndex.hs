@@ -33,26 +33,29 @@ module HyLoRes.ClauseSet.Subsumption.ClausesByFormulaIndex(
     removeFromIndex)
 where
 
-import Data.IntMap(IntMap)
-import qualified Data.IntMap as Map(empty, insertWith, insertLookupWithKey, update)
-
-import Data.IntSet(IntSet)
-import qualified Data.IntSet as Set(empty, singleton, insert, delete, intersection, size, null)
-
 import Control.Monad(guard)
 import Control.Monad.State(State, runState, get, put)
 
 import Data.Maybe(fromMaybe)
 import Data.List(sortBy, foldl', foldl1')
 
-import HyLoRes.Util ( compareUsing, toInt )
+
+import Data.EnumMap ( EnumMap )
+import qualified Data.EnumMap as Map ( empty, insertWith, insertLookupWithKey, update )
+
+import Data.EnumSet ( EnumSet )
+import qualified Data.EnumSet as Set ( empty, singleton,
+                                       insert, delete, intersection,
+                                       size, null )
+
+import HyLoRes.Util ( compareUsing )
 
 import HyLoRes.Clause.FullClause ( FullClause, IFormula, ClauseId,
                                    clauseId, toIFormulaList )
 
-type SetOfClauseIds = IntSet
+type SetOfClauseIds = EnumSet ClauseId
 
-newtype ClausesByFormulaIndex = I{asDict :: IntMap SetOfClauseIds}
+newtype ClausesByFormulaIndex = I{asDict :: EnumMap IFormula SetOfClauseIds}
 
 
 emptyIndex :: ClausesByFormulaIndex
@@ -61,8 +64,8 @@ emptyIndex = I Map.empty
 addToIndex :: FullClause cmp f -> ClausesByFormulaIndex -> ClausesByFormulaIndex
 addToIndex cl (I cbf) = I (foldl' (flip f) cbf iForms)
     where f ifrm = Map.insertWith (const $ Set.insert clId) ifrm (Set.singleton clId)
-          iForms = map toInt $ toIFormulaList cl
-          clId   = toInt . clauseId $ cl
+          iForms = toIFormulaList cl
+          clId   = clauseId $ cl
 
 addToIndexLookupSubs :: FullClause cmp f -> ClausesByFormulaIndex -> (SetOfClauseIds, ClausesByFormulaIndex)
 addToIndexLookupSubs cl = runState $
@@ -79,8 +82,7 @@ addToIndexLookupSubs cl = runState $
 insertLookupClause :: ClauseId -> IFormula -> State ClausesByFormulaIndex SetOfClauseIds
 insertLookupClause c f =
     do  I st        <- get
-        let (c', f') = (toInt c, toInt f)
-        (prev, st') <- return $ Map.insertLookupWithKey (const . const $  Set.insert c') f' (Set.singleton c') st
+        (prev, st') <- return $ Map.insertLookupWithKey (const . const $  Set.insert c) f (Set.singleton c) st
         put (I st')
         return $ fromMaybe Set.empty prev
 
@@ -90,8 +92,8 @@ removeFromIndex cl idx = foldl' (remove clId) idx iFormulaList
           iFormulaList = toIFormulaList cl
 
 remove :: ClauseId -> ClausesByFormulaIndex -> IFormula -> ClausesByFormulaIndex
-remove clId cbfi formulaId = I . Map.update removeFromSet (toInt formulaId) . asDict $ cbfi
+remove clId cbfi formulaId = I . Map.update removeFromSet formulaId . asDict $ cbfi
     where removeFromSet s = do
-                                let s' = Set.delete (toInt clId) s
+                                let s' = Set.delete clId s
                                 guard ( not . Set.null $ s' )
                                 return s'
