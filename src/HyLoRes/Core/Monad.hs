@@ -26,38 +26,33 @@ USA.
 
 module HyLoRes.Core.Monad (
     -- Types
-    HLRMonad,
+    HLRMonad, runHLR,
 
     -- liftings
     liftClauseSet,
 
     -- Params
-    Params(P), pshowLogState, pshowLogRules, pshowSatSet, pshowOrd, pshowTimeout,
-    pactModal, pactUniv, pactHybr, pactDown,
+    Params(..), param, params,
 
-    -- State Monadic Functions
-    mshowOrd, mshowCycle,
-    mshowLogRules, mshowLogState, mshowSatSet,
-
-    -- Input Flags,
-    mactModal, mactHybr, mactUniv, mactDown,
-
-    -- Monadic Updates,
-    mupdateCycle,
-
-    -- Initializing the Monad
-    initLR,
+    -- Cycle count
+    CycleCount, cycleCount, incCycleCount,
 
     -- Output
-    mOut, mSave
+    mOut
 ) where
 
-import Control.Monad.State
-import Control.Monad.Reader(ReaderT)
+import Control.Monad        ( liftM )
+import Control.Monad.Trans  ( lift, liftIO )
+import Control.Monad.Reader ( ReaderT, runReaderT, ask )
+import Control.Monad.State  ( StateT,  evalStateT, get, modify )
 
-import HyLoRes.ClauseSet(CSRecord)
+import HyLoRes.Formula ( IsOrdering )
 
-import HyLoRes.Statistics(Statistics)
+import HyLoRes.Clause.SelFunction ( SelFunc )
+import HyLoRes.ClauseSet          ( CSRecord, initialClauseSetFor )
+
+
+import HyLoRes.Statistics ( Statistics )
 
 
 {-----------------------------------------------}
@@ -65,94 +60,50 @@ import HyLoRes.Statistics(Statistics)
 {-----------------------------------------------}
 
 data Params = P{
-               pshowLogState :: Bool,    -- Log active/inactive set during computing?
-               pshowLogRules :: Bool,    -- Log Rules during computing?
-               pshowSatSet   :: Bool,    -- Save Saturated Set if satisfiable?
-               pshowOrd      :: String,  -- Ordering criteria for Clauses
-               pshowTimeout  :: Integer, -- Timeout in seconds
-               pactModal     :: Bool,    -- Modal Formulas in Input?
-               pactUniv      :: Bool,    -- Universal Formulas in Input?
-               pactHybr      :: Bool,    -- Hybrid Formulas in Input?
-               pactDown      :: Bool     -- Down Formulas in Input?
+               showLogState :: Bool,    -- Log active/inactive set during computing?
+               showLogRules :: Bool,    -- Log Rules during computing?
+               showSatSet   :: Bool,    -- Save Saturated Set if satisfiable?
+               showOrd      :: String,  -- Ordering criteria for Clauses
+               showTimeout  :: Integer, -- Timeout in seconds
+               actModal     :: Bool,    -- Modal Formulas in Input?
+               actUniv      :: Bool,    -- Universal Formulas in Input?
+               actHybr      :: Bool,    -- Hybrid Formulas in Input?
+               actDown      :: Bool     -- Down Formulas in Input?
               }
 
-{- Projection Functions ----------------------------------------}
 
-showLogState :: LR -> Bool
-showLogRules :: LR -> Bool
-showSatSet   :: LR -> Bool
-showOrd      :: LR -> String
-actModal     :: LR -> Bool
-actUniv      :: LR -> Bool
-actHybr      :: LR -> Bool
-actDown      :: LR -> Bool
+type CycleCount = Int -- Used for picking the oldest clause as given
 
-showLogState lr  = pshowLogState (lrParams lr)
-showLogRules lr  = pshowLogRules (lrParams lr)
-showSatSet lr    = pshowSatSet (lrParams lr)
-showOrd lr       = pshowOrd (lrParams lr)
-actModal lr      = pactModal (lrParams lr)
-actUniv lr       = pactUniv (lrParams lr)
-actHybr lr       = pactHybr (lrParams lr)
-actDown lr       = pactDown (lrParams lr)
-
-
-{---------------------------------------------------------------}
-{- Structure for Labeled Resolution: LR ------------------------}
-{---------------------------------------------------------------}
-
-data LR  = LR{
-              lrParams     :: Params,            -- Parameters structure
-              lrCycle      :: Int                -- Cycle Count for Selection
-                                                 -- of Old Clause as Given Clause
-              }
 
 {------------------------------------------------------------}
-{-- Initializing the Monad ----------------------------------}
+{-- The HLR Monad -------------------------------------------}
 {------------------------------------------------------------}
 
-initLR :: Params -> LR
-initLR p = LR{lrParams = p,
-              lrCycle = 0}
 
-type HLRMonad a = StateT LR (StateT CSRecord (ReaderT Statistics IO)) a
+type HLRMonad cmp a = StateT CycleCount (StateT (CSRecord cmp) (ReaderT Params (ReaderT Statistics IO))) a
+
+runHLR :: IsOrdering cmp => Params -> SelFunc cmp -> Statistics -> HLRMonad cmp a -> IO a
+runHLR p sf s =  (`runReaderT` s) . (`runReaderT` p) . evalClauseSetT . (`evalStateT` 0)
+    where evalClauseSetT = initialClauseSetFor (showOrd p) sf evalStateT
 
 
-liftClauseSet :: (StateT CSRecord (ReaderT Statistics IO)) a -> StateT LR (StateT CSRecord  (ReaderT Statistics IO)) a
+liftClauseSet :: StateT (CSRecord cmp) (ReaderT Params (ReaderT Statistics IO)) a
+              -> StateT CycleCount (StateT (CSRecord cmp) (ReaderT Params (ReaderT Statistics IO))) a
 liftClauseSet = lift
 
-{- Monadic versions of the functions in LR -}
 
-mactModal :: HLRMonad Bool
-mactHybr  :: HLRMonad Bool
-mactUniv  :: HLRMonad Bool
-mactDown  :: HLRMonad Bool
+cycleCount :: HLRMonad cmp CycleCount
+cycleCount = get
 
-mshowLogRules :: HLRMonad Bool
-mshowLogState :: HLRMonad Bool
-mshowSatSet   :: HLRMonad Bool
+incCycleCount :: HLRMonad cmp ()
+incCycleCount = modify (1 +)
 
--- mactModal = ST(\x -> updateIST (actModal x) x)
-mactModal = gets actModal
-mactHybr  = gets actHybr
-mactUniv  = gets actUniv
-mactDown  = gets actDown
 
-mshowLogRules = gets showLogRules
-mshowLogState = gets showLogState
-mshowSatSet   = gets showSatSet
+params :: HLRMonad cmp Params
+params = lift . lift $ ask
 
-mshowOrd :: HLRMonad String
-mshowOrd = gets showOrd
+param :: (Params -> a) -> HLRMonad cmp a
+param f = f `liftM` params
 
-mshowCycle :: HLRMonad Int
-mshowCycle = gets lrCycle
-
-mOut :: String -> HLRMonad ()
+mOut :: String -> HLRMonad cmp ()
 mOut = liftIO . putStr
-
-mSave :: String -> HLRMonad ()
-mSave _ = return () -- change me!
-
-mupdateCycle :: HLRMonad ()
-mupdateCycle = modify (\lr -> lr{lrCycle = (lrCycle lr)+1})
