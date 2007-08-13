@@ -68,7 +68,7 @@ import HyLoRes.Util ( ShowRight(..), commaSeparateHdr, compareUsing, adjustOrIns
 
 import Logics.HyLo.Formula ( Formula(..), composeFold )
 import HyLoRes.Formula     ( IsOrdering, At, Nom, Opaque, level, label, symbol, unNNF,
-                             doCaseF, defaultIs, AtFormulaCases(..) )
+                             doCase, defaultIs, AtFormulaCases(..) )
 
 
 import qualified HyLoRes.Clause as C(Clause(..))
@@ -228,8 +228,8 @@ buildComplexity p c = map c2v p
                  c2v 'D' = formulaDepth .unNNF $ distF
                  c2v 'l' = foldl' (flip $ max . level . symbol . label) 0 (C.toFormulaList c)
                  c2v 'L' = (level . symbol . label) distF
-                 c2v 'M' = doCaseF distF (defaultIs (const 0)){atDiamF = const 1}
-                 c2v 'B' = doCaseF distF (defaultIs (const 0)){atBoxF  = const 1}
+                 c2v 'M' = doCase distF (defaultIs (const 0)){atDiamF = const 1}
+                 c2v 'B' = doCase distF (defaultIs (const 0)){atBoxF  = const 1}
                  c2v _   = error "Error in string specifying order for selection of given clause."
                  distF   = distFormula c
 

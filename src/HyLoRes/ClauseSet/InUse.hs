@@ -59,7 +59,8 @@ import HyLoRes.Formula ( IsOrdering, NomSymbol, PropSymbol, RelSymbol,
 
 import HyLoRes.Util.Classify ( classifyBy )
 
-import HyLoRes.Clause.FullClause ( FullClause, clauseId, distFormula, opaqueClause )
+import HyLoRes.Clause.FullClause ( FullClause, clauseId, distFormula, opaqueClause,
+                                   doCase, defaultIs, AtFormulaCases(..) )
 
 
 data InUseClauseSet cmp = IU {atNomIdx       :: InUseIdx cmp (At Nom Nom)          (NomSymbol  cmp),

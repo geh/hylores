@@ -50,7 +50,7 @@ module HyLoRes.Formula(
   -- Terms
   Symbols(..), asTerm,
 
-  doCase, doCaseF, AtFormulaCases(..), defaultIs,
+  doCase, AtFormulaCases(..), defaultIs,
 
   -- QuickCheck stuff
   prop_read_PropSymbol, prop_read_NomSymbol, prop_read_RelSymbol, prop_read_VarSymbol,
@@ -68,9 +68,8 @@ import Data.List ( sort )
 import HyLoRes.Util.Term(Term(..), TermStruct(..))
 
 import Logics.HyLo.Formula.NNF.TypeLevel(Top, Prop, Nom, SVar, Diam, Box, At, Down, Neg, Disj, Conj, Opaque)
-import Logics.HyLo.Formula.NNF(NNF(..), HasLabel(..), HasSubformula(..), HasSubformulas(..),
-                               ModalOp(..), Atom(..), Negation(..), Flatten(..), OnSubf(..),
-                               CaseAnalysis(..), AtFormulaCases(..), defaultIs)
+import Logics.HyLo.Formula.NNF ( NNF(..), HasLabel(..), HasSubformula(..), HasSubformulas(..),
+                                 ModalOp(..), Atom(..), Negation(..), Flatten(..), OnSubf(..) )
 import qualified Logics.HyLo.Formula.NNF as NNF
 
 import Text.Read ( Read(..) )
@@ -205,6 +204,31 @@ instance Read (NNF.Formula (NomSymbol cmp) (PropSymbol cmp) (RelSymbol cmp) (Var
       => Read (Formula cmp f) where
     readPrec = F `liftM` readPrec
 
+
+data AtFormulaCases f r = Cases{
+    atTop     :: f (At Nom Top)           -> r,
+    atProp    :: f (At Nom Prop)          -> r,
+    atNom     :: f (At Nom Nom)           -> r,
+    --
+    atNegTop  :: f (At Nom (Neg Top))     -> r,
+    atNegProp :: f (At Nom (Neg Prop))    -> r,
+    atNegNom  :: f (At Nom (Neg Nom))     -> r,
+    --
+    atConj    :: f (At Nom Conj)          -> r,
+    atDisj    :: f (At Nom Disj)          -> r,
+    --
+    atDiamNom :: f (At Nom (Diam Nom))    -> r,
+    atDiamF   :: f (At Nom (Diam Opaque)) -> r,
+    atBoxF    :: f (At Nom (Box  Opaque)) -> r,
+    --
+    atDownF   :: f (At Nom (Down Opaque)) -> r
+}
+
+
+defaultIs :: (forall a . f (At Nom a) -> r) -> AtFormulaCases f r
+defaultIs f = Cases f f f  f f f  f f  f f f  f
+
+{-
 instance CaseAnalysis (Formula cmp (At Nom f)) (AtFormulaCases (Formula cmp) r -> r) where
     doCase (F f) cases = doCase f Cases{
                                     atTop     = atTop     cases . F,
@@ -224,13 +248,28 @@ instance CaseAnalysis (Formula cmp (At Nom f)) (AtFormulaCases (Formula cmp) r -
                                     --
                                     atDownF   = atDownF   cases . F
                                   }
+-}
 
--- HACK!
--- Due to broken GADT + Typeclasses interaction in GHC < 6.8, we need to use doCaseAF
--- instead of doCase (unless we want to obfuscate every use of doCase with explicit type signatures)
--- Once GHC 6.8 is out, replace doCaseF with doCase
-doCaseF :: Formula cmp (At Nom f) -> AtFormulaCases (Formula cmp) r -> r
-doCaseF = doCase
+doCase :: Formula cmp (At Nom f) -> AtFormulaCases (Formula cmp) r -> r
+doCase (F f) cases = NNF.doCase f NNF.Cases{
+                                    NNF.atTop  = atTop  cases . F,
+                                    NNF.atProp = atProp cases . F,
+                                    NNF.atNom  = atNom  cases . F,
+                                    --
+                                    NNF.atNegTop  = atNegTop  cases . F,
+                                    NNF.atNegProp = atNegProp cases . F,
+                                    NNF.atNegNom  = atNegNom  cases . F,
+                                    --
+                                    NNF.atConj    = atConj    cases . F,
+                                    NNF.atDisj    = atDisj    cases . F,
+                                    --
+                                    NNF.atDiamNom = atDiamNom cases . F,
+                                    NNF.atDiamF   = atDiamF   cases . onSubf (onSubf opaque) . F,
+                                    NNF.atBoxF    = atBoxF    cases . onSubf (onSubf opaque) . F,
+                                    --
+                                    NNF.atDownF   = atDownF   cases . onSubf (onSubf opaque) . F
+
+                                  }
 
 
 instance HasLabel (NNF.Formula (NomSymbol cmp) (PropSymbol cmp) (RelSymbol cmp) (VarSymbol cmp) f)
@@ -408,8 +447,8 @@ instance IsOrdering cmp => Arbitrary (NomSymbol cmp) where
               arb n = oneof [liftM Ni arbitrary,
                              resize (n `div` 2) $ do
                                 at_f <- arbitrary
-                                doCaseF (at_f :: AtFormula cmp) (defaultIs mkNomC){
-                                                atNom = \f -> mkNomC $ onSubf neg  f -- this is to avoid toNom(@i<>j)
+                                doCase (at_f :: AtFormula cmp) (defaultIs mkNomC){
+                                               atNom = \f -> mkNomC $ onSubf neg  f -- this is to avoid toNom(@i<>j)
                                              }
                             ]
     coarbitrary (Ni i)   = variant 0 . coarbitrary i

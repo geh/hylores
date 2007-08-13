@@ -65,7 +65,7 @@ import HyLoRes.Formula ( Formula, AtFormula, At, Nom, Diam, Disj, Top, Opaque,
                          NomSymbol, RelSymbol, IsOrdering,
                          asAtFormula, opaque, at, top, nom, inputNom, prop, neg, diamond, takeDisj,
                          subf, onSubf, flatten, label, relSymbol,
-                         doCaseF, AtFormulaCases(..), defaultIs )
+                         doCase, AtFormulaCases(..), defaultIs )
 
 import HyLoRes.Clause(Clause(..))
 
@@ -152,12 +152,12 @@ fromListF :: IsOrdering cmp => [Formula cmp (At Nom f)] -> BasicClause cmp
 fromListF = fromList . map asAtFormula
 
 isTrivFalse :: IsOrdering cmp => AtFormula cmp -> Bool
-isTrivFalse f = doCaseF f (defaultIs (const False)){atNegTop = const True,
-                                                    atNegNom = uncurry (==) . flatten}
+isTrivFalse f = doCase f (defaultIs (const False)){atNegTop = const True,
+                                                   atNegNom = uncurry (==) . flatten}
 
 isTrivTrue :: IsOrdering cmp => AtFormula cmp -> Bool
-isTrivTrue f = doCaseF f (defaultIs (const False)){atTop = const True,
-                                                   atNom = uncurry (==) . flatten}
+isTrivTrue f = doCase f (defaultIs (const False)){atTop = const True,
+                                                  atNom = uncurry (==) . flatten}
 
 wouldMakeItTrivTrue :: IsOrdering cmp => AtFormula cmp -> BasicClause cmp -> Bool
 wouldMakeItTrivTrue _  TrivTaut = True
@@ -191,7 +191,7 @@ normalize = modifyFormulaSet (\s -> runIdentity $ do
                        return $ (Set.fromAscList theRest) `Set.union` (Set.fromList finalFormulas))
 
 complexDia :: AtFormula cmp -> Maybe (Formula cmp (At Nom (Diam Opaque)))
-complexDia f = doCaseF f (defaultIs (const Nothing)){
+complexDia f = doCase f (defaultIs (const Nothing)){
                    atDiamF = Just . onSubf (onSubf opaque)}
 
 mapPartition :: (a -> Maybe b) -> [a] -> ([a], [b])
@@ -266,7 +266,7 @@ instance Arbitrary AtDiaForms where
                   n  <- arbitrary
                   r  <- arbitrary
                   fs <- arbitrary
-                  let nonRels = filter $ \f -> doCaseF (at n $ f) (defaultIs (const True)){atNom = const False}
+                  let nonRels = filter $ \f -> doCase (at n $ f) (defaultIs (const True)){atNom = const False}
                   let fs' = nonRels fs
                   if null fs'
                     then do p <- arbitrary
@@ -276,7 +276,7 @@ instance Arbitrary AtDiaForms where
     coarbitrary = undefined
 
 prop_mergeDiamonds :: AtDiaForms -> Bool
-prop_mergeDiamonds x = doCaseF f (defaultIs (const False)){atDiamF = (opaque (formsAsDis x) ==) . opaque . subf . subf}
+prop_mergeDiamonds x = doCase f (defaultIs (const False)){atDiamF = (opaque (formsAsDis x) ==) . opaque . subf . subf}
     where f = mergeDiamonds (distrAtDia x)
 
 prop_normalize :: [AtDiaForms] -> Bool

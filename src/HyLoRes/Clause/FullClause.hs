@@ -28,10 +28,12 @@ USA.
 -}
 
 module HyLoRes.Clause.FullClause(FullClause, ClauseId, IFormula,
-                                 makeFullClause, opaqueClause, doCase,
+                                 makeFullClause, opaqueClause,
                                  clauseId, toIFormulaList,
                                  selectedFormula, distFormula,
                                  showPretty,
+                                 --
+                                 doCase, defaultIs, AtFormulaCases(..),
                                  --
                                  prop_read_ClauseId,
                                  prop_read_FullClause,
@@ -52,7 +54,7 @@ import Control.Monad ( liftM, liftM2, guard )
 import HyLoRes.Util( compareUsing, showListWith )
 
 import HyLoRes.Formula( AtFormula, Formula, IsOrdering, At, Nom, Box, Opaque, asAtFormula,
-                        AtFormulaCases(..) )
+                        AtFormulaCases(..), defaultIs )
 import qualified HyLoRes.Formula as F ( doCase )
 
 
@@ -172,7 +174,7 @@ selectedFormula cl = do guard (wasSelected cl); return (asAtFormula . distFormul
 opaqueClause :: FullClause cmp (At Nom f) -> FullClause cmp (At Nom Opaque)
 opaqueClause cl = cl{distFormula = asAtFormula (distFormula cl)}
 
-doCase :: FullClause cmp (At Nom Opaque) -> AtFormulaCases (FullClause cmp) r -> r
+doCase :: FullClause cmp (At Nom f) -> AtFormulaCases (FullClause cmp) r -> r
 doCase cl cases = F.doCase (distFormula cl) Cases {
                     atTop     = \f -> atTop     cases cl{distFormula = f},
                     atProp    = \f -> atProp    cases cl{distFormula = f},
