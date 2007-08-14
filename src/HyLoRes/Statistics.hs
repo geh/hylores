@@ -43,8 +43,8 @@ module HyLoRes.Statistics(
 
 ) where
 
-import Control.Monad        ( guard, unless, when, liftM, liftM2 )
-import Control.Monad.Reader ( ReaderT, MonadReader(ask), MonadIO(liftIO), lift )
+import Control.Monad       ( guard, unless, when, liftM, liftM2 )
+import Control.Monad.Trans ( MonadIO, liftIO )
 
 import Data.List (intersperse, nub, (\\) )
 
@@ -73,12 +73,6 @@ data Statistics = Stat{metrics           :: [Metric],
 
 class MonadIO m => MonadStatistics m where
     getStats :: m Statistics
-
-instance (MonadIO m, MonadReader Statistics m) => MonadStatistics m where
-    getStats = ask
-
-instance MonadStatistics m => MonadStatistics (ReaderT r m) where
-    getStats = lift getStats
 
 needsToPrintOut :: Statistics -> IO Bool
 needsToPrintOut (Stat _ [] _      _)         = return False

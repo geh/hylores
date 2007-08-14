@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fglasgow-exts #-}
 ----------------------------------------------------
 --                                                --
 -- HyLoRes.Core.Monad:                            --
@@ -42,7 +43,7 @@ module HyLoRes.Core.Monad (
 ) where
 
 import Control.Monad        ( liftM )
-import Control.Monad.Trans  ( lift, liftIO )
+import Control.Monad.Trans  ( MonadIO, lift, liftIO )
 import Control.Monad.Reader ( ReaderT, runReaderT, ask )
 import Control.Monad.State  ( StateT,  evalStateT, get, modify )
 
@@ -52,7 +53,7 @@ import HyLoRes.Clause.SelFunction ( SelFunc )
 import HyLoRes.ClauseSet          ( CSRecord, initialClauseSetFor )
 
 
-import HyLoRes.Statistics ( Statistics )
+import HyLoRes.Statistics ( Statistics, MonadStatistics(..) )
 
 
 {-----------------------------------------------}
@@ -80,30 +81,43 @@ type CycleCount = Int -- Used for picking the oldest clause as given
 {------------------------------------------------------------}
 
 
-type HLRMonad cmp a = StateT CycleCount (StateT (CSRecord cmp) (ReaderT Params (ReaderT Statistics IO))) a
+newtype HLRMonad cmp a = HLR{unHLR :: StateT  CycleCount    (
+                                      StateT (CSRecord cmp) (
+                                      ReaderT Params        (
+                                      ReaderT Statistics
+                                      IO))) a}
+                         deriving (Functor, Monad, MonadIO)
 
 runHLR :: IsOrdering cmp => Params -> SelFunc cmp -> Statistics -> HLRMonad cmp a -> IO a
-runHLR p sf s =  (`runReaderT` s) . (`runReaderT` p) . evalClauseSetT . (`evalStateT` 0)
+runHLR p sf s =  (`runReaderT` s)
+               . (`runReaderT` p)
+               . evalClauseSetT
+               . (`evalStateT` 0)
+               . unHLR
     where evalClauseSetT = initialClauseSetFor (showOrd p) sf evalStateT
 
 
 liftClauseSet :: StateT (CSRecord cmp) (ReaderT Params (ReaderT Statistics IO)) a
-              -> StateT CycleCount (StateT (CSRecord cmp) (ReaderT Params (ReaderT Statistics IO))) a
-liftClauseSet = lift
+              -> HLRMonad cmp a
+liftClauseSet = HLR . lift
+
+
+instance MonadStatistics (HLRMonad cmp) where
+    getStats = HLR (lift . lift . lift $ ask)
 
 
 cycleCount :: HLRMonad cmp CycleCount
-cycleCount = get
+cycleCount = HLR get
 
 incCycleCount :: HLRMonad cmp ()
-incCycleCount = modify (1 +)
+incCycleCount = HLR $ modify (1 +)
 
 
 params :: HLRMonad cmp Params
-params = lift . lift $ ask
+params = HLR (lift . lift $ ask)
 
 param :: (Params -> a) -> HLRMonad cmp a
 param f = f `liftM` params
 
 mOut :: String -> HLRMonad cmp ()
-mOut = liftIO . putStr
+mOut = HLR . liftIO . putStr
