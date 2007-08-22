@@ -26,8 +26,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 module HyLoRes.Clause.BasicClause(BasicClause,
-                                  emptyClause, singletonClause, add, delete, union,
-                                  fromList, normalize,
+                                  emptyClause, singletonClause,
+                                  add, delete, union,
+                                  fromList, mergeAllDiamonds,
                                   -- QuickCheck testcases
                                   prop_singletonTautGetTaut,
                                   prop_singletonInvalidGetEmpty,
@@ -38,47 +39,55 @@ module HyLoRes.Clause.BasicClause(BasicClause,
                                   prop_union,
                                   prop_read,
                                   prop_mergeDiamonds,
-                                  prop_normalize)
+                                  prop_mergeAllDiamonds)
 
 where
 
-import Test.QuickCheck(Arbitrary(..))
+import Test.QuickCheck ( Arbitrary(..) )
 
-import Control.Monad(liftM)
-import Control.Monad.Identity(runIdentity)
+import Control.Monad ( liftM )
+import Control.Monad.Identity ( runIdentity )
 
 import Data.List ( nub, nubBy )
 
-import Data.Set(Set)
-import qualified Data.Set as Set(empty, singleton, insert, delete, union,
-                                 null, size,
-                                 member, findMax, isProperSubsetOf, isSubsetOf,
-                                 toList, toAscList, fromList, fromAscList)
+import Data.Set ( Set )
+import qualified Data.Set as Set ( empty, singleton, insert, delete, union,
+                                   null, size,
+                                   member, findMax,
+                                   isProperSubsetOf, isSubsetOf,
+                                   toList, toAscList, fromList, fromAscList )
 
-import qualified Data.Map as Map(elems)
+import qualified Data.Map as Map ( elems )
 
 import Text.Read( Read(readPrec) )
 
-import HyLoRes.Util.Classify(classifyListBy, criteria2)
+import HyLoRes.Util.Classify ( classifyListBy, criteria2 )
 
-import HyLoRes.Formula ( Formula, AtFormula, At, Nom, Diam, Disj, Top, Opaque,
-                         NomSymbol, RelSymbol, IsOrdering,
-                         asAtFormula, opaque, at, top, nom, inputNom, prop, neg, diamond, takeDisj,
-                         subf, onSubf, flatten, label, relSymbol,
+import HyLoRes.Formula ( Formula, At, Nom, Diam, Disj, Top, Opaque,
+                         NomSymbol, PropSymbol, RelSymbol, IsOrdering,
+                         at, top, nom, inputNom, prop, neg, diamond, takeDisj,
+                         opaque,
+                         subf, onSubf, label, relSym,
                          doCase, AtFormulaCases(..), defaultIs )
 
-import HyLoRes.Clause(Clause(..))
+import HyLoRes.Formula.NF ( AtFormulaNF, nf, fromNF )
 
-import HyLoRes.Test.AdmOrdering(Adm4Test)
+import HyLoRes.Formula.Util ( isTrivTrue, isTrivFalse )
+
+import HyLoRes.Clause ( Clause(..) )
+
+import HyLoRes.Test.AdmOrdering ( Adm4Test )
+
+import Logics.HyLo.Signature ( HasSignature(..), emptySignature, merge )
 
 data BasicClause cmp = TrivTaut
-                     | BC (Set (AtFormula cmp))
+                     | BC (Set (AtFormulaNF cmp))
                      deriving Eq
 
-tautSet :: IsOrdering cmp => Set (AtFormula cmp)
-tautSet = Set.singleton . asAtFormula $ at (inputNom 0) top
+tautSet :: IsOrdering cmp => Set (AtFormulaNF cmp)
+tautSet = Set.singleton . nf $ at (inputNom 0) top
 
-toFormulaSet :: IsOrdering cmp => BasicClause cmp -> Set (AtFormula cmp)
+toFormulaSet :: IsOrdering cmp => BasicClause cmp -> Set (AtFormulaNF cmp)
 toFormulaSet TrivTaut = tautSet
 toFormulaSet (BC set) = set
 
@@ -86,17 +95,18 @@ instance IsOrdering cmp => Clause (BasicClause cmp) cmp where
     isEmpty       = Set.null . toFormulaSet
     size          = Set.size . toFormulaSet
 
-    contains      = flip Set.member . toFormulaSet
+    contains c f  =  (nf f) `Set.member` (toFormulaSet c)
     subset   c c' = (toFormulaSet c) `Set.isProperSubsetOf` (toFormulaSet c')
     subsetEq c c' = (toFormulaSet c) `Set.isSubsetOf` (toFormulaSet c')
 
     maxFormula    = Set.findMax . toFormulaSet
 
-    toFormulaList    = Set.toList . toFormulaSet
+    toFormulaList    = Set.toList    . toFormulaSet
     toAscFormulaList = Set.toAscList . toFormulaSet
 
 instance IsOrdering cmp => Ord (BasicClause cmp) where
-    compare c1 c2 = compareSortedLists (toAscFormulaList c1) (toAscFormulaList c2)
+    compare c1 c2 = compareSortedLists (toAscFormulaList c1)
+                                       (toAscFormulaList c2)
         where compareSortedLists  []     []    = EQ
               compareSortedLists  _      []    = GT
               compareSortedLists  []     _     = LT
@@ -109,7 +119,13 @@ instance IsOrdering cmp => Show (BasicClause cmp) where
     showsPrec _ = showList . toAscFormulaList
 
 instance IsOrdering cmp => Read (BasicClause cmp) where
-    readPrec = (addFromList emptyClause) `liftM` readPrec
+    readPrec = foldr addNF emptyClause `liftM` readPrec
+
+instance IsOrdering cmp
+      => HasSignature (BasicClause cmp) (NomSymbol  cmp)
+                                        (PropSymbol cmp)
+                                        (RelSymbol  cmp) where
+    getSignature = foldr merge emptySignature . map getSignature . toFormulaList
 
 emptyClause :: BasicClause cmp
 emptyClause   = BC Set.empty
@@ -118,57 +134,64 @@ emptyClause   = BC Set.empty
     Creates a singleton clause only if the formula is not trivially false
    (the empty clause is generated, otherwise)
 -}
-singletonClause :: IsOrdering cmp => AtFormula cmp -> BasicClause cmp
+singletonClause :: IsOrdering cmp => Formula cmp (At Nom f) -> BasicClause cmp
 singletonClause f
     | isTrivFalse f = emptyClause
     | isTrivTrue  f = TrivTaut
-    | otherwise     = BC . Set.singleton $ f
+    | otherwise     = BC . Set.singleton $ (nf f)
 
 {-
     Adds a formula to the clause, only if is not trivially false
 -}
-add :: IsOrdering cmp => AtFormula cmp -> BasicClause cmp -> BasicClause cmp
-add f c = case (isTrivFalse f, isTrivTrue f || wouldMakeItTrivTrue f c) of
+add :: IsOrdering cmp
+    => Formula cmp (At Nom f)
+    -> BasicClause cmp
+    -> BasicClause cmp
+add = addNF . nf
+
+addNF :: IsOrdering cmp
+      => AtFormulaNF cmp
+      -> BasicClause cmp
+      -> BasicClause cmp
+addNF f c = case (isTrivFalse f',
+                  isTrivTrue  f' || wouldMakeItTrivTrue f c) of
               (True,  _) -> c
               (_,  True) -> TrivTaut
               _          -> modifyFormulaSet (Set.insert f) c
+    where f' = fromNF f
+
+wouldMakeItTrivTrue :: IsOrdering cmp
+                    => AtFormulaNF cmp
+                    -> BasicClause cmp
+                    -> Bool
+wouldMakeItTrivTrue _  TrivTaut = True
+wouldMakeItTrivTrue f  c        = c `contains` (neg $ fromNF f)
+
 
 union :: IsOrdering cmp => BasicClause cmp -> BasicClause cmp -> BasicClause cmp
-union c = addFromList c . toFormulaList
+union c = foldr addNF c . toFormulaList
 
-addFromList :: IsOrdering cmp => BasicClause cmp -> [AtFormula cmp] -> BasicClause cmp
-addFromList TrivTaut   _    = TrivTaut
-addFromList clause    []    = clause
-addFromList clause    (f:fs) = addFromList (add f clause) fs
-
-delete :: IsOrdering cmp => AtFormula cmp -> BasicClause cmp -> BasicClause cmp
+delete :: IsOrdering cmp
+       => Formula cmp (At Nom f)
+       -> BasicClause cmp
+       -> BasicClause cmp
 delete f TrivTaut = if TrivTaut `contains` f then emptyClause else TrivTaut
-delete f clause   = modifyFormulaSet (Set.delete f) clause
+delete f clause   = modifyFormulaSet (Set.delete (nf f)) clause
 
-fromList :: IsOrdering cmp => [AtFormula cmp] -> BasicClause cmp
-fromList = addFromList emptyClause
+fromList :: IsOrdering cmp => [Formula cmp (At Nom f)] -> BasicClause cmp
+fromList = foldr add emptyClause
 
-fromListF :: IsOrdering cmp => [Formula cmp (At Nom f)] -> BasicClause cmp
-fromListF = fromList . map asAtFormula
+fromListNF :: IsOrdering cmp => [AtFormulaNF cmp] -> BasicClause cmp
+fromListNF = foldr addNF emptyClause
 
-isTrivFalse :: IsOrdering cmp => AtFormula cmp -> Bool
-isTrivFalse f = doCase f (defaultIs (const False)){atNegTop = const True,
-                                                   atNegNom = uncurry (==) . flatten}
-
-isTrivTrue :: IsOrdering cmp => AtFormula cmp -> Bool
-isTrivTrue f = doCase f (defaultIs (const False)){atTop = const True,
-                                                  atNom = uncurry (==) . flatten}
-
-wouldMakeItTrivTrue :: IsOrdering cmp => AtFormula cmp -> BasicClause cmp -> Bool
-wouldMakeItTrivTrue _  TrivTaut = True
-wouldMakeItTrivTrue f  c        = c `contains` (neg f)
-
-
-modifyFormulaSet :: IsOrdering cmp => (Set (AtFormula cmp) -> Set (AtFormula cmp)) -> BasicClause cmp -> BasicClause cmp
+modifyFormulaSet :: IsOrdering cmp
+                 => (Set (AtFormulaNF cmp) -> Set (AtFormulaNF cmp))
+                 -> BasicClause cmp
+                 -> BasicClause cmp
 modifyFormulaSet _ TrivTaut = TrivTaut
 modifyFormulaSet f clause   = BC (f . toFormulaSet $ clause)
 
-{- normalize: Given
+{- mergeAllDiamonds: Given
 
   - a BasicClause cl
 
@@ -180,18 +203,24 @@ modifyFormulaSet f clause   = BC (f . toFormulaSet $ clause)
   formulas of the form @n -n nor @n -True, nor two complementary
   literals
 -}
-normalize :: IsOrdering cmp => BasicClause cmp -> BasicClause cmp
-normalize = modifyFormulaSet (\s -> runIdentity $ do
-                   (theRest, dias) <- return $ mapPartition complexDia (Set.toAscList s)
-                   if null dias
-                     then return s
-                     else do
-                       groupedFormulas <- return $ classifyListBy (criteria2 label (relSymbol . subf)) dias
-                       finalFormulas   <- return $ map mergeDiamonds (Map.elems groupedFormulas)
-                       return $ (Set.fromAscList theRest) `Set.union` (Set.fromList finalFormulas))
+mergeAllDiamonds :: IsOrdering cmp => BasicClause cmp -> BasicClause cmp
+mergeAllDiamonds = modifyFormulaSet f
+    where f s = runIdentity $ do
+                  let fs = Set.toAscList s
+                  (theRest, dias) <- return $ mapPartition complexDia fs
+                  if null dias
+                    then return s
+                    else do
+                      let classify = classifyListBy (criteria2 label
+                                                               (relSym . subf))
+                      groupedForms <- return $ classify dias
+                      let groups = Map.elems groupedForms
+                      finalForms   <- return $ map mergeDiamonds groups
+                      return $ (Set.fromAscList theRest) `Set.union`
+                               (Set.fromList finalForms)
 
-complexDia :: AtFormula cmp -> Maybe (Formula cmp (At Nom (Diam Opaque)))
-complexDia f = doCase f (defaultIs (const Nothing)){
+complexDia :: AtFormulaNF cmp -> Maybe (Formula cmp (At Nom (Diam Opaque)))
+complexDia f = doCase (fromNF f) (defaultIs (const Nothing)){
                    atDiamF = Just . onSubf (onSubf opaque)}
 
 mapPartition :: (a -> Maybe b) -> [a] -> ([a], [b])
@@ -201,13 +230,17 @@ mapPartition f (x:xs) = maybe (x:as, bs) (\b -> (as, b:bs)) (f x)
 
 {- mergeDiamonds: Given
 
-    - a nonempty list of formulas of the form [@i<r>f1, ..., @i<r>fn] (fi is not a nominal)
+    - a nonempty list of formulas of the form [@i<r>f1, ..., @i<r>fn]
+      (fi is not a nominal)
 
     returns the formula @i<r>(f1 v .... v fn)
 -}
-mergeDiamonds :: IsOrdering cmp => [Formula cmp (At Nom (Diam Opaque))] -> AtFormula cmp
-mergeDiamonds    [f]   = asAtFormula f
-mergeDiamonds fs@(f:_) = asAtFormula $ onSubf (onSubf . const $ takeDisj (map (subf . subf) fs)) f
+mergeDiamonds :: IsOrdering cmp
+              => [Formula cmp (At Nom (Diam Opaque))]
+              -> AtFormulaNF cmp
+mergeDiamonds    [f]   = nf f
+mergeDiamonds fs@(f:_) = nf $ onSubf (onSubf $ \_ -> takeDisj fs_diam_args) f
+  where fs_diam_args = map (subf . subf) fs
 mergeDiamonds    _     = error "mergeDiamonds: Can't happen"
 
 -- -----------------------------------------------------
@@ -215,39 +248,49 @@ mergeDiamonds    _     = error "mergeDiamonds: Can't happen"
 -- -----------------------------------------------------
 
 -- this requires undecidable instances
-instance (Arbitrary (AtFormula cmp), IsOrdering cmp) => Arbitrary (BasicClause cmp) where
-    arbitrary   = fromList `liftM` arbitrary
+instance (Arbitrary (AtFormulaNF cmp), IsOrdering cmp)
+      => Arbitrary (BasicClause cmp) where
+    arbitrary   = fromListNF `liftM` arbitrary
     coarbitrary = coarbitrary . toFormulaList
 
 prop_singletonTautGetTaut :: Formula Adm4Test (At Nom Top) -> Bool
-prop_singletonTautGetTaut f = singletonClause (asAtFormula f) == TrivTaut
+prop_singletonTautGetTaut f = singletonClause f == TrivTaut
 
 prop_singletonInvalidGetEmpty :: NomSymbol Adm4Test -> Bool
-prop_singletonInvalidGetEmpty i = isEmpty $ singletonClause (asAtFormula trivFalse)
+prop_singletonInvalidGetEmpty i = isEmpty $ singletonClause trivFalse
     where trivFalse = at i (neg $ nom i)
 
-prop_addTautGetTaut :: BasicClause Adm4Test -> Formula Adm4Test (At Nom Top) -> Bool
-prop_addTautGetTaut c f = add (asAtFormula f) c == TrivTaut
+prop_addTautGetTaut :: BasicClause Adm4Test
+                    -> Formula Adm4Test (At Nom Top)
+                    -> Bool
+prop_addTautGetTaut c f = add f c == TrivTaut
 
-prop_addTrivEqGetTaut :: BasicClause Adm4Test -> NomSymbol Adm4Test -> Bool
-prop_addTrivEqGetTaut c i = add (asAtFormula trivEq) c == TrivTaut
+prop_addTrivEqGetTaut :: BasicClause Adm4Test
+                      -> NomSymbol Adm4Test
+                      -> Bool
+prop_addTrivEqGetTaut c i = add trivEq c == TrivTaut
     where trivEq = at i (nom i)
 
 prop_addInvalidGetSame :: BasicClause Adm4Test -> NomSymbol Adm4Test -> Bool
-prop_addInvalidGetSame c i = add (asAtFormula trivFalse) c == c
+prop_addInvalidGetSame c i = add trivFalse c == c
     where trivFalse = at i (neg $ nom i)
 
-prop_addNegationOfSomeGetTaut :: BasicClause Adm4Test -> AtFormula Adm4Test -> Bool
+prop_addNegationOfSomeGetTaut :: BasicClause Adm4Test
+                              -> Formula Adm4Test (At Nom Opaque)
+                              -> Bool
 prop_addNegationOfSomeGetTaut c f = add (neg f) (add f c) == TrivTaut
 
-prop_union :: [AtFormula Adm4Test] -> [AtFormula Adm4Test] -> Bool
-prop_union l1 l2 = (fromList l1 `union` fromList l2) == fromList (l1 ++ l2)
+prop_union :: [AtFormulaNF Adm4Test] -> [AtFormulaNF Adm4Test] -> Bool
+prop_union l1 l2 = (fromListNF l1 `union` fromListNF l2) == fromListNF (l1++l2)
 
 prop_read :: BasicClause Adm4Test -> Bool
 prop_read c = c == (read . show $ c)
 
 
-newtype AtDiaForms = AtDiaForms (NomSymbol Adm4Test, RelSymbol Adm4Test, [Formula Adm4Test Opaque]) deriving (Show, Read)
+newtype AtDiaForms = AtDiaForms (NomSymbol Adm4Test,
+                                 RelSymbol Adm4Test,
+                                 [Formula Adm4Test Opaque])
+                     deriving (Show, Read)
 
 forms      :: AtDiaForms -> [Formula Adm4Test Opaque]
 formsAsDis :: AtDiaForms ->  Formula Adm4Test Disj
@@ -266,7 +309,10 @@ instance Arbitrary AtDiaForms where
                   n  <- arbitrary
                   r  <- arbitrary
                   fs <- arbitrary
-                  let nonRels = filter $ \f -> doCase (at n $ f) (defaultIs (const True)){atNom = const False}
+                  let notNom f = doCase (at n $ f) (defaultIs (const True)){
+                                                       atNom = const False
+                                                    }
+                  let nonRels = filter notNom
                   let fs' = nonRels fs
                   if null fs'
                     then do p <- arbitrary
@@ -276,10 +322,13 @@ instance Arbitrary AtDiaForms where
     coarbitrary = undefined
 
 prop_mergeDiamonds :: AtDiaForms -> Bool
-prop_mergeDiamonds x = doCase f (defaultIs (const False)){atDiamF = (opaque (formsAsDis x) ==) . opaque . subf . subf}
-    where f = mergeDiamonds (distrAtDia x)
+prop_mergeDiamonds x = doCase (fromNF f) (defaultIs (const False)){
+                                           atDiamF = comp
+                                         }
+    where f    = mergeDiamonds (distrAtDia x)
+          comp = (opaque (formsAsDis x) ==) . opaque . subf . subf
 
-prop_normalize :: [AtDiaForms] -> Bool
-prop_normalize xs =  (normalize . fromListF . concatMap distrAtDia $ xs') == (fromListF . map asFormula $ xs')
+prop_mergeAllDiamonds :: [AtDiaForms] -> Bool
+prop_mergeAllDiamonds xs =  (mergeAllDiamonds . fromList . concatMap distrAtDia $ xs') == (fromList . map asFormula $ xs')
     where xs' = nubBy (\a b -> prefNom a == prefNom b) (filter (not . null . forms) xs)
 

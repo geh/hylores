@@ -1,4 +1,4 @@
-{-# OPTIONS_GHC -fglasgow-exts #-}
+{-# OPTIONS_GHC -fglasgow-exts -fallow-undecidable-instances #-}
 ----------------------------------------------------
 --                                                --
 -- HyLoRes.Clause:                                --
@@ -24,19 +24,20 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module HyLoRes.Clause(Clause(..)) where
+module HyLoRes.Clause ( Clause(..) ) where
 
-import HyLoRes.Formula(AtFormula, IsOrdering)
+import HyLoRes.Formula    ( Formula, IsOrdering, At, Nom )
+import HyLoRes.Formula.NF ( AtFormulaNF )
 
 class IsOrdering cmp => Clause c cmp | c -> cmp where
-    isEmpty     :: c -> Bool
-    size        :: c -> Int
+    isEmpty          :: c -> Bool
+    size             :: c -> Int
 
-    contains    :: c -> AtFormula cmp -> Bool
-    subset      :: c -> c -> Bool
-    subsetEq    :: c -> c -> Bool
+    contains         :: c -> Formula cmp (At Nom f) -> Bool
+    subset           :: c -> c -> Bool
+    subsetEq         :: c -> c -> Bool
 
-    maxFormula  :: c -> AtFormula cmp -- precondition: not . isEmpty
+    maxFormula       :: c -> AtFormulaNF cmp -- precondition: not . isEmpty
 
-    toFormulaList    :: c -> [AtFormula cmp]
-    toAscFormulaList :: c -> [AtFormula cmp]
+    toFormulaList    :: c -> [AtFormulaNF cmp]
+    toAscFormulaList :: c -> [AtFormulaNF cmp]

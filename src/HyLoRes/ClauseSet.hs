@@ -47,7 +47,7 @@ module HyLoRes.ClauseSet(
     getInUse,
 
     -- other
-    asIFormula, printClauseSet
+    printClauseSet
 )
 
 where
@@ -65,33 +65,29 @@ import qualified Data.EnumSet as Set ( toList, null )
 
 import HyLoRes.Util ( compareUsing, printCommaSeparateHdr, ShowRight(..) )
 
-import HyLoRes.Formula
+import HyLoRes.Formula ( IsOrdering, At, Nom, Opaque )
+import HyLoRes.Formula.NF ( fromNF )
 
-import HyLoRes.Clause(Clause(..))
-import HyLoRes.Clause.BasicClause ( BasicClause, normalize )
+import HyLoRes.Clause             ( Clause(..) )
+import HyLoRes.Clause.BasicClause ( BasicClause, mergeAllDiamonds )
 import HyLoRes.Clause.SelFunction ( SelFunc )
-import HyLoRes.Clause.FullClause ( FullClause, ClauseId, makeFullClause,
-                                   clauseId, opaqueClause, showPretty )
+import HyLoRes.Clause.FullClause  ( FullClause, ClauseId, makeFullClause,
+                                    clauseId, opaqueClause, showPretty )
 
-import HyLoRes.ClauseSet.Clauses(ClausesClauseSet, ComplexityParamStr)
-import qualified HyLoRes.ClauseSet.Clauses as CCS(newSet, add, removeById,
-                                                  minView, oldView, isEmpty)
+import HyLoRes.ClauseSet.Clauses ( ClausesClauseSet, ComplexityParamStr )
+import qualified HyLoRes.ClauseSet.Clauses as CCS
 
-import           HyLoRes.ClauseSet.InUse      ( InUseClauseSet )
-import qualified HyLoRes.ClauseSet.InUse as IU( newSet, add, remove,
-                                                allClausesByFamily )
+import           HyLoRes.ClauseSet.InUse ( InUseClauseSet )
+import qualified HyLoRes.ClauseSet.InUse as IU
 
-import HyLoRes.ClauseSet.Subsumption.SubsumptionTrie(SubsumptionTrie)
-import qualified HyLoRes.ClauseSet.Subsumption.SubsumptionTrie as ST(empty, add, subsumes)
+import HyLoRes.ClauseSet.Subsumption.SubsumptionTrie ( SubsumptionTrie )
+import qualified HyLoRes.ClauseSet.Subsumption.SubsumptionTrie as ST
 
 import HyLoRes.ClauseSet.Subsumption.ClausesByFormulaIndex(ClausesByFormulaIndex, SetOfClauseIds)
-import qualified HyLoRes.ClauseSet.Subsumption.ClausesByFormulaIndex as CbFI(emptyIndex,
-                                                                             addToIndex,
-                                                                             addToIndexLookupSubs,
-                                                                             removeFromIndex)
+import qualified HyLoRes.ClauseSet.Subsumption.ClausesByFormulaIndex as CbFI
 
-import HyLoRes.Formula.Rep(FormRep,IFormula)
-import qualified HyLoRes.Formula.Rep as FR(emptyFR, insertInRep, getIndex)
+import HyLoRes.Formula.Rep ( FormRep )
+import qualified HyLoRes.Formula.Rep as FR
 
 
 type New     cmp = [BasicClause cmp]
@@ -160,14 +156,16 @@ initialClauseSetFor p s f = flip f $ emptyClauseSet p s
   - a BasicClause cl
   - a ClauseSet cs
 
-  normalizes cl and adds it to cs.New
+  merges all diamonds in cl and adds the result to cs.New
 -}
 addToNew :: IsOrdering cmp => BasicClause cmp -> ClauseSet cmp ()
 addToNew cl = do
                 cs <- get
                 let oldNew = new cs
-                let cl' = normalize cl
-                fr' <- return $! foldl' FR.insertInRep (formRep cs)  (toAscFormulaList cl')
+                let cl' = mergeAllDiamonds cl
+                let fs =  map fromNF (toAscFormulaList cl')
+                fr' <- return $ foldl' FR.insertInRep (formRep cs) fs
+
                 put cs{new = cl':oldNew, formRep = fr'}
 
 
@@ -375,15 +373,6 @@ removeClauseById clId =
 -------------------------------------------------------------------------------
 -- Other                                                                     --
 -------------------------------------------------------------------------------
-{- asIFormula: Given
-
-  - a ClauseSet cs
-  - a Formula f
-
-  returns the IFormula associated to f (f must already be in cs)
--}
-asIFormula :: IsOrdering cmp => Formula cmp (At Nom f) -> ClauseSet cmp IFormula
-asIFormula f = gets $ \cs -> FR.getIndex (formRep cs) (asAtFormula f)
 
 removeFromIndexes :: FullClause cmp f -> ClauseSet cmp ()
 removeFromIndexes cl =

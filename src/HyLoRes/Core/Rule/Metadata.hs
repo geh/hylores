@@ -1,8 +1,8 @@
 ----------------------------------------------------
 --                                                --
--- HyLoRes.Core.RuleMetadatas:                    --
+-- HyLoRes.Core.Rule.Metadata:                    --
 -- Miscelaneous rule data/info, that probably     --
--- should go in Rules.hs but didn't work due to   --
+-- should go in Rules.Base but didn't work due to --
 -- mutually recursive modules and the 'deriving'  --
 -- clause....                                     --
 --                                                --
@@ -15,6 +15,7 @@ modify it under the terms of the GNU General Public License
 as published by the Free Software Foundation; either version 2
 of the License, or (at your option) any later version.
 
+
 This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
@@ -26,7 +27,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module HyLoRes.Core.RuleMetadata(RuleId(..), ruleIdRange, PremiseType(..), opposite)
+module HyLoRes.Core.Rule.Metadata( RuleId(..), PremiseType(..), opposite )
 
 where
 
@@ -35,27 +36,31 @@ import Data.Ix
 data RuleId = R_ResP     -- Resolution on propositions
             | R_ResN     -- Resolution on nominals
             | R_ResB     -- Resolution on boxes
-            | R_ResBI    -- Resolution on "past" boxes
+            --
             | R_Box      -- ([r]) rule
-            | R_BoxI      -- ([r]) rule for target nom
+            | R_BoxX     -- Crossed version of the ([r]) rule (past modality)
+            --
             | R_Dia      -- (<r>) rule (using nom function)
+            --
             | R_Down     -- Down arrow elimination
-            | R_ParP     -- Ordered paramodulation on (the labels of) propositions (literals)
-            | R_ParN     -- Ordered paramodulation on (the labels of) nominals (literals)
-            | R_ParSubsN -- Full ordered paramodulation on equalities when main premise is subsumed
-            | R_ParR     -- Ordered paramodulation on the labels of relations
-            | R_ParSubsR -- Extendend ordered paramodulations on relations when main premise is subsumed
-            | R_ParB     -- Ordered paramodulation on the labels of relations (but replacing inner nominals too)
-            | R_ParSubsB -- Full ordered paramodulation on boxes when main premise is subsumed
+            --
             | R_Disj     -- Disjunction elimination
             | R_Conj     -- Conjunction elimination
-        deriving(Eq, Ord, Ix, Show)
+            -- == --
+            | R_ParUnit  -- Unit full clause paramodulation
+            ---
+            | R_ParP     -- Labelled paramodulation on positive propositions
+            | R_ParNegP  -- Labelled paramodulation on negative propositions
+            ---
+            | R_ParB     -- Labelled paramodulation on boxes (but replacing all
+                         -- nominals occurring in the formula)
+            | R_ParEq    -- Labelled paramodulation on equalities
+            | R_ParNeq   -- Labelled paramodulation on inequalities
+            ---
+            | R_ParR     -- Labelled paramodulation on the relations
+        deriving (Eq, Ord, Ix, Bounded, Show)
 
-ruleIdRange :: (RuleId, RuleId)
-ruleIdRange = (R_ResP, R_Conj)
-
-data PremiseType = Main | Side
-        deriving(Show)
+data PremiseType = Main | Side deriving (Show)
 
 opposite :: PremiseType -> PremiseType
 opposite Main = Side

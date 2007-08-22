@@ -29,8 +29,7 @@ module HyLoRes.FrontEnd.PrettyPrint (
     logState,
 
     -- Print Functions for Resolution Rules
-    logConsequentForBinaryRule, logConsequentsForBinaryRule,
-    logConsequentForUnaryRule,  logConsequentsForUnaryRule,
+    logConsequentsForBinaryRule, logConsequentsForUnaryRule,
 
     -- Print Sat/Unsat Functions
     printUnsat, printSat, printTimeout, printFinalStatistics,
@@ -59,7 +58,7 @@ import HyLoRes.ClauseSet ( printClauseSet,
 import HyLoRes.Statistics ( Statistics,
                             printOutAllMetrics, printOutInspectionMetrics )
 
-import HyLoRes.Core.RuleMetadata ( RuleId )
+import HyLoRes.Core.Rule.Metadata ( RuleId )
 
 import HyLoRes.Core.Monad
 
@@ -125,20 +124,6 @@ printUnaryRuleHeader ruleId mainPremiseId =
         mOut . show $ mainPremiseId
         mOut ") :"
 
-logConsequentForBinaryRule :: IsOrdering cmp
-                           => RuleId
-                           -> ClauseId
-                           -> ClauseId
-                           -> BasicClause cmp
-                           -> HLRMonad cmp ()
-logConsequentForBinaryRule ruleId mainPremiseId sidePremiseId consequent =
-    do
-        logRules <- param showLogRules;
-        when logRules $ do
-            printBinaryRuleHeader ruleId mainPremiseId sidePremiseId
-            mOut . show $ consequent
-            mOut "\n\n"
-
 
 logConsequentsForBinaryRule :: IsOrdering cmp
                             => RuleId
@@ -151,22 +136,12 @@ logConsequentsForBinaryRule ruleId mainPremiseId sidePremiseId consequents =
         logRules <- param showLogRules;
         when logRules $ do
             printBinaryRuleHeader ruleId mainPremiseId sidePremiseId
-            printNonEmptyClauseList consequents
+            case consequents of
+              [consequent] -> mOut . show $ consequent
+              _            -> printNonEmptyClauseList consequents
+            --
             mOut "\n\n"
 
-
-logConsequentForUnaryRule :: IsOrdering cmp
-                          => RuleId
-                          -> ClauseId
-                          -> BasicClause cmp
-                          -> HLRMonad cmp ()
-logConsequentForUnaryRule ruleId mainPremiseId consequent  =
-    do
-        logRules <- param showLogRules
-        when logRules $ do
-            printUnaryRuleHeader ruleId mainPremiseId
-            mOut . show $ consequent
-            mOut "\n\n"
 
 logConsequentsForUnaryRule :: IsOrdering cmp
                            => RuleId
@@ -178,7 +153,10 @@ logConsequentsForUnaryRule ruleId mainPremiseId consequents  =
         logRules <- param showLogRules
         when logRules $ do
             printUnaryRuleHeader ruleId mainPremiseId
-            printNonEmptyClauseList consequents
+            case consequents of
+              [consequent] -> mOut . show $ consequent
+              _            -> printNonEmptyClauseList consequents
+            --
             mOut "\n\n"
 
 printNonEmptyClauseList :: IsOrdering cmp => [BasicClause cmp] -> HLRMonad cmp ()

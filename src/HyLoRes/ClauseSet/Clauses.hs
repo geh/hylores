@@ -64,15 +64,19 @@ import qualified Data.EnumMap as IMap ( empty, insert, delete,
                                         lookup, member, null, size )
 
 
-import HyLoRes.Util ( ShowRight(..), commaSeparateHdr, compareUsing, adjustOrInsert, filterFirst )
+import HyLoRes.Util ( ShowRight(..), commaSeparateHdr, compareUsing,
+                      adjustOrInsert, filterFirst )
 
 import Logics.HyLo.Formula ( Formula(..), composeFold )
-import HyLoRes.Formula     ( IsOrdering, At, Nom, Opaque, level, label, symbol, unNNF,
-                             doCase, defaultIs, AtFormulaCases(..) )
+import HyLoRes.Formula     ( IsOrdering, At, Nom, Opaque, level,
+                             label, symbol, unNNF )
 
+import HyLoRes.Formula.NF ( fromNF )
 
-import qualified HyLoRes.Clause as C(Clause(..))
-import HyLoRes.Clause.FullClause ( FullClause, ClauseId, clauseId, distFormula, showPretty )
+import qualified HyLoRes.Clause as C ( Clause(..) )
+import HyLoRes.Clause.FullClause ( FullClause, ClauseId,
+                                   clauseId, distFormula, showPretty,
+                                   doCase, defaultIs, AtFormulaCases(..) )
 
 import HyLoRes.Test.AdmOrdering ( Adm4Test )
 
@@ -219,19 +223,23 @@ size = IMap.size . clauseDataById
 
   returns the ClauseComplexity of c parameterized by p.
 -}
-buildComplexity :: IsOrdering cmp => ComplexityParamStr -> FullClause cmp (At Nom Opaque) -> ClauseComplexity
-buildComplexity p c = map c2v p
-           where c2v 's' = C.size c
-                 c2v 'v' = foldl' (flip $ (+) . countAtoms . unNNF) 0 (C.toFormulaList c)
-                 c2v 'V' = countAtoms .unNNF $ distF
-                 c2v 'd' = foldl' (flip $ max . formulaDepth . unNNF) 0 (C.toFormulaList c)
-                 c2v 'D' = formulaDepth .unNNF $ distF
-                 c2v 'l' = foldl' (flip $ max . level . symbol . label) 0 (C.toFormulaList c)
-                 c2v 'L' = (level . symbol . label) distF
-                 c2v 'M' = doCase distF (defaultIs (const 0)){atDiamF = const 1}
-                 c2v 'B' = doCase distF (defaultIs (const 0)){atBoxF  = const 1}
-                 c2v _   = error "Error in string specifying order for selection of given clause."
-                 distF   = distFormula c
+buildComplexity :: IsOrdering cmp
+                => ComplexityParamStr
+                -> FullClause cmp (At Nom Opaque)
+                -> ClauseComplexity
+buildComplexity p = \c -> [metric c | metric <- map c2m p]
+    where c2m 's' = C.size
+          c2m 'v' = foldl' (flip $ (+) . countAtoms . unNNF )    0 . formList
+          c2m 'V' = countAtoms .   unNNF . distFormula
+          c2m 'd' = foldl' (flip $ max . formulaDepth . unNNF)   0 . formList
+          c2m 'D' = formulaDepth . unNNF . distFormula
+          c2m 'l' = foldl' (flip $ max . level . symbol . label) 0 . formList
+          c2m 'L' = level . symbol . label . distFormula
+          c2m 'M' = \c -> doCase c (defaultIs (const 0)){atDiamF = const 1}
+          c2m 'B' = \c -> doCase c (defaultIs (const 0)){atBoxF  = const 1}
+          c2m _   = error $ "Clauses.buildComplexity: Malformed string " ++
+                            "specifying order for selection of given clause."
+          formList = map fromNF . C.toFormulaList
 
 countAtoms :: Formula nom prop rel var -> Int
 countAtoms (Prop _) = 1

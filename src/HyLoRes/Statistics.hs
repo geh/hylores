@@ -59,7 +59,7 @@ import HyLoRes.Clause             ( Clause(..) )
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause  ( FullClause, ClauseId )
 
-import HyLoRes.Core.RuleMetadata(RuleId, ruleIdRange)
+import HyLoRes.Core.Rule.Metadata ( RuleId )
 
 
 -------------------------------------------
@@ -223,7 +223,7 @@ premisesSubsumedByConsequents :: IO UniqueMetric
 premisesSubsumedByConsequents = mkUnique . liftM SP $ newIORef 0
 
 ruleApplicationCount :: IO UniqueMetric
-ruleApplicationCount = mkUnique . liftM RC $ newArray ruleIdRange 0
+ruleApplicationCount = mkUnique . liftM RC $ newArray (minBound, maxBound) 0
 
 averageGivenClauseSize :: IO UniqueMetric
 averageGivenClauseSize = mkUnique $ liftM2 GS  (newIORef 0) (newIORef 0)

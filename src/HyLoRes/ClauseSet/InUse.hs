@@ -46,112 +46,134 @@ module HyLoRes.ClauseSet.InUse(
 
 where
 
-import Data.Maybe(fromMaybe)
+import Data.Maybe ( fromMaybe )
 
-import Data.Map(Map)
-import qualified Data.Map as Map(empty, insertWith, adjust, elems, singleton, lookup)
+import Data.Map ( Map )
+import qualified Data.Map as Map ( empty, singleton,
+                                   insertWith, adjust,
+                                   elems, lookup )
 
 import HyLoRes.Util(filterFirst)
 
 import HyLoRes.Formula ( IsOrdering, NomSymbol, PropSymbol, RelSymbol,
                          At, Nom, Prop, Neg, Box, Diam, Opaque,
-                         label, symbol, relSymbol, flatten, subf )
+                         label, symbol, relSym, flatten, subf )
 
 import HyLoRes.Util.Classify ( classifyBy )
 
-import HyLoRes.Clause.FullClause ( FullClause, clauseId, distFormula, opaqueClause,
+import HyLoRes.Clause.FullClause ( FullClause, clauseId, distFormula,
+                                   opaqueClause,
                                    doCase, defaultIs, AtFormulaCases(..) )
 
 
-data InUseClauseSet cmp = IU {atNomIdx       :: InUseIdx cmp (At Nom Nom)          (NomSymbol  cmp),
-                              atNegNomIdx    :: InUseIdx cmp (At Nom (Neg Nom))    (NomSymbol  cmp),
-                              atPropIdx      :: InUseIdx cmp (At Nom Prop)         (PropSymbol cmp),
-                              atNegPropIdx   :: InUseIdx cmp (At Nom (Neg Prop))   (PropSymbol cmp),
-                              atBoxFIdx      :: InUseIdx cmp (At Nom (Box Opaque)) (RelSymbol  cmp),
-                              atDiaNomIdx    :: InUseIdx cmp (At Nom (Diam Nom))   (RelSymbol  cmp),
-                              atDiaNomRevIdx :: InUseIdx cmp (At Nom (Diam Nom))   (RelSymbol  cmp)}
+data InUseClauseSet cmp =
+    IU {atNomIdx       :: InUseIdx cmp (At Nom Nom)          (NomSymbol  cmp),
+        atNegNomIdx    :: InUseIdx cmp (At Nom (Neg Nom))    (NomSymbol  cmp),
+        atPropIdx      :: InUseIdx cmp (At Nom Prop)         (PropSymbol cmp),
+        atNegPropIdx   :: InUseIdx cmp (At Nom (Neg Prop))   (PropSymbol cmp),
+        atBoxFIdx      :: InUseIdx cmp (At Nom (Box Opaque)) (RelSymbol  cmp),
+        atDiaNomIdx    :: InUseIdx cmp (At Nom (Diam Nom))   (RelSymbol  cmp),
+        atDiaNomRevIdx :: InUseIdx cmp (At Nom (Diam Nom))   (RelSymbol  cmp)}
 
-data InUseIdx cmp f k = InUseIdx {asMap     :: Map (NomSymbol cmp) (Map k [FullClause cmp f]),
-                                  nomPicker :: FullClause cmp f -> NomSymbol cmp,
-                                  keyPicker :: FullClause cmp f -> k}
+data InUseIdx cmp f k =
+    InUseIdx {asMap     :: Map (NomSymbol cmp) (Map k [FullClause cmp f]),
+              nomPicker :: FullClause cmp f -> NomSymbol cmp,
+              keyPicker :: FullClause cmp f -> k}
 
-newIdx :: (FullClause cmp f -> NomSymbol cmp) -> (FullClause cmp f -> k) -> InUseIdx cmp f k
-newIdx f g = InUseIdx {asMap = Map.empty, nomPicker = f, keyPicker = g}
+mkIdx :: (FullClause cmp f -> NomSymbol cmp)
+      -> (FullClause cmp f -> k)
+      -> InUseIdx cmp f k
+mkIdx f g = InUseIdx {asMap = Map.empty, nomPicker = f, keyPicker = g}
 
 newSet :: InUseClauseSet cmp
-newSet = IU {atNomIdx       = newIdx (fst  . flatten . distFormula) (snd  . flatten . distFormula),
-             atNegNomIdx    = newIdx (fst  . flatten . distFormula) (snd  . flatten . distFormula),
-             atPropIdx      = newIdx (fst  . flatten . distFormula) (snd  . flatten . distFormula),
-             atNegPropIdx   = newIdx (fst  . flatten . distFormula) (snd  . flatten . distFormula),
-             atDiaNomIdx    = newIdx (fst3 . flatten . distFormula) (snd3 . flatten . distFormula),
-             atDiaNomRevIdx = newIdx (thd3 . flatten . distFormula) (snd3 . flatten . distFormula),
-             atBoxFIdx      = newIdx (symbol . label . distFormula) (relSymbol . subf . distFormula)}
-         where fst3 (x,_,_) = x
-               snd3 (_,x,_) = x
-               thd3 (_,_,x) = x
+newSet =
+    IU{atNomIdx = mkIdx (fst  . flatten . distF) (snd  . flatten . distF),
+       atNegNomIdx    = mkIdx (fst  . flatten . distF) (snd  . flatten . distF),
+       atPropIdx      = mkIdx (fst  . flatten . distF) (snd  . flatten . distF),
+       atNegPropIdx   = mkIdx (fst  . flatten . distF) (snd  . flatten . distF),
+       atDiaNomIdx    = mkIdx (fst3 . flatten . distF) (snd3 . flatten . distF),
+       atDiaNomRevIdx = mkIdx (thd3 . flatten . distF) (snd3 . flatten . distF),
+       atBoxFIdx      = mkIdx (symbol . label . distF) (relSym . subf  . distF)}
+    where fst3 (x,_,_) = x
+          snd3 (_,x,_) = x
+          thd3 (_,_,x) = x
+          distF        = distFormula
 
-addIdx :: (Ord k, IsOrdering cmp) => FullClause cmp f -> InUseIdx cmp f k -> InUseIdx cmp f k
-addIdx cl idx = idx{asMap = addToMap (nomPicker idx cl) (keyPicker idx) (asMap idx)}
-    where addToMap i f = Map.insertWith (\_ -> classifyBy f cl)  i (Map.singleton (f cl) [cl])
+addI :: (Ord k, IsOrdering cmp) => FullClause cmp f -> InUseIdx cmp f k -> InUseIdx cmp f k
+addI cl idx = idx{asMap = addToMap (nomPicker idx cl)
+                                   (keyPicker idx)
+                                   (asMap idx)}
+    where addToMap i f = Map.insertWith (\_ -> classifyBy f cl)
+                                        i
+                                        (Map.singleton (f cl) [cl])
 
-add :: IsOrdering cmp => FullClause cmp (At Nom f) -> InUseClauseSet cmp -> InUseClauseSet cmp
-add cl iu =  doCase cl (defaultIs (\c -> error $ "InUse.add: can't store " ++ show c)){
-                               atNom     = \c -> iu{atNomIdx       = addIdx c (atNomIdx       iu)},
-                               atNegNom  = \c -> iu{atNegNomIdx    = addIdx c (atNegNomIdx    iu)},
-                               atProp    = \c -> iu{atPropIdx      = addIdx c (atPropIdx      iu)},
-                               atNegProp = \c -> iu{atNegPropIdx   = addIdx c (atNegPropIdx   iu)},
-                               atDiamNom = \c -> iu{atDiaNomIdx    = addIdx c (atDiaNomIdx    iu),
-                                                    atDiaNomRevIdx = addIdx c (atDiaNomRevIdx iu)},
-                               atBoxF    = \c -> iu{atBoxFIdx      = addIdx c (atBoxFIdx      iu)}
-                             }
+add :: IsOrdering cmp
+    => FullClause cmp (At Nom f) -> InUseClauseSet cmp -> InUseClauseSet cmp
+add cl iu =
+  doCase cl (defaultIs (\c -> error $ "InUse.add: can't store " ++ show c)){
+              atNom     = \c -> iu{atNomIdx       = addI c (atNomIdx      iu)},
+              atNegNom  = \c -> iu{atNegNomIdx    = addI c (atNegNomIdx    iu)},
+              atProp    = \c -> iu{atPropIdx      = addI c (atPropIdx      iu)},
+              atNegProp = \c -> iu{atNegPropIdx   = addI c (atNegPropIdx   iu)},
+              atDiamNom = \c -> iu{atDiaNomIdx    = addI c (atDiaNomIdx    iu),
+                                   atDiaNomRevIdx = addI c (atDiaNomRevIdx iu)},
+              atBoxF    = \c -> iu{atBoxFIdx      = addI c (atBoxFIdx      iu)}
+               }
 
-{- remove: Given
-
-  - a FullClause cl
-  - an InUseIndex index
-
-  removes from index the (first) clause with an id matching giveKey cl, if any.
--}
-removeIdx :: (Ord k, IsOrdering cmp) => FullClause cmp f ->  InUseIdx cmp f k -> InUseIdx cmp f k
-removeIdx cl idx = idx{asMap = removeFromMap (nomPicker idx cl) (keyPicker idx) (asMap idx)}
+removeI :: (Ord k, IsOrdering cmp)
+        => FullClause cmp f ->  InUseIdx cmp f k -> InUseIdx cmp f k
+removeI cl idx = idx{asMap = removeFromMap (nomPicker idx cl)
+                                           (keyPicker idx)
+                                           (asMap idx)}
     where removeFromMap nom f = Map.adjust (removeClause (f cl)) nom
           removeClause        = Map.adjust (filterFirst ((clId ==) . clauseId))
           clId                = clauseId cl
 
-remove :: IsOrdering cmp => FullClause cmp (At Nom f) -> InUseClauseSet cmp -> InUseClauseSet cmp
-remove cl iu = doCase cl (defaultIs (\c -> error $ "InUse.remove: can't remove " ++ show c)){
-                            atNom     = \c -> iu{atNomIdx       = removeIdx c (atNomIdx       iu)},
-                            atNegNom  = \c -> iu{atNegNomIdx    = removeIdx c (atNegNomIdx    iu)},
-                            atProp    = \c -> iu{atPropIdx      = removeIdx c (atPropIdx      iu)},
-                            atNegProp = \c -> iu{atNegPropIdx   = removeIdx c (atNegPropIdx   iu)},
-                            atDiamNom = \c -> iu{atDiaNomIdx    = removeIdx c (atDiaNomIdx    iu),
-                                                 atDiaNomRevIdx = removeIdx c (atDiaNomRevIdx iu)},
-                            atBoxF    = \c -> iu{atBoxFIdx      = removeIdx c (atBoxFIdx      iu)}
-                            }
+remove :: IsOrdering cmp
+       => FullClause cmp (At Nom f) -> InUseClauseSet cmp -> InUseClauseSet cmp
+remove cl iu =
+    doCase cl (defaultIs errMsg){
+           atNom     = \c -> iu{atNomIdx       = removeI c (atNomIdx       iu)},
+           atNegNom  = \c -> iu{atNegNomIdx    = removeI c (atNegNomIdx    iu)},
+           atProp    = \c -> iu{atPropIdx      = removeI c (atPropIdx      iu)},
+           atNegProp = \c -> iu{atNegPropIdx   = removeI c (atNegPropIdx   iu)},
+           atDiamNom = \c -> iu{atDiaNomIdx    = removeI c (atDiaNomIdx    iu),
+                                atDiaNomRevIdx = removeI c (atDiaNomRevIdx iu)},
+           atBoxF    = \c -> iu{atBoxFIdx      = removeI c (atBoxFIdx      iu)}
+           }
+    where errMsg c = error $ "InUse.remove: Can't remove " ++ show c
 
 allClauses :: InUseClauseSet cmp -> [FullClause cmp (At Nom Opaque)]
-allClauses cs =  concat [allClausesIdx . atPropIdx    $ cs,
-                         allClausesIdx . atNegPropIdx $ cs,
-                         allClausesIdx . atNomIdx     $ cs,
-                         allClausesIdx . atNegNomIdx  $ cs,
-                         allClausesIdx . atBoxFIdx    $ cs,
-                         allClausesIdx . atDiaNomIdx  $ cs]
+allClauses iu =  concat [allClausesOpaquedIdx . atPropIdx    $ iu,
+                         allClausesOpaquedIdx . atNegPropIdx $ iu,
+                         allClausesOpaquedIdx . atNomIdx     $ iu,
+                         allClausesOpaquedIdx . atNegNomIdx  $ iu,
+                         allClausesOpaquedIdx . atBoxFIdx    $ iu,
+                         allClausesOpaquedIdx . atDiaNomIdx  $ iu]
 
-allClausesIdx :: InUseIdx cmp (At Nom f) k -> [FullClause cmp (At Nom Opaque)]
-allClausesIdx =  map opaqueClause . concat . concatMap Map.elems . Map.elems . asMap
+allClausesOpaquedIdx :: InUseIdx cmp (At Nom f) k
+                     -> [FullClause cmp (At Nom Opaque)]
+allClausesOpaquedIdx =  map opaqueClause . allClausesIdx
 
-clausesByNom :: IsOrdering cmp => NomSymbol cmp -> InUseIdx cmp f k -> [FullClause cmp f]
+allClausesIdx :: InUseIdx cmp (At Nom f) k -> [FullClause cmp (At Nom f)]
+allClausesIdx =  concat . concatMap Map.elems . Map.elems . asMap
+
+
+clausesByNom :: IsOrdering cmp
+             => NomSymbol cmp -> InUseIdx cmp f k -> [FullClause cmp f]
 clausesByNom nom idx = do m <- Map.lookup nom (asMap idx)
                           concat . Map.elems $ m
 
-clauses :: (Ord k, IsOrdering cmp) => NomSymbol cmp -> k -> InUseIdx cmp f k -> [FullClause cmp f]
+clauses :: (Ord k, IsOrdering cmp)
+        => NomSymbol cmp -> k -> InUseIdx cmp f k -> [FullClause cmp f]
 clauses nom k index = fromMaybe [] $ do m <- Map.lookup nom (asMap index)
                                         Map.lookup k m
 
-allClausesByFamily :: InUseClauseSet cmp -> [(String, [FullClause cmp (At Nom Opaque)])]
-allClausesByFamily iu = [("AtN"   , allClausesIdx . atNomIdx     $ iu),
-                         ("At!N"  , allClausesIdx . atNegNomIdx  $ iu),
-                         ("AtP"   , allClausesIdx . atPropIdx    $ iu),
-                         ("At!P"  , allClausesIdx . atNegPropIdx $ iu),
-                         ("AtDiaN", allClausesIdx . atDiaNomIdx  $ iu),
-                         ("AtBoxF", allClausesIdx . atBoxFIdx    $ iu)]
+allClausesByFamily :: InUseClauseSet cmp
+                   -> [(String, [FullClause cmp (At Nom Opaque)])]
+allClausesByFamily iu = [("AtN"   , allClausesOpaquedIdx . atNomIdx     $ iu),
+                         ("At!N"  , allClausesOpaquedIdx . atNegNomIdx  $ iu),
+                         ("AtP"   , allClausesOpaquedIdx . atPropIdx    $ iu),
+                         ("At!P"  , allClausesOpaquedIdx . atNegPropIdx $ iu),
+                         ("AtDiaN", allClausesOpaquedIdx . atDiaNomIdx  $ iu),
+                         ("AtBoxF", allClausesOpaquedIdx . atBoxFIdx    $ iu)]

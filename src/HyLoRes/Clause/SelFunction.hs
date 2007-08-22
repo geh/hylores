@@ -42,31 +42,33 @@ where
 import Data.List( find, sortBy )
 import Data.Maybe( listToMaybe )
 
-import HyLoRes.Formula( AtFormula, IsOrdering, level, symbol, label, subf,
+import HyLoRes.Formula( IsOrdering,
+                        level, symbol, label, subf,
                         doCase, defaultIs, AtFormulaCases(..) )
 
+import HyLoRes.Formula.NF ( AtFormulaNF, fromNF )
 
 {-
 A selection function must pick a formula from a list of
 (ascending), eligible, at-formulas
 -}
-type SelFunc cmp = [AtFormula cmp] -> Maybe (AtFormula cmp)
+type SelFunc cmp = [AtFormulaNF cmp] -> Maybe (AtFormulaNF cmp)
 
-isSelectable :: AtFormula cmp -> Bool
-isSelectable f = doCase f (defaultIs (const False)){
-                                 atNegNom  = const True,
-                                 atNegProp = const True,
-                                 atConj    = const True,
-                                 atDisj    = const True,
-                                 atDiamF   = const True,
-                                 atBoxF    = const True,
-                                 atDownF   = const True}
+isSelectable :: AtFormulaNF cmp -> Bool
+isSelectable f = doCase (fromNF f) (defaultIs (const False)){
+                                   atNegNom  = const True,
+                                   atNegProp = const True,
+                                   atConj    = const True,
+                                   atDisj    = const True,
+                                   atDiamF   = const True,
+                                   atBoxF    = const True,
+                                   atDownF   = const True}
 
 
 nil :: SelFunc cmp
 nil = const Nothing
 
-firstMatch :: (AtFormula cmp -> Bool) -> SelFunc cmp
+firstMatch :: (AtFormulaNF cmp -> Bool) -> SelFunc cmp
 firstMatch = find
 
 
@@ -80,7 +82,7 @@ type SelFuncString = String
   returns a function that returns true whenever any of the
   functions in l return true
 -}
-makeClass :: [ (AtFormula cmp -> Bool) ] -> AtFormula cmp -> Bool
+makeClass :: [ (AtFormulaNF cmp -> Bool) ] -> AtFormulaNF cmp -> Bool
 makeClass l f = any ($ f) l
 
 {- Given:
@@ -93,7 +95,7 @@ makeClass l f = any ($ f) l
   1. f is the smallest formula that satisfies the n-th function of l
   2. no formula in c satisfies the m-th function of l, for m < n
 -}
-minInClass:: [ AtFormula cmp -> Bool ] -> SelFunc cmp
+minInClass:: [ AtFormulaNF cmp -> Bool ] -> SelFunc cmp
 minInClass l fs = listToMaybe [f | p <- l, f <- fs, p f]
 
 
@@ -108,9 +110,12 @@ minInClass l fs = listToMaybe [f | p <- l, f <- fs, p f]
      prefix is closest to 0) that satisfies the n-th function of l
   2. no formula in c satisfies the m-th function of l, for m < n
 -}
-minLevelInClass:: IsOrdering cmp => [ AtFormula cmp -> Bool ] -> SelFunc cmp
-minLevelInClass l fs = listToMaybe $ sortBy minLevelFirst [f | p <- l, f <- fs, p f]
-    where minLevelFirst  a b = case compare (labelLevel $ a) (labelLevel $ b) of
+minLevelInClass:: IsOrdering cmp => [ AtFormulaNF cmp -> Bool ] -> SelFunc cmp
+minLevelInClass l fs = listToMaybe $ sortBy minLevelFirst [f | p <- l,
+                                                               f <- fs,
+                                                               p f]
+    where minLevelFirst  a b = minLevelFirstF (fromNF a) (fromNF b)
+          minLevelFirstF a b = case compare (labelLevel $ a) (labelLevel $ b) of
                                  EQ  -> compare (subf a) (subf b)
                                  neq -> neq
           labelLevel         = level . symbol . label
@@ -125,8 +130,10 @@ fromSelFuncString :: IsOrdering cmp => SelFuncString -> SelFunc cmp
 fromSelFuncString ('L':xs) = buildUsing minLevelInClass xs
 fromSelFuncString  xs      = buildUsing minInClass      xs
 
-buildUsing :: ([ AtFormula cmp -> Bool ] -> SelFunc cmp) -> SelFuncString -> SelFunc cmp
-buildUsing mkFun = mkFun . map c2f
+buildUsing :: ([ AtFormulaNF cmp -> Bool ] -> SelFunc cmp)
+           -> SelFuncString
+           -> SelFunc cmp
+buildUsing mkFun = mkFun . map (\f -> f . fromNF) . map c2f
     where c2f 'n' f = doCase f (defaultIs (const False)){atNegNom  = const True,
                                                          atNegProp = const True}
           c2f 'a' f = doCase f (defaultIs (const False)){atConj    = const True}

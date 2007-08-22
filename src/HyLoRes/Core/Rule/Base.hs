@@ -1,0 +1,158 @@
+{-# OPTIONS_GHC -fglasgow-exts
+                -fno-warn-incomplete-patterns #-}
+----------------------------------------------------
+--                                                --
+-- HyLoRes.Core.Rule.Base:                        --
+-- The implementation of all the rules of the     --
+-- calculus                                       --
+--                                                --
+----------------------------------------------------
+{-
+Copyright (C) HyLoRes 2002-2007 - See AUTHORS file
+
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation; either version 2
+of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
+USA.
+-}
+module HyLoRes.Core.Rule.Base (
+
+    -- Rule type
+    Rule(..), Unary, Binary,
+
+    -- Premise types
+    MainPremise, MainPremiseF, SidePremise, SidePremiseF,
+
+    -- Rule results
+    BinRuleResult(..), wasSubsumed,
+    UnaRuleResult(..),
+
+    ruleId, runBinaryRule, runUnaryRule
+)
+
+where
+
+import HyLoRes.Core.Rule.Metadata ( RuleId, PremiseType(..) )
+
+import HyLoRes.Formula ( IsOrdering, Formula, At, Nom )
+
+import HyLoRes.Clause.BasicClause ( BasicClause )
+import HyLoRes.Clause.FullClause  ( FullClause, clauseId, splitAtDist )
+
+import HyLoRes.ClauseSet       ( addAllToNew )
+import HyLoRes.ClauseSet.InUse ( InUseClauseSet )
+
+import qualified HyLoRes.Statistics as Stats ( recordFiredRule )
+
+import HyLoRes.FrontEnd.PrettyPrint ( logConsequentsForBinaryRule,
+                                      logConsequentsForUnaryRule )
+
+import HyLoRes.Core.Monad ( HLRMonad, liftClauseSet )
+
+
+type MainPremise  cmp f = FullClause cmp f
+type MainPremiseF cmp f = (Formula cmp f, BasicClause cmp)
+
+type SidePremise  cmp f = FullClause cmp f
+type SidePremiseF cmp f = (Formula cmp f, BasicClause cmp)
+
+type Consequent   cmp   = BasicClause cmp
+
+data Unary  main
+data Binary main side
+
+
+data Rule cmp t where
+    UnaryRule  :: RuleId
+               -> (MainPremiseF cmp (At Nom f) -> UnaRuleResult cmp)
+               -> Rule cmp (Unary (At Nom f))
+    BinRule :: RuleId
+               -> (MainPremiseF cmp (At Nom f)
+                -> SidePremiseF cmp (At Nom g)
+                -> BinRuleResult cmp)
+               -> (Formula cmp (At Nom f)
+                -> InUseClauseSet cmp
+                -> [SidePremise cmp (At Nom g)])
+               -> (Formula cmp (At Nom g)
+                -> InUseClauseSet cmp
+                -> [MainPremise cmp (At Nom f)])
+               -> Rule cmp (Binary (At Nom f) (At Nom g))
+
+data UnaRuleResult cmp  = UR{consequentsU           :: [Consequent cmp],
+                             emptyClauseWasDerivedU :: Bool}
+
+data BinRuleResult cmp = BR{consequentsB           :: [Consequent cmp],
+                            mainPremiseWasSubsumed :: Bool,
+                            sidePremiseWasSubsumed :: Bool,
+                            emptyClauseWasDerivedB :: Bool}
+
+ruleId :: Rule cmp t -> RuleId
+ruleId (UnaryRule r  _)  = r
+ruleId (BinRule r _ _ _) = r
+
+
+runUnaryRule :: IsOrdering cmp
+             => Rule cmp (Unary a)
+             -> MainPremise cmp a
+             -> HLRMonad cmp (UnaRuleResult cmp)
+runUnaryRule r main =
+    do let main_split  = splitAtDist main
+           --
+           result      = runU r main_split
+           consequents = consequentsU result
+           --
+           rule_id     = ruleId r
+       --
+       liftClauseSet $ addAllToNew consequents
+       --
+       Stats.recordFiredRule rule_id consequents
+       logConsequentsForUnaryRule rule_id (clauseId main) consequents
+       --
+       return result
+
+runU :: Rule cmp (Unary a)
+     -> MainPremiseF cmp a
+     -> UnaRuleResult cmp
+runU (UnaryRule _ f) = f
+
+
+runBinaryRule :: IsOrdering cmp
+              => Rule cmp (Binary a b)
+              -> MainPremise cmp a
+              -> SidePremise cmp b
+              -> HLRMonad cmp (BinRuleResult cmp)
+runBinaryRule r main side =
+    do let main_split  = splitAtDist main
+           side_split  = splitAtDist side
+           --
+           result      = runB r main_split side_split
+           consequents = consequentsB result
+           --
+           rule_id     = ruleId r
+       --
+       liftClauseSet $ addAllToNew consequents
+       --
+       Stats.recordFiredRule rule_id consequents
+       logConsequentsForBinaryRule rule_id (clauseId main) (clauseId side) consequents
+       --
+       return result
+
+runB :: Rule cmp (Binary a b)
+     -> MainPremiseF cmp a
+     -> SidePremiseF cmp b
+     -> BinRuleResult cmp
+runB (BinRule _ f _ _) = f
+
+wasSubsumed :: PremiseType -> BinRuleResult cmp -> Bool
+wasSubsumed Main = mainPremiseWasSubsumed
+wasSubsumed Side = sidePremiseWasSubsumed
