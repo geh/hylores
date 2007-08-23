@@ -34,20 +34,21 @@ module HyLoRes.Core.Rule.Base (
     MainPremise, MainPremiseF, SidePremise, SidePremiseF,
 
     -- Rule results
-    BinRuleResult(..), wasSubsumed,
+    BinRuleResult(..),
     UnaRuleResult(..),
 
-    ruleId, runBinaryRule, runUnaryRule
+    ruleId, runBinaryRule, mainPremises,sidePremises, runUnaryRule,
 )
 
 where
 
-import HyLoRes.Core.Rule.Metadata ( RuleId, PremiseType(..) )
+import HyLoRes.Core.Rule.Metadata ( RuleId )
 
 import HyLoRes.Formula ( IsOrdering, Formula, At, Nom )
 
 import HyLoRes.Clause.BasicClause ( BasicClause )
-import HyLoRes.Clause.FullClause  ( FullClause, clauseId, splitAtDist )
+import HyLoRes.Clause.FullClause  ( FullClause, clauseId,
+                                    splitAtDist, distFormula )
 
 import HyLoRes.ClauseSet       ( addAllToNew )
 import HyLoRes.ClauseSet.InUse ( InUseClauseSet )
@@ -91,10 +92,10 @@ data Rule cmp t where
 data UnaRuleResult cmp  = UR{consequentsU           :: [Consequent cmp],
                              emptyClauseWasDerivedU :: Bool}
 
-data BinRuleResult cmp = BR{consequentsB           :: [Consequent cmp],
-                            mainPremiseWasSubsumed :: Bool,
-                            sidePremiseWasSubsumed :: Bool,
-                            emptyClauseWasDerivedB :: Bool}
+data BinRuleResult cmp  = BR{consequentsB           :: [Consequent cmp],
+                             mainPremiseWasSubsumed :: Bool,
+                             sidePremiseWasSubsumed :: Bool,
+                             emptyClauseWasDerivedB :: Bool}
 
 ruleId :: Rule cmp t -> RuleId
 ruleId (UnaryRule r  _)  = r
@@ -143,7 +144,10 @@ runBinaryRule r main side =
        liftClauseSet $ addAllToNew consequents
        --
        Stats.recordFiredRule rule_id consequents
-       logConsequentsForBinaryRule rule_id (clauseId main) (clauseId side) consequents
+       logConsequentsForBinaryRule rule_id
+                                   (clauseId main)
+                                   (clauseId side)
+                                   consequents
        --
        return result
 
@@ -153,6 +157,14 @@ runB :: Rule cmp (Binary a b)
      -> BinRuleResult cmp
 runB (BinRule _ f _ _) = f
 
-wasSubsumed :: PremiseType -> BinRuleResult cmp -> Bool
-wasSubsumed Main = mainPremiseWasSubsumed
-wasSubsumed Side = sidePremiseWasSubsumed
+sidePremises :: Rule cmp (Binary a b)
+             -> MainPremise cmp a
+             -> InUseClauseSet cmp
+             -> [SidePremise cmp b]
+sidePremises (BinRule _ _ g _) = g . distFormula
+
+mainPremises :: Rule cmp (Binary a b)
+             -> SidePremise cmp b
+             -> InUseClauseSet cmp
+             -> [MainPremise cmp a]
+mainPremises (BinRule _ _ _ g) = g . distFormula

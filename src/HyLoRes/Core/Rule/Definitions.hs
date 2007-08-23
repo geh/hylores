@@ -25,7 +25,9 @@ USA.
 -}
 module HyLoRes.Core.Rule.Definitions (
     -- Rules
-    resPropRule, resNomRule, resBoxRule,
+    resPropRule, resBoxRule,
+    -- observe there's no need for a resNomRule
+    -- since it's just a case of the parNeqRule
     --
     boxRule, boxXRule,
     --
@@ -97,14 +99,6 @@ resPropRule = BinRule R_ResP
                       res
                       (\mainF -> uncurry clauses (flatten mainF) . atPropIdx)
                       (\sideF -> uncurry clauses (flatten sideF) . atNegPropIdx)
-
-
-resNomRule :: IsAdmOrdering cmp
-           => Rule cmp (Binary (At Nom (Neg Nom)) (At Nom Nom))
-resNomRule  = BinRule R_ResN
-                      res
-                      (\mainF ->  uncurry clauses (flatten mainF) . atNomIdx)
-                      (\sideF -> uncurry clauses (flatten sideF) . atNegNomIdx)
 
 
 resBoxRule :: IsAdmOrdering cmp
