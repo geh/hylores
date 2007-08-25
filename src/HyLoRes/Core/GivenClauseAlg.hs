@@ -27,7 +27,7 @@ USA.
 
 module HyLoRes.Core.GivenClauseAlg(solve, Result(..)) where
 
-import Control.Monad     ( when, liftM, forM )
+import Control.Monad     ( when, liftM )
 import Control.Monad.Fix ( fix )
 
 import HyLoRes.Formula ( IsOrdering, At, Nom, Opaque )
@@ -43,7 +43,7 @@ import HyLoRes.AdmOrdering ( IsAdmOrdering )
 
 import qualified HyLoRes.Statistics as Stats
 
-import HyLoRes.Util ( both )
+import HyLoRes.Util ( atLeastOne, sequenceUntil )
 
 import HyLoRes.Core.Monad
 import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState,
@@ -54,30 +54,36 @@ data Result = SAT | UNSAT | TIMEOUT deriving(Eq, Show)
 
 type GivenClause cmp t = FullClause cmp t
 
-type RuleRunner cmp t = GivenClause cmp t -> HLRMonad cmp [RuleRunnerResult]
+type RuleMatcher cmp t = GivenClause cmp t -> HLRMonad cmp [RuleApp cmp]
 
-data RuleRunnerResult = R{emptyClauseWasDerived  :: Bool,
-                          givenClauseWasSubsumed :: Bool}
+type RuleApp cmp = HLRMonad cmp RuleAppResult
+
+data RuleAppResult = R{emptyClauseWasDerived  :: Bool,
+                       givenClauseWasSubsumed :: Bool}
                 deriving(Eq, Show)
+
+noNeedToContinue :: RuleAppResult -> Bool
+noNeedToContinue = atLeastOne emptyClauseWasDerived givenClauseWasSubsumed
 
 
 withNoSidePremise :: IsOrdering cmp
                   => Rule cmp (Unary a)
-                  -> RuleRunner cmp a
-withNoSidePremise rule given =
-    do r <- runUnaryRule rule given
-       return [R{emptyClauseWasDerived  = emptyClauseWasDerivedU r,
-                 givenClauseWasSubsumed = True}]
+                  -> RuleMatcher cmp a
+withNoSidePremise rule given = return [appUnary]
+    where appUnary =
+             do r <- runUnaryRule rule given
+                return R{emptyClauseWasDerived  = emptyClauseWasDerivedU r,
+                         givenClauseWasSubsumed = True}
 
 
 withGivenAsMain :: IsOrdering cmp
                 => Rule cmp (Binary (At Nom a) (At Nom b))
-                -> RuleRunner cmp (At Nom a)
+                -> RuleMatcher cmp (At Nom a)
 withGivenAsMain rule given =
     do iu <- liftClauseSet CS.getInUse
        let ss = sidePremises rule given iu
        --
-       forM ss $ \side ->
+       return . flip map ss $ \side ->
            do r <- runBinaryRule rule given side
               return undefined
               --
@@ -89,12 +95,12 @@ withGivenAsMain rule given =
 
 withGivenAsSide :: IsOrdering cmp
                 => Rule cmp (Binary (At Nom a) (At Nom b))
-                -> RuleRunner cmp (At Nom b)
+                -> RuleMatcher cmp (At Nom b)
 withGivenAsSide rule given =
     do iu <- liftClauseSet CS.getInUse
        let ms = mainPremises rule given iu
        --
-       forM ms $ \main ->
+       return . flip map ms $ \main ->
            do r <- runBinaryRule rule main given
               --
               when (mainPremiseWasSubsumed r) $
@@ -104,24 +110,23 @@ withGivenAsSide rule given =
                        givenClauseWasSubsumed = sidePremiseWasSubsumed r}
 
 
-void :: RuleRunner cmp a
-void = \_     -> return []
+noApp :: RuleMatcher cmp a
+noApp = \_     -> return []
 
-inOrder :: [RuleRunner cmp a] -> RuleRunner cmp a
-inOrder rs    = \given -> concat `liftM` sequence [r given | r <- rs]
+inOrder :: [RuleMatcher cmp a] -> RuleMatcher cmp a
+inOrder fs    = \given -> concat `liftM` sequence [f given | f <- fs]
 
-onlyIf :: RuleRunner cmp a -> Bool-> RuleRunner cmp a
-rule `onlyIf` cond = if cond then rule else void
+onlyIf :: RuleMatcher cmp a -> Bool-> RuleMatcher cmp a
+f `onlyIf` cond = if cond then f else noApp
 
 
-mkClauseHandler :: IsAdmOrdering cmp
-                => Bool
-                -> Bool
-                -> GivenClause cmp (At Nom f)
-                -> HLRMonad cmp [RuleRunnerResult]
-mkClauseHandler modal hybr = \given ->
+mkRuleMatcher :: IsAdmOrdering cmp
+              => Bool
+              -> Bool
+              -> RuleMatcher cmp (At Nom f)
+mkRuleMatcher modal hybr = \given ->
     doCase given Cases{
-                    -- insert ParUnit rule here!
+                    -- TODO: insert ParUnit rule here!
         atNom     = inOrder [(parNeqRule     `withGivenAsSide`),
                              (parEqRule      `withGivenAsMain`),
                              (parEqRule      `withGivenAsSide`),
@@ -155,8 +160,8 @@ mkClauseHandler modal hybr = \given ->
         --
         atDownF   = (downRule `withNoSidePremise`),
         --
-        atTop     = \_ -> return [R{emptyClauseWasDerived  = False,
-                                    givenClauseWasSubsumed = True}],
+        atTop     = \_ -> return [return R{emptyClauseWasDerived  = False,
+                                           givenClauseWasSubsumed = True}],
         --
         atNegTop = error "Given clause contains a false formula!"
     }
@@ -199,9 +204,9 @@ solve :: IsAdmOrdering cmp => HLRMonad cmp Result
 solve =
     do modal <- param actModal
        hybr  <- param actHybr
-       let applyRulesTo = mkClauseHandler modal hybr
+       let ruleAppsFor = mkRuleMatcher modal hybr
        --
-       fix $ \onceMore ->
+       fix $ \tryNext ->
          -- TODO: Tratar UnitParamodulation como un caso particular
          --       La idea es eliminar completamente todas las aparciciones
          --       del target nom y poder tirar a la mierda la clausula
@@ -222,11 +227,23 @@ solve =
                 Stats.recordGivenClause givenClause
                 Stats.recordNewClauseRep nextId
                 --
-                rs <- applyRulesTo givenClause
+                rule_apps <- ruleAppsFor givenClause
                 --
-                case dropWhile (both (not . emptyClauseWasDerived)
-                                     (not . givenClauseWasSubsumed)) rs of
-                  []  -> liftClauseSet (CS.addToInUse givenClause) >> onceMore
-                  r:_ -> if emptyClauseWasDerived r
-                           then return UNSAT
-                           else (logPremiseSubsumption givenClause >> onceMore)
+                rs <- sequenceUntil noNeedToContinue rule_apps
+                let last_res = last rs
+                --
+                case (null rs,
+                      emptyClauseWasDerived  last_res,
+                      givenClauseWasSubsumed last_res) of
+                  --
+                  (True,_,_) -> do liftClauseSet (CS.addToInUse givenClause)
+                                   tryNext
+                  --
+                  (_,True,_) -> return UNSAT
+                  --
+                  (_,_,True) -> do logPremiseSubsumption givenClause
+                                   Stats.recordSubsumedPremise
+                                   tryNext
+                  --
+                  _          -> do liftClauseSet (CS.addToInUse givenClause)
+                                   tryNext
