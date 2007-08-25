@@ -42,6 +42,7 @@ module HyLoRes.Formula(
   IsOrdering(..), HsOrd,
 
   -- formula construction
+  nnfAtFormula,
   top, prop, nom, var, at, down, diamond, box, neg, takeConj, takeDisj,
   opaque,
   instanceFreeVar, replaceNom,
@@ -73,12 +74,23 @@ import Control.Monad(liftM)
 
 import Data.List ( sort )
 
-import HyLoRes.Util.Term(Term(..), TermStruct(..))
+import HyLoRes.Util.Term ( Term(..), TermStruct(..) )
 
-import Logics.HyLo.Formula.NNF.TypeLevel(Top, Prop, Nom, SVar, Diam, Box, At, Down, Neg, Disj, Conj, Opaque)
-import Logics.HyLo.Formula.NNF ( NNF(..), HasLabel(..), HasSubformula(..), HasSubformulas(..),
-                                 ModalOp(..), Atom(..), Negation(..), InstanceFreeVar(..),
-                                 Flatten(..), OnSubf(..) )
+import Logics.HyLo.Formula.NNF.TypeLevel ( Top, Prop, Nom, SVar,
+                                           Neg, Disj, Conj,
+                                           Diam, Box, At, Down,
+                                           Opaque )
+
+import qualified Logics.HyLo.Formula as F
+import qualified Logics.HyLo.Signature.Simple as S
+
+import Logics.HyLo.Formula.NNF ( NNF(..),
+                                 HasSubformula(..), HasSubformulas(..),
+                                 OnSubf(..),
+                                 HasLabel(..), ModalOp(..), Atom(..),
+                                 Negation(..),
+                                 InstanceFreeVar(..),
+                                 Flatten(..) )
 import qualified Logics.HyLo.Formula.NNF as NNF
 
 import Logics.HyLo.Signature ( HasSignature(..) )
@@ -204,6 +216,15 @@ newtype Formula cmp f = F{unF :: NNF.Formula (NomSymbol  cmp)
                                              (RelSymbol  cmp)
                                              (VarSymbol  cmp)
                                              f}
+nnfAtFormula :: NomSymbol cmp
+             -> F.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar
+             -> Formula cmp (At Nom Opaque)
+nnfAtFormula n = F . NNF.nnfAtFormula n . F.mapSig mapNom mapProp mapRel mapVar
+    where mapNom  (S.NomSymbol    i)  = inputNom (NomId i)
+          mapProp (S.PropSymbol   p) = Prop p
+          mapRel  (   S.RelSymbol r) = Rel r
+          mapRel  (S.InvRelSymbol r) = RelInv r
+          mapVar  (S.StateVar     x) = Var x
 
 lift :: (   NNF.Formula (NomSymbol  cmp)
                         (PropSymbol cmp)

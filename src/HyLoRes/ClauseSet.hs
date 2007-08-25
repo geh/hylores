@@ -52,7 +52,7 @@ module HyLoRes.ClauseSet(
 
 where
 
-import Control.Monad(guard)
+import Control.Monad ( guard, when )
 import Control.Monad.State (MonadState, MonadIO, get, gets, put, liftIO)
 
 import Data.List(foldl', sortBy)
@@ -412,9 +412,9 @@ printClauses = get >>= liftIO . print . clauses
 
 printFamily :: IsOrdering cmp => String -> [FullClause cmp (At Nom f)] -> IO ()
 printFamily fam cs =
-    do
+    when ( not . null $ cs ) $ do
         putStr "    "
-        print . ShowRight $ fam
+        putStr . show . ShowRight $ fam
         putStr ": { "
         mapM_ (\cl -> print (showPretty cl) >> putStr "\n            ") cs
         putStr "}\n"

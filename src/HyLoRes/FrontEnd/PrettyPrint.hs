@@ -32,7 +32,7 @@ module HyLoRes.FrontEnd.PrettyPrint (
     logConsequentsForBinaryRule, logConsequentsForUnaryRule,
 
     -- Print Sat/Unsat Functions
-    printUnsat, printSat, printTimeout, printFinalStatistics,
+    printUnsat, printSat, printTimeout, printFinalStats,
 
     -- Print Given
     logGivenClause,
@@ -179,8 +179,8 @@ printSat = putStrLn "The formula is satisfiable"
 printTimeout :: IO ()
 printTimeout = putStrLn "Timeout reached."
 
-printFinalStatistics :: Statistics -> IO ()
-printFinalStatistics = printOutAllMetrics
+printFinalStats :: Statistics -> IO ()
+printFinalStats = printOutAllMetrics
 
 
 {- Printing Functions ---------------------------------}

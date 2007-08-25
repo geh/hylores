@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fglasgow-exts #-}
 ----------------------------------------------------
 --                                                --
 -- HyLoRes:                                       --
@@ -27,86 +28,47 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module Main (main)
+module Main ( main )
 
 where
 
-import System(getArgs)
-import System.CPUTime(getCPUTime)
+import System ( getArgs )
+import System.CPUTime ( getCPUTime )
 
-import Control.Exception(Exception(DynException), throwDyn, catchDyn, block, unblock)
-import Control.Concurrent(threadDelay, throwTo, myThreadId, forkIO, killThread)
+import qualified Data.Set as Set
 
-import Control.Monad.State(evalStateT)
-import Control.Monad.Reader(runReaderT)
+import Logics.HyLo.Formula.Lexer ( lexify )
+import Logics.HyLo.Formula.Parser ( parse )
 
-import Data.Dynamic(Typeable, typeOf, TyCon, mkTyCon, mkTyConApp, toDyn)
-import Data.Unique(Unique, newUnique)
+import Logics.HyLo.Signature ( HasSignature(getSignature),
+                               merge, emptySignature, nomSymbols )
+import qualified Logics.HyLo.Signature.Simple as S
 
-import HyLoRes.FrontEnd.HyLoLexer(hyloLexer)
-import HyLoRes.FrontEnd.HyLoParse(parse)
+import HyLoRes.Util ( commaSeparateHdr )
 
-import HyLoRes.Util(commaSeparateHdr)
+import HyLoRes.Clause ( Clause(isEmpty) )
+import HyLoRes.Clause.BasicClause  ( BasicClause, singletonClause )
+import HyLoRes.Clause.SelFunction ( fromSelFuncString )
 
-import HyLoRes.Clause(Clause(isEmpty))
-import HyLoRes.Clause.BasicClause(BasicClause, normalize)
-import HyLoRes.Clause.SelFunctions(fromSelFuncString)
+import HyLoRes.Formula ( IsOrdering, NomSymbol, nnfAtFormula, inputNom )
+import HyLoRes.Formula.AdmLPO ( AdmLPO )
 
-import HyLoRes.ClauseSet(initialClauseSetFor,addAllToNew,newToClauses)
+import HyLoRes.ClauseSet ( addAllToNew )
 
-import HyLoRes.Core.Monad(HLRMonad, Params(..), initLR, liftClauseSet)
+import HyLoRes.Core.Monad ( Params(..), runHLR, liftClauseSet )
 
-import HyLoRes.Statistics(Statistics, MonadStatistics(getStats))
+import HyLoRes.Statistics ( Statistics, MonadStatistics(getStats) )
 
-import HyLoRes.Core.Resolve(solve, Result(..))
+import HyLoRes.Core.GivenClauseAlg ( solve, Result(..) )
 
-import HyLoRes.FrontEnd.PrettyPrint(printUnsat, printSat, printTimeout, printFinalStatistics)
-import HyLoRes.FrontEnd.CommandLine(CmdLineParams(..), showHelp, getConf, initialParams, parseParams, configureStats)
+import HyLoRes.FrontEnd.PrettyPrint ( printUnsat, printSat, printTimeout,
+                                      printFinalStats )
 
-{- Timeout code -}
+import HyLoRes.FrontEnd.CommandLine ( CmdLineParams(..), showHelp,
+                                      getConf, initialParams, parseParams,
+                                      configureStats )
 
-data TimeOut = TimeOut Unique
-
-timeOutTc :: TyCon
-timeOutTc = mkTyCon "TimeOut"
-
-instance Typeable TimeOut where
-    typeOf _ = mkTyConApp timeOutTc []
-
-
-timeout :: Integer -> IO a -> IO a -> IO a
-timeout secs action on_timeout =
-    let {
-     timeout_thread seconds parent i =
-     do {
-         threadDelay ((fromInteger seconds) * 1000000);
-         throwTo parent (DynException (toDyn (TimeOut i)))
-        }
-    } in
-   do {
-       parent  <- myThreadId;
-       i       <- newUnique;
-       block (do
-          timeoutThreadId <- forkIO (timeout_thread secs parent i);
-          Control.Exception.catchDyn
-            ( unblock (
-                do {
-                   result <- action;
-                   killThread timeoutThreadId;
-                   return result;
-                   }
-              )
-            )
-            ( \exception ->
-                case exception of
-                    TimeOut u | u == i -> unblock on_timeout
-                    _ -> do {
-                                killThread timeoutThreadId;
-                                throwDyn exception
-                                }
-            )
-         )
-       }
+import HyLoRes.Util.Timeout ( timeout )
 
 
 {------------------------------------------------------}
@@ -115,83 +77,78 @@ timeout secs action on_timeout =
 
 main :: IO ()
 
-main =
-    do {
-        confhyloresrc <- getConf initialParams;
-        args <- getArgs;
-        let clp = parseParams confhyloresrc args in
-        if ( paramsOk clp )
-        then do {
-                 start <- getCPUTime;
-                 fstr <- readFile (filename clp);
-                 case (parse . hyloLexer $ fstr)
-                 of {
-                     (pf, kinds) ->
-                     case ((any (=='m') kinds),
-                           (any (=='u') kinds),
-                           (any (=='h') kinds),
-                           (any (=='d') kinds))
-                     of {
-                         (actm, actu, acth, actd) ->
-                         do {
-                             putStr ("\nInput:\n" ++
-                                     (commaSeparateHdr " { " pf) ++
-                                     " }\nEnd of input\n\n");
-                             if (any isEmpty (map normalize pf))
-                             then putStr ("The formula is unsatisfiable\nClauses generated: 0\n")
-                             else do
-                                 let params  = P{pshowLogState = logState clp,
-                                                 pshowLogRules = logRules clp,
-                                                 pshowSatSet = saveSat clp,
-                                                 pshowOrd = complexityStr clp,
-                                                 pshowTimeout = maxtimeout clp,
-                                                 pactModal = actm,
-                                                 pactUniv = actu,
-                                                 pactHybr = acth,
-                                                 pactDown = actd};
-                                 result <- if (not ((maxtimeout clp) == 0))
-                                               then timeout (maxtimeout clp)
-                                                            (runHyLoRes pf params clp)
-                                                            (return (TIMEOUT, Nothing))
-                                               else (runHyLoRes pf params clp)
+main = do hyloresrc <- getConf initialParams
+          args      <- getArgs
+          let clp = parseParams hyloresrc args
+          if ( not $ paramsOk clp )
+            then showHelp
+            else runWithParams clp
 
-                                 case result of
-                                    (SAT, Just stats)   -> (printSat >> printFinalStatistics stats)
-                                    (UNSAT, Just stats) -> (printUnsat >> printFinalStatistics stats)
-                                    (TIMEOUT, Nothing)  -> printTimeout
-                                    _                   -> error ("Unexpected response: (" ++ show (fst result) ++ ", *)")
-
-                                 end <- getCPUTime;
-                                 putStr "Elapsed time: ";
-                                 print ((fromInteger (end - start)) / 1000000000000 :: Double);
-                         }
-                        }
-                    }
-                }
-        else showHelp;
-       }
-
-runHyLoRes :: [BasicClause] -> Params ->  CmdLineParams -> IO (Result, Maybe Statistics)
-runHyLoRes pf params clp =
-    do
-      stats <- configureStats clp
-      let initStats = (`runReaderT` stats)
-      --
-      let sf                 = fromSelFuncString (selFuncStr clp)
-      let initClauseRepState = initialClauseSetFor (pshowOrd params) sf evalStateT
-      --
-      let initLRState = (`evalStateT` initLR params)
-      --
-      initStats . initClauseRepState . initLRState $ doStuff pf
+unusedNom :: HasSignature a S.NomSymbol S.PropSymbol S.RelSymbol
+          => [a] -> NomSymbol cmp
+unusedNom = inputNom . (1 +) . toNomId . maxNom . allNoms
+    where allNoms = nomSymbols . foldr merge emptySignature . map getSignature
+          maxNom  = maybe 0 (unNomSym . snd) . Set.maxView
+          toNomId = fromInteger . toInteger
+          unNomSym (S.NomSymbol i) = i
 
 
-doStuff :: [BasicClause] -> HLRMonad (Result, Maybe Statistics)
-doStuff pf =
-    do
-      liftClauseSet $ addAllToNew pf
-      liftClauseSet $ newToClauses
-      --
-      result <- solve
-      --
-      stats  <- getStats
-      return (result, Just stats)
+runWithParams :: CmdLineParams -> IO ()
+runWithParams clp = 
+    do start <- getCPUTime
+       fstr  <- readFile (filename clp)
+       --
+       let fs = parse . lexify $ fstr
+       --
+       let i = unusedNom fs
+       let inputClauses = map (singletonClause . nnfAtFormula i) fs
+       --
+       putStrLn "\nInput:"
+       putStr   $ commaSeparateHdr " { " inputClauses
+       putStrLn " }\nEnd of input\n"
+       --
+       if any isEmpty inputClauses
+         then putStrLn "The formula is unsatisfiable\nClauses generated: 0"
+         else do let params  = P{showLogState = logState clp,
+                                 showLogRules = logRules clp,
+                                 showSatSet   = saveSat clp,
+                                 showOrd      = complexityStr clp,
+                                 showTimeout  = maxtimeout clp,
+                                 actModal     = True, -- FIXME
+                                 actHybr      = any containsNoms inputClauses}
+                 result <- if (maxtimeout clp) /= 0
+                             then timeout (maxtimeout clp)
+                                          (runHyLoRes inputClauses params clp)
+                                          (return (TIMEOUT, Nothing))
+                             else (runHyLoRes inputClauses params clp)
+                 --
+                 case result of
+                     (SAT,    Just stats) -> printSat   >> printFinalStats stats
+                     (UNSAT,  Just stats) -> printUnsat >> printFinalStats stats
+                     (TIMEOUT,Nothing)    -> printTimeout
+                     _                    -> error $ "Unexpected response: (" ++
+                                                     show (fst result) ++ ", *)"
+                 --
+                 end <- getCPUTime
+                 let elapsed_time = fromInteger (end - start) / 1000000000000.0
+                 putStr "Elapsed time: "
+                 print (elapsed_time :: Double)
+
+runHyLoRes :: [BasicClause AdmLPO]
+           -> Params
+           -> CmdLineParams
+           -> IO (Result, Maybe Statistics)
+runHyLoRes inputClauses params clp =
+    do initStats <- configureStats clp
+       --
+       let selFunc = fromSelFuncString (selFuncStr clp)
+       runHLR params selFunc initStats $
+           do liftClauseSet $ addAllToNew inputClauses
+              --
+              result <- solve
+              --
+              stats  <- getStats
+              return (result, Just stats)
+
+containsNoms :: IsOrdering cmp => BasicClause cmp -> Bool
+containsNoms = not . Set.null . nomSymbols . getSignature

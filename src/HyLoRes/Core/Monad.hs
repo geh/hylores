@@ -67,9 +67,7 @@ data Params = P{
                showOrd      :: String,  -- Ordering criteria for Clauses
                showTimeout  :: Integer, -- Timeout in seconds
                actModal     :: Bool,    -- Modal Formulas in Input?
-               actUniv      :: Bool,    -- Universal Formulas in Input?
-               actHybr      :: Bool,    -- Hybrid Formulas in Input?
-               actDown      :: Bool     -- Down Formulas in Input?
+               actHybr      :: Bool     -- Hybrid Formulas in Input?
               }
 
 
@@ -88,7 +86,8 @@ newtype HLRMonad cmp a = HLR{unHLR :: StateT  CycleCount    (
                                       IO))) a}
                          deriving (Functor, Monad, MonadIO)
 
-runHLR :: IsOrdering cmp => Params -> SelFunc cmp -> Statistics -> HLRMonad cmp a -> IO a
+runHLR :: IsOrdering cmp
+       => Params -> SelFunc cmp -> Statistics -> HLRMonad cmp a -> IO a
 runHLR p sf s =  (`runReaderT` s)
                . (`runReaderT` p)
                . evalClauseSetT

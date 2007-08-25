@@ -391,7 +391,7 @@ par_neq            (mainF, c)   (sideF, d)     =
      --
      newF = at i (subf mainF)
      --
-     i = labelNom sideF
+     i = targetNomE sideF
  in
     BR{consequentsB           = [consequent],
        mainPremiseWasSubsumed = d `subsetEq` c,
@@ -423,10 +423,10 @@ par_rel_1             (mainF, c)   (sideF, d)      =
      newRel = at i (diamond r $ nom l)
      newEq  = at k (nom l)
      --
-     (j,r,k) = flatten mainF
+     (_,r,k) = flatten mainF
      (_,  i) = flatten sideF
      --
-     Just l = onInvToNom j (\atj_diam_f -> toNom $ at i (subf atj_diam_f))
+     Just l = onInvToNom k (\atj_diam_f -> toNom $ at i (subf atj_diam_f))
  in
     BR{consequentsB           = [consequent1, consequent2],
        mainPremiseWasSubsumed = d `subsetEq` c,
