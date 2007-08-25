@@ -9,7 +9,7 @@ import Test.QuickCheck ( Arbitrary(..), Gen )
 
 import Text.Read ( Read(readPrec) )
 
-import Logics.HyLo.Signature ( HasSignature (..) )
+import HyLo.Signature ( HasSignature (..) )
 
 import HyLoRes.Formula ( Formula, At, Nom, Neg, Opaque,
                          NomSymbol, PropSymbol, RelSymbol,

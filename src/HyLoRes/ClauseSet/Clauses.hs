@@ -67,7 +67,7 @@ import qualified Data.EnumMap as IMap ( empty, insert, delete,
 import HyLoRes.Util ( ShowRight(..), commaSeparateHdr, compareUsing,
                       adjustOrInsert, filterFirst )
 
-import Logics.HyLo.Formula ( Formula(..), composeFold )
+import HyLo.Formula ( Formula(..), composeFold )
 import HyLoRes.Formula     ( IsOrdering, At, Nom, Opaque, level,
                              label, symbol, unNNF )
 

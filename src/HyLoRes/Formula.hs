@@ -76,24 +76,24 @@ import Data.List ( sort )
 
 import HyLoRes.Util.Term ( Term(..), TermStruct(..) )
 
-import Logics.HyLo.Formula.NNF.TypeLevel ( Top, Prop, Nom, SVar,
-                                           Neg, Disj, Conj,
-                                           Diam, Box, At, Down,
-                                           Opaque )
+import HyLo.Formula.NNF.TypeLevel ( Top, Prop, Nom, SVar,
+                                    Neg, Disj, Conj,
+                                    Diam, Box, At, Down,
+                                    Opaque )
 
-import qualified Logics.HyLo.Formula as F
-import qualified Logics.HyLo.Signature.Simple as S
+import qualified HyLo.Formula as F
+import qualified HyLo.Signature.Simple as S
 
-import Logics.HyLo.Formula.NNF ( NNF(..),
-                                 HasSubformula(..), HasSubformulas(..),
-                                 OnSubf(..),
-                                 HasLabel(..), ModalOp(..), Atom(..),
-                                 Negation(..),
-                                 InstanceFreeVar(..),
-                                 Flatten(..) )
-import qualified Logics.HyLo.Formula.NNF as NNF
+import HyLo.Formula.NNF ( NNF(..),
+                          HasSubformula(..), HasSubformulas(..),
+                          OnSubf(..),
+                          HasLabel(..), ModalOp(..), Atom(..),
+                          Negation(..),
+                          InstanceFreeVar(..),
+                          Flatten(..) )
+import qualified HyLo.Formula.NNF as NNF
 
-import Logics.HyLo.Signature ( HasSignature(..) )
+import HyLo.Signature ( HasSignature(..) )
 
 import Text.Read ( Read(..) )
 import qualified Text.ParserCombinators.ReadPrec as P ( lift )
@@ -173,19 +173,24 @@ instance IsOrdering cmp => Ord (NomSymbol cmp) where
 
 instance Show (NomSymbol cmp) where
     showsPrec _ (Ni (NomId i))  = showChar 'N' . shows i
-    showsPrec _ (Nc l f)        = showString "N_{" . shows l . showString ", " . shows f . showChar '}'
+    showsPrec _ (Nc l f)        = showString "N_{" . shows l . showString ", " .
+                                  shows f . showChar '}'
 
 instance Read (NomSymbol cmp) where
     readPrec = (do 'N' <- get; (Ni . NomId) `liftM` readPrec) +++
                (do P.lift (string "N_{")
                    l   <- readPrec; P.lift (string ", ")
-                   f   <- asAtNomDiam =<< readPrec
+                   f   <- asAtDiamF =<< readPrec
                    '}' <- get
                    return $ Nc l f)
-        where asAtNomDiam :: Monad m => Formula cmp Opaque -> m (Formula cmp (At Nom (Diam Opaque)))
-              asAtNomDiam (F (NNF.Opaque   (NNF.At _ (NNF.Diam _ NNF.Nom{})))) = fail "Is a rel"
-              asAtNomDiam (F (NNF.Opaque f@(NNF.At _ (NNF.Diam _ _))))         = return (onSubf (onSubf opaque) (F f))
-              asAtNomDiam  _                                                   = fail "Not an AtNomDiam formula"
+
+asAtDiamF :: Monad m
+          => Formula cmp Opaque
+          -> m (Formula cmp (At Nom (Diam Opaque)))
+asAtDiamF (F (NNF.Opaque(NNF.At _ (NNF.Diam _ NNF.Nom{})))) = fail "Is a rel"
+asAtDiamF (F (NNF.Opaque f@(NNF.At _ (NNF.Diam _ _)))) =
+                                           return (onSubf (onSubf opaque) (F f))
+asAtDiamF  _ = fail "Not an AtNomDiam formula"
 
 
 inputNom :: NomId -> NomSymbol cmp
@@ -481,7 +486,11 @@ data Symbols cmp = SymTop
 instance TermStruct (Formula cmp f) (Symbols cmp) where
     asTerm (F f) = asTerm' f
 
-asTerm' :: NNF.Formula (NomSymbol  cmp) (PropSymbol cmp) (RelSymbol cmp) (VarSymbol cmp) f
+asTerm' :: NNF.Formula (NomSymbol  cmp)
+                       (PropSymbol cmp)
+                       (RelSymbol  cmp)
+                       (VarSymbol  cmp)
+                       f
         -> Term (Symbols cmp)
 asTerm'  NNF.Top        = Term SymTop      []
 asTerm' (NNF.Nom  i)    = Term (SymNom  i) []
@@ -514,7 +523,7 @@ asTerm' (NNF.Opaque f)  = asTerm' f
 instance Arbitrary (NNF.Formula (NomSymbol  cmp)
                                 (PropSymbol cmp)
                                 (RelSymbol  cmp)
-                                (VarSymbol cmp) f)
+                                (VarSymbol  cmp) f)
       => Arbitrary (Formula cmp f) where
     arbitrary = liftM F arbitrary
     --

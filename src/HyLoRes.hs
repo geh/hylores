@@ -37,12 +37,12 @@ import System.CPUTime ( getCPUTime )
 
 import qualified Data.Set as Set
 
-import Logics.HyLo.Formula.Lexer ( lexify )
-import Logics.HyLo.Formula.Parser ( parse )
+import HyLo.Formula.Lexer ( lexify )
+import HyLo.Formula.Parser ( parse )
 
-import Logics.HyLo.Signature ( HasSignature(getSignature),
-                               merge, emptySignature, nomSymbols )
-import qualified Logics.HyLo.Signature.Simple as S
+import HyLo.Signature ( HasSignature(getSignature),
+                        merge, emptySignature, nomSymbols )
+import qualified HyLo.Signature.Simple as S
 
 import HyLoRes.Util ( commaSeparateHdr )
 

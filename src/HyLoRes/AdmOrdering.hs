@@ -13,7 +13,7 @@ import HyLoRes.Formula ( AtFormula, Formula, Opaque, Diam, Box, Nom,
                          IsOrdering(..),
                          doCase, defaultIs, label, subf, atNom, unNNF )
 
-import qualified Logics.HyLo.Formula as F
+import qualified HyLo.Formula as F
 
 class IsOrdering cmp => IsAdmOrdering cmp
 

@@ -78,7 +78,7 @@ import HyLoRes.Clause ( Clause(..) )
 
 import HyLoRes.Test.AdmOrdering ( Adm4Test )
 
-import Logics.HyLo.Signature ( HasSignature(..), emptySignature, merge )
+import HyLo.Signature ( HasSignature(..), emptySignature, merge )
 
 data BasicClause cmp = TrivTaut
                      | BC (Set (AtFormulaNF cmp))

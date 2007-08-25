@@ -52,7 +52,8 @@ import Data.Set ( Set )
 import Text.Read                    ( Read(..), get, lift, (+++) )
 import Text.ParserCombinators.ReadP ( char, string, (<++) )
 
-import Control.Monad ( liftM, liftM2, guard )
+import Control.Monad ( liftM2, guard )
+import Control.Applicative ( (<$>) )
 
 import HyLoRes.Util( compareUsing, showListWith )
 
@@ -65,16 +66,17 @@ import qualified HyLoRes.Formula as F ( doCase )
 import HyLoRes.Formula.NF ( AtFormulaNF, nf, fromNF )
 
 
-import HyLoRes.Clause(Clause(..))
-import HyLoRes.Clause.BasicClause(BasicClause, delete, fromList, singletonClause)
+import HyLoRes.Clause ( Clause(..) )
+import HyLoRes.Clause.BasicClause ( BasicClause,
+                                    delete, fromList, singletonClause )
 
 import HyLoRes.Clause.SelFunction( SelFunc, isSelectable, nil )
 
-import HyLoRes.Formula.Rep(IFormula, FormRep, getIndex, insertInRep, emptyFR)
+import HyLoRes.Formula.Rep ( IFormula, FormRep, getIndex, insertInRep, emptyFR )
 
 import HyLoRes.Test.AdmOrdering ( Adm4Test )
 
-import Logics.HyLo.Signature ( HasSignature(..), nomSymbols )
+import HyLo.Signature ( HasSignature(..), nomSymbols )
 
 data FullClause cmp dist = FullClause {clauseId       :: ClauseId,
                                        distFormula    :: Formula cmp dist,
@@ -90,7 +92,7 @@ instance Show ClauseId where
     showsPrec _ (ClauseId i) = showChar 'C' . shows i
 
 instance Read ClauseId where
-    readPrec = do 'C' <- get; ClauseId `liftM` readPrec
+    readPrec = do 'C' <- get; ClauseId <$> readPrec
 
 instance IsOrdering cmp => Eq (FullClause cmp dist) where
     c1 == c2 = (toBasicClause c1) == (toBasicClause c2)
@@ -137,7 +139,8 @@ instance IsOrdering cmp => Read (FullClause cmp (At Nom Opaque)) where
                        clauseId       = clId,
                        distFormula    = dist,
                        wasSelected    = wasSel,
-                       restOfClause   = delete (distFormula res) (toBasicClause res),
+                       restOfClause   = delete (distFormula   res)
+                                               (toBasicClause res),
                        toBasicClause  = fromList $ [f | (f,_,_) <- deco_fs],
                        occurringNoms  = nomSymbols $ getSignature res,
                        toIFormulaList = ifs}
@@ -148,8 +151,10 @@ instance IsOrdering cmp => Read (FullClause cmp (At Nom Opaque)) where
             many1  p     = liftM2 (:) p (many p)
             --
             decoForm = do f <- readPrec
-                          isMax <- lift $ (do char '+'; return True) <++ (return False)
-                          isSel <- lift $ (do char '*'; return True) <++ (return False)
+                          isMax <- lift $ (do char '+'; return True) <++
+                                          (return False)
+                          isSel <- lift $ (do char '*'; return True) <++
+                                          (return False)
                           return (f, isMax, isSel)
 
 
@@ -268,4 +273,4 @@ prop_read_FullClause :: FullClause Adm4Test (At Nom Opaque) -> Bool
 prop_read_FullClause cl = cl == (read . show $ cl)
 
 prop_selIsSelectable :: FullClause Adm4Test (At Nom Opaque) -> Bool
-prop_selIsSelectable cl = fromMaybe True (isSelectable `liftM` selectedFormula cl)
+prop_selIsSelectable cl = fromMaybe True (isSelectable <$> selectedFormula cl)

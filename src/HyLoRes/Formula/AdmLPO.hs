@@ -12,14 +12,15 @@ module HyLoRes.Formula.AdmLPO(AdmLPO,
 
 where
 
-import Test.QuickCheck(Property)
+import Test.QuickCheck ( Property )
 
-import qualified Logics.HyLo.Formula as F(Formula(..))
+import qualified HyLo.Formula as F
 
-import HyLoRes.Formula(Formula, AtFormula, Diam, Box, Nom, Opaque,
-                       Symbols(..), VarSymbol(..), PropSymbol(..), RelSymbol(..),
-                       IsOrdering(..),
-                       unNNF)
+import HyLoRes.Formula ( Formula, AtFormula, Diam, Box, Nom, Opaque,
+                         Symbols(..),
+                         VarSymbol(..), PropSymbol(..), RelSymbol(..),
+                         IsOrdering(..),
+                         unNNF )
 
 import HyLoRes.Util.Term(Term(..), sym, subT, asTerm)
 import HyLoRes.Util.LPO(lpo_5)
@@ -54,15 +55,24 @@ instance IsOrdering AdmLPO where
 -- the nominal (or var) must be the second argument
 asLPOTerm :: Formula AdmLPO f -> Term (Symbols AdmLPO)
 asLPOTerm = flipAts . asTerm
-    where flipAts (Term SymAt [i@(Term (SymNom  _) []), f]) = Term SymAt [flipAts f, i]
-          flipAts (Term SymAt [x@(Term (SymVar  _) []), f]) = Term SymAt [flipAts f, x]
-          flipAts t                                         = Term (sym t) $ map flipAts (subT t)
 
-compareWeight :: F.Formula nom prop rel var -> F.Formula nom prop rel var -> Ordering
+flipAts :: Term (Symbols AdmLPO) -> Term (Symbols AdmLPO)
+flipAts (Term SymAt [i@(Term SymNom{} []), f]) = Term SymAt [flipAts f, i]
+flipAts (Term SymAt [x@(Term SymVar{} []), f]) = Term SymAt [flipAts f, x]
+flipAts t                                      = Term (sym t) $
+                                                     map flipAts (subT t)
+
+compareWeight :: F.Formula nom prop rel var
+              -> F.Formula nom prop rel var
+              -> Ordering
 compareWeight f1 f2 = compareSumFrom 0 (listOfWeights f1) 0 (listOfWeights f2)
     where compareSumFrom n  []    m  []    = compare n m
-          compareSumFrom n  []    m (y:ys) = if n < m then LT else compareSumFrom   n   [] (m+y) ys
-          compareSumFrom n (x:xs) m  []    = if n > m then GT else compareSumFrom (n+x) xs   m   []
+          compareSumFrom n  []    m (y:ys)
+                               | n < m     =  LT
+                               | otherwise = compareSumFrom   n   [] (m+y) ys
+          compareSumFrom n (x:xs) m  []
+                               | n > m     = GT
+                               | otherwise = compareSumFrom (n+x) xs   m   []
           compareSumFrom n (x:xs) m (y:ys) = compareSumFrom (n+x) xs (m+y) ys
 
 listOfWeights :: F.Formula nom prop rel var -> [Int]
@@ -72,13 +82,13 @@ listOfWeights (F.Nom   _)        = [1]
 listOfWeights (F.SVar  _)        = [1]
 listOfWeights (F.Neg (F.Prop _)) = [4]
 listOfWeights (F.Neg  _)         = [2]
-listOfWeights (f1 F.:&: f2)      = 1 : concat [listOfWeights f1, listOfWeights f2]
-listOfWeights (f1 F.:|: f2)      = 1 : concat [listOfWeights f1, listOfWeights f2]
-listOfWeights (F.At _ f)         = 2 : listOfWeights f
-listOfWeights (F.Atv _ f)        = 2 : listOfWeights f
-listOfWeights (F.Down _ f)       = 2 : listOfWeights f
-listOfWeights (F.Box  _ f)       = 2 : listOfWeights f
-listOfWeights (F.Diam _ f)       = 2 : listOfWeights f
+listOfWeights (f1 F.:&: f2)      = 1:concat [listOfWeights f1, listOfWeights f2]
+listOfWeights (f1 F.:|: f2)      = 1:concat [listOfWeights f1, listOfWeights f2]
+listOfWeights (F.At _ f)         = 2:listOfWeights f
+listOfWeights (F.Atv _ f)        = 2:listOfWeights f
+listOfWeights (F.Down _ f)       = 2:listOfWeights f
+listOfWeights (F.Box  _ f)       = 2:listOfWeights f
+listOfWeights (F.Diam _ f)       = 2:listOfWeights f
 listOfWeights _                  = error "listOfWeights: unexpected symbol"
 
 
@@ -121,7 +131,10 @@ prop_irreflexive = metaprop_irreflexive compareF
 prop_antisymmetric :: Formula AdmLPO Opaque -> Formula AdmLPO Opaque -> Bool
 prop_antisymmetric = metaprop_antisymmetric compareF
 
-prop_transitive :: Formula AdmLPO Opaque -> Formula AdmLPO Opaque -> Formula AdmLPO Opaque -> Property
+prop_transitive :: Formula AdmLPO Opaque
+                -> Formula AdmLPO Opaque
+                -> Formula AdmLPO Opaque
+                -> Property
 prop_transitive = metaprop_transitive compareF
 
 -- subformula property is untested
