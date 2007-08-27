@@ -24,7 +24,6 @@ tokens :-
   [Tt]imeout                     { tok Timeout }
   [Ss]how[Rr]ules                { tok ShowR }
   [Ss]how[Ss]tate                { tok ShowS }
-  [Ss]ave[Ss]at                  { tok SaveSat }
 
   [Ss]tatistics                  { tok Stats }
   [gGcra]+(\:[$digit]+\:[gGcra]+)?
@@ -45,7 +44,7 @@ tokens :-
 data Token =
     Eq | TF String | Num String | FileName String | File | Timeout |
     ClauseOrder | ClOrValue String | SFunction | SFValue String |
-    ShowR | ShowS | SaveSat | Stats | StatsValue String
+    ShowR | ShowS | Stats | StatsValue String
   deriving (Eq, Show, Read)
 
 type PosToken = (Token, Int, Int)

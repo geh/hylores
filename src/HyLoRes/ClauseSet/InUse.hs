@@ -35,7 +35,7 @@ module HyLoRes.ClauseSet.InUse(
     add, remove,
 
     -- observers
-    allClauses, clausesByNom, clauses, allClausesByFamily,
+    allClauses, clausesByNom, clauses, allClausesByFamily, allClausesIdx, keys,
 
     -- indexes
     atNomIdx,    atNegNomIdx,
@@ -49,9 +49,7 @@ where
 import Data.Maybe ( fromMaybe )
 
 import Data.Map ( Map )
-import qualified Data.Map as Map ( empty, singleton,
-                                   insertWith, adjust,
-                                   elems, lookup )
+import qualified Data.Map as Map
 
 import HyLoRes.Util(filterFirst)
 
@@ -177,3 +175,6 @@ allClausesByFamily iu = [("AtN"   , allClausesOpaquedIdx . atNomIdx     $ iu),
                          ("At!P"  , allClausesOpaquedIdx . atNegPropIdx $ iu),
                          ("AtDiaN", allClausesOpaquedIdx . atDiaNomIdx  $ iu),
                          ("AtBoxF", allClausesOpaquedIdx . atBoxFIdx    $ iu)]
+
+keys :: InUseIdx cmp f k -> [(NomSymbol cmp, k)]
+keys  idx = [(i,k) | (i,m) <- Map.toList (asMap idx), k <- Map.keys m]

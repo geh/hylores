@@ -30,7 +30,7 @@ module HyLoRes.Formula(
   NomSymbol, RelSymbol(..), PropSymbol(..), VarSymbol(..),
 
   -- nominals
-  inputNom, level, isInputNom, toNom, onInvToNom,
+  NomId, inputNom, level, isInputNom, toNom, onInvToNom, nomId,
 
   -- relation symbols
   inv,
@@ -51,6 +51,9 @@ module HyLoRes.Formula(
   label, boundVar, subf, onSubf, subfs, relSym, symbol, unNNF,
 
   flatten,
+
+
+  unHLR,
 
   -- Terms
   Symbols(..), asTerm,
@@ -200,6 +203,10 @@ isInputNom :: NomSymbol cmp -> Bool
 isInputNom (Ni _) = True
 isInputNom  _     = False
 
+nomId :: NomSymbol cmp -> Maybe NomId
+nomId (Ni i) = Just i
+nomId _      = Nothing
+
 level :: NomSymbol cmp -> Level
 level (Ni _)   = 0
 level (Nc l _) = l
@@ -230,6 +237,13 @@ nnfAtFormula n = F . NNF.nnfAtFormula n . F.mapSig mapNom mapProp mapRel mapVar
           mapRel  (   S.RelSymbol r) = Rel r
           mapRel  (S.InvRelSymbol r) = RelInv r
           mapVar  (S.StateVar     x) = Var x
+
+unHLR :: Formula cmp f -> NNF.Formula (NomSymbol  cmp)
+                                      (PropSymbol cmp)
+                                      (RelSymbol  cmp)
+                                      (VarSymbol  cmp)
+                                      f
+unHLR = unF
 
 lift :: (   NNF.Formula (NomSymbol  cmp)
                         (PropSymbol cmp)

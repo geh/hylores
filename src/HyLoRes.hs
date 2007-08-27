@@ -53,9 +53,9 @@ import HyLoRes.Clause.SelFunction ( fromSelFuncString )
 import HyLoRes.Formula ( IsOrdering, NomSymbol, nnfAtFormula, inputNom )
 import HyLoRes.Formula.AdmLPO ( AdmLPO )
 
-import HyLoRes.ClauseSet ( addAllToNew )
+import HyLoRes.ModelGen ( HerbrandModel, inducedModel )
 
-import HyLoRes.Core.Monad ( Params(..), runHLR, liftClauseSet )
+import HyLoRes.Core.Monad ( Params(..), runHLR )
 
 import HyLoRes.Statistics ( Statistics, MonadStatistics(getStats) )
 
@@ -94,7 +94,7 @@ unusedNom = inputNom . (1 +) . toNomId . maxNom . allNoms
 
 
 runWithParams :: CmdLineParams -> IO ()
-runWithParams clp = 
+runWithParams clp =
     do start <- getCPUTime
        fstr  <- readFile (filename clp)
        --
@@ -109,13 +109,12 @@ runWithParams clp =
        --
        if any isEmpty inputClauses
          then putStrLn "The formula is unsatisfiable\nClauses generated: 0"
-         else do let params  = P{showLogState = logState clp,
-                                 showLogRules = logRules clp,
-                                 showSatSet   = saveSat clp,
-                                 showOrd      = complexityStr clp,
-                                 showTimeout  = maxtimeout clp,
-                                 actModal     = True, -- FIXME
-                                 actHybr      = any containsNoms inputClauses}
+         else do let params  = P{mustLogState  = logState clp,
+                                 mustLogRules  = logRules clp,
+                                 clausesOrd    = complexityStr clp,
+                                 timeoutVal    = maxtimeout clp,
+                                 actModal      = True, -- FIXME
+                                 actHybr       = any containsNoms inputClauses}
                  result <- if (maxtimeout clp) /= 0
                              then timeout (maxtimeout clp)
                                           (runHyLoRes inputClauses params clp)
@@ -123,11 +122,13 @@ runWithParams clp =
                              else (runHyLoRes inputClauses params clp)
                  --
                  case result of
-                     (SAT,    Just stats) -> printSat   >> printFinalStats stats
+                     (SAT m,  Just stats) -> do printSat
+                                                printFinalStats stats
+                                                --
+                                                saveGenModel clp m
                      (UNSAT,  Just stats) -> printUnsat >> printFinalStats stats
                      (TIMEOUT,Nothing)    -> printTimeout
-                     _                    -> error $ "Unexpected response: (" ++
-                                                     show (fst result) ++ ", *)"
+                     _                    -> error $ "Unexpected response"
                  --
                  end <- getCPUTime
                  let elapsed_time = fromInteger (end - start) / 1000000000000.0
@@ -137,18 +138,21 @@ runWithParams clp =
 runHyLoRes :: [BasicClause AdmLPO]
            -> Params
            -> CmdLineParams
-           -> IO (Result, Maybe Statistics)
+           -> IO (Result AdmLPO, Maybe Statistics)
 runHyLoRes inputClauses params clp =
     do initStats <- configureStats clp
        --
        let selFunc = fromSelFuncString (selFuncStr clp)
        runHLR params selFunc initStats $
-           do liftClauseSet $ addAllToNew inputClauses
-              --
-              result <- solve
+           do result <- solve inputClauses
               --
               stats  <- getStats
               return (result, Just stats)
 
 containsNoms :: IsOrdering cmp => BasicClause cmp -> Bool
 containsNoms = not . Set.null . nomSymbols . getSignature
+
+saveGenModel :: IsOrdering cmp => CmdLineParams -> HerbrandModel cmp -> IO ()
+saveGenModel clp m = maybe (return ()) doWrite (genModel clp)
+    where doWrite f = do writeFile f (show . inducedModel $ m)
+                         putStrLn $ "Model saved as " ++ f

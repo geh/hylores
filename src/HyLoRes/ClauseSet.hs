@@ -41,7 +41,8 @@ module HyLoRes.ClauseSet(
     addToInUse, removeFromInUse,
 
     -- observers
-    nextClauseId, sizeOfNew, nothingInNew, newContainsEmptyClause, nothingInClauses,
+    nextClauseId, sizeOfNew, nothingInNew, newContainsEmptyClause,
+    nothingInClauses,
 
     -- in-use
     getInUse,

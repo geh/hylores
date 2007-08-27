@@ -32,7 +32,7 @@ module HyLoRes.FrontEnd.CommandLine (
 
     paramsOk,
     filename,
-    logState, logRules, saveSat,
+    logState, logRules, genModel,
     complexityStr, selFuncStr,
     maxtimeout, configureStats
 )
@@ -64,7 +64,7 @@ data CmdLineParams = CLP {
            filename      :: String,
            logState      :: Bool,
            logRules      :: Bool,
-           saveSat       :: Bool,
+           genModel      :: Maybe FilePath,
            complexityStr :: ComplexityParamStr,
            selFuncStr    :: SelFuncString,
            maxtimeout    :: Integer,
@@ -76,7 +76,7 @@ initialParams = CLP {paramsOk = False,
                      filename = "no file name",
                      logState = False,
                      logRules = False,
-                     saveSat = False,
+                     genModel = Nothing,
                      complexityStr = "sDMBLV",
                      selFuncStr = "dboan",
                      maxtimeout = 0,
@@ -101,10 +101,10 @@ initialParamsStr = unlines [
   "%                  B = 1 if the distinguished formula is an at-box,",
   "%                      0 otherwise]",
   "% Selectionfunctions = [sel. function, any combination of the following:",
-  "%                           TO COMPLETE",
-  "% Showrules = [Show rules during resolution, True | False]",
-  "% Showstate = [Show internal state during resolution, True | False]",
-  "% saveSat = [not implemented yet]",
+  "%                           TO COMPLETE]",
+  "% Showrules  = [Show rules during resolution, True | False]",
+  "% Showstate  = [Show internal state during resolution, True | False]",
+  "% Genmodel   = [Generate a model if formula is satisfiable]",
   "% statistics = [statistics to print]",
   "",
   "Timeout = "           ++ (show $ maxtimeout initialParams),
@@ -112,7 +112,6 @@ initialParamsStr = unlines [
   "Selectionfunction = " ++ selFuncStr initialParams,
   "Showrules = "         ++ (show $ logRules initialParams),
   "Showstate = "         ++ (show $ logState initialParams),
-  "Savesat = "           ++ (show $ saveSat initialParams),
   "Statistics = "        ++ statsStr initialParams]
 
 
@@ -133,7 +132,8 @@ parseParams clp ("-sf":[])   = clp{paramsOk = False}
 parseParams clp ("-sf":s:xs) = parseParams clp{selFuncStr = s} xs
 parseParams clp ("-s":xs)    = parseParams clp{logState = True} xs
 parseParams clp ("-r":xs)    = parseParams clp{logRules = True} xs
-parseParams clp ("-ss":xs)   = parseParams clp{saveSat = True} xs
+parseParams clp ("-gm":[])   = clp{paramsOk = False}
+parseParams clp ("-gm":f:xs) = parseParams clp{genModel = Just f} xs
 parseParams clp ("-st":[])   = clp{paramsOk = False}
 parseParams clp ("-st":s:xs) = if (validStats s)
                                    then parseParams clp{statsStr=s} xs
@@ -157,9 +157,8 @@ defineParams p ((f,v):s) =
             "sf"         ->  defineParams p{selFuncStr    = v}       s
             "sr"         ->  defineParams p{logRules      = read v}  s
             "ss"         ->  defineParams p{logState      = read v } s
-            "savesat"    ->  defineParams p{saveSat       = read v}  s
             "statistics" ->  defineParams p{statsStr      = v}       s
-            unknown      -> error ("Can't Happen!: Unknown configuration parameter " ++ show unknown ++ " \n")
+            unknown      -> error $ "Can't Happen!: Unknown configuration parameter " ++ show unknown ++ " \n"
 
 
 {- getConf: reads file .hyloresrc for configuration if it exists,

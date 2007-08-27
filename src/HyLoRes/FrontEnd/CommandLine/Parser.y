@@ -23,7 +23,6 @@ import HyLoRes.FrontEnd.CommandLine.Lexer (Token(..), PosToken)
     selectionfunctionvalue    {(SFValue $$,_,_)}
     showrules                 {(ShowR,_,_)}
     showstate                 {(ShowS,_,_)}
-    savesat                   {(SaveSat,_,_)}
     statistics                {(Stats,_,_)}
     statisticsValue           {(StatsValue $$,_,_)}
 %%
@@ -42,8 +41,6 @@ Input :
    {("sr",$3):$4}
  | showstate '=' bool Input
    {("ss",$3):$4}
- | savesat '=' bool Input
-   {("savesat",$3):$4}
  | statistics '=' statisticsValue Input
    {("statistics",$3):$4}
 

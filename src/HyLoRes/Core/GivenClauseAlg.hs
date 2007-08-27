@@ -32,7 +32,8 @@ import Control.Monad.Fix ( fix )
 
 import HyLoRes.Formula ( IsOrdering, At, Nom, Opaque )
 
-import HyLoRes.Clause.FullClause ( FullClause, doCase, AtFormulaCases(..) )
+import HyLoRes.Clause.BasicClause ( BasicClause )
+import HyLoRes.Clause.FullClause  ( FullClause, doCase, AtFormulaCases(..) )
 
 import qualified HyLoRes.ClauseSet as CS
 
@@ -40,6 +41,8 @@ import HyLoRes.Core.Rule.Base
 import HyLoRes.Core.Rule.Definitions
 
 import HyLoRes.AdmOrdering ( IsAdmOrdering )
+
+import HyLoRes.ModelGen ( HerbrandModel, buildHerbrandModel )
 
 import qualified HyLoRes.Statistics as Stats
 
@@ -49,7 +52,7 @@ import HyLoRes.Core.Monad
 import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState,
                                       logPremiseSubsumption, logSubsumptions)
 
-data Result = SAT | UNSAT | TIMEOUT deriving(Eq, Show)
+data Result cmp = SAT (HerbrandModel cmp) | UNSAT | TIMEOUT
 
 
 type GivenClause cmp t = FullClause cmp t
@@ -200,11 +203,13 @@ selectGiven =
    Determines the rules needed and saturates the clauses set. Returns
    True iff the set is satisfiable
 -}
-solve :: IsAdmOrdering cmp => HLRMonad cmp Result
-solve =
+solve :: IsAdmOrdering cmp => [BasicClause cmp] -> HLRMonad cmp (Result cmp)
+solve inputClauses=
     do modal <- param actModal
        hybr  <- param actHybr
        let ruleAppsFor = mkRuleMatcher modal hybr
+       --
+       liftClauseSet $ CS.addAllToNew inputClauses
        --
        fix $ \tryNext ->
          -- TODO: Tratar UnitParamodulation como un caso particular
@@ -218,7 +223,8 @@ solve =
             --
             saturationFound <- liftClauseSet CS.nothingInClauses
             if saturationFound
-              then return SAT    -- Input Clause Set Satisfiable
+              then do iu <- liftClauseSet CS.getInUse
+                      return $ SAT (buildHerbrandModel inputClauses iu)
               else do
                 givenClause <- selectGiven
                 logGivenClause givenClause

@@ -61,13 +61,12 @@ import HyLoRes.Statistics ( Statistics, MonadStatistics(..) )
 {-----------------------------------------------}
 
 data Params = P{
-               showLogState :: Bool,    -- Log active/inactive set during computing?
-               showLogRules :: Bool,    -- Log Rules during computing?
-               showSatSet   :: Bool,    -- Save Saturated Set if satisfiable?
-               showOrd      :: String,  -- Ordering criteria for Clauses
-               showTimeout  :: Integer, -- Timeout in seconds
-               actModal     :: Bool,    -- Modal Formulas in Input?
-               actHybr      :: Bool     -- Hybrid Formulas in Input?
+               mustLogState  :: Bool,    -- Log clause set during computing?
+               mustLogRules  :: Bool,    -- Log Rules during computing?
+               clausesOrd    :: String,  -- Ordering criteria for Clauses
+               timeoutVal    :: Integer, -- Timeout in seconds
+               actModal      :: Bool,    -- Modal Formulas in Input?
+               actHybr       :: Bool     -- Hybrid Formulas in Input?
               }
 
 
@@ -93,13 +92,12 @@ runHLR p sf s =  (`runReaderT` s)
                . evalClauseSetT
                . (`evalStateT` 0)
                . unHLR
-    where evalClauseSetT = initialClauseSetFor (showOrd p) sf evalStateT
+    where evalClauseSetT = initialClauseSetFor (clausesOrd p) sf evalStateT
 
 
 liftClauseSet :: StateT (CSRecord cmp) (ReaderT Params (ReaderT Statistics IO)) a
               -> HLRMonad cmp a
 liftClauseSet = HLR . lift
-
 
 instance MonadStatistics (HLRMonad cmp) where
     getStats = HLR (lift . lift . lift $ ask)
