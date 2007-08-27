@@ -42,7 +42,7 @@ module HyLoRes.Formula(
   IsOrdering(..), HsOrd,
 
   -- formula construction
-  nnfAtFormula,
+  nnfAtFormula, fromSimpleSig,
   top, prop, nom, var, at, down, diamond, box, neg, takeConj, takeDisj,
   opaque,
   instanceFreeVar, replaceNom,
@@ -231,7 +231,14 @@ newtype Formula cmp f = F{unF :: NNF.Formula (NomSymbol  cmp)
 nnfAtFormula :: NomSymbol cmp
              -> F.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar
              -> Formula cmp (At Nom Opaque)
-nnfAtFormula n = F . NNF.nnfAtFormula n . F.mapSig mapNom mapProp mapRel mapVar
+nnfAtFormula n = F . NNF.nnfAtFormula n . fromSimpleSig
+
+fromSimpleSig :: F.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar
+              -> F.Formula (NomSymbol  cmp)
+                           (PropSymbol cmp)
+                           (RelSymbol  cmp)
+                           (VarSymbol  cmp)
+fromSimpleSig = F.mapSig mapNom mapProp mapRel mapVar
     where mapNom  (S.NomSymbol    i)  = inputNom (NomId i)
           mapProp (S.PropSymbol   p) = Prop p
           mapRel  (   S.RelSymbol r) = Rel r
