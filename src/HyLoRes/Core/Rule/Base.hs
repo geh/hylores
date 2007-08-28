@@ -37,16 +37,22 @@ module HyLoRes.Core.Rule.Base (
     BinRuleResult(..),
     UnaRuleResult(..),
 
-    ruleId, runBinaryRule, mainPremises,sidePremises, runUnaryRule,
+    ruleId, runBinaryRule, mainPremises,sidePremises,
+    runUnaryRule,
+    runParUnitRule
 )
 
 where
 
-import HyLoRes.Core.Rule.Metadata ( RuleId )
+import HyLoRes.Core.Rule.Metadata ( RuleId(..) )
 
-import HyLoRes.Formula ( IsOrdering, Formula, At, Nom )
+import HyLoRes.Formula    ( IsOrdering, Formula, At, Nom, replaceNom, flatten )
+import HyLoRes.Formula.NF ( fromNF )
 
-import HyLoRes.Clause.BasicClause ( BasicClause )
+import HyLoRes.AdmOrdering ( IsAdmOrdering )
+
+import HyLoRes.Clause             ( isEmpty, toFormulaList )
+import HyLoRes.Clause.BasicClause ( BasicClause, add, fromList )
 import HyLoRes.Clause.FullClause  ( FullClause, clauseId,
                                     splitAtDist, distFormula )
 
@@ -59,7 +65,6 @@ import HyLoRes.FrontEnd.PrettyPrint ( logConsequentsForBinaryRule,
                                       logConsequentsForUnaryRule )
 
 import HyLoRes.Core.Monad ( HLRMonad, liftClauseSet )
-
 
 type MainPremise  cmp f = FullClause cmp f
 type MainPremiseF cmp f = (Formula cmp f, BasicClause cmp)
@@ -168,3 +173,32 @@ mainPremises :: Rule cmp (Binary a b)
              -> InUseClauseSet cmp
              -> [MainPremise cmp a]
 mainPremises (BinRule _ _ _ g) = g . distFormula
+
+runParUnitRule :: IsAdmOrdering cmp
+               => MainPremise cmp (At Nom f)
+               -> SidePremise cmp (At Nom Nom)
+               -> HLRMonad cmp (BinRuleResult cmp)
+runParUnitRule = runBinaryRule $ BinRule R_ParUnit par_unit void void
+    where void = undefined
+
+
+{----------- Paramodulation against a unit equality clause -----------}
+
+
+par_unit :: IsAdmOrdering cmp
+         => MainPremiseF cmp (At Nom f)
+         -> SidePremiseF cmp (At Nom Nom)
+         -> BinRuleResult cmp
+
+par_unit          (mainF, c)   (sideF, _)   = -- ({sideF,_} is singleton,
+                ----------------------------  -- label(sideF) occurs {mainF,c})
+ let consequent = doPar mainF `add` doPar_c
+     --
+     doPar_c = fromList [doPar (fromNF f) | f <- toFormulaList c]
+     --
+     doPar = uncurry replaceNom (flatten sideF)
+ in
+     BR{consequentsB = [consequent],
+        mainPremiseWasSubsumed = True,
+        sidePremiseWasSubsumed = False,
+        emptyClauseWasDerivedB = isEmpty consequent}

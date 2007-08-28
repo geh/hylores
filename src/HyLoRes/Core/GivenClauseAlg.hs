@@ -30,15 +30,31 @@ module HyLoRes.Core.GivenClauseAlg(solve, Result(..)) where
 import Control.Monad     ( when, liftM )
 import Control.Monad.Fix ( fix )
 
-import HyLoRes.Formula ( IsOrdering, At, Nom, Opaque )
+import Data.Set ( member )
 
+import HyLoRes.Formula ( IsOrdering, At, Nom, Opaque,
+                         symbol, label )
+
+import HyLoRes.Clause             ( size )
 import HyLoRes.Clause.BasicClause ( BasicClause )
-import HyLoRes.Clause.FullClause  ( FullClause, doCase, AtFormulaCases(..) )
+import HyLoRes.Clause.FullClause  ( FullClause,
+                                    clauseId, distFormula, occurringNoms,
+                                    doCase, AtFormulaCases(..) )
 
 import qualified HyLoRes.ClauseSet as CS
 
-import HyLoRes.Core.Rule.Base
-import HyLoRes.Core.Rule.Definitions
+import HyLoRes.Core.Rule.Base ( Rule, Binary, Unary,
+                                UnaRuleResult(..), BinRuleResult(..),
+                                runUnaryRule, runParUnitRule,
+                                runBinaryRule, mainPremises, sidePremises )
+
+import HyLoRes.Core.Rule.Definitions ( resPropRule, resBoxRule,
+                                       boxRule,     boxXRule,
+                                       parEqRule,   parNeqRule,
+                                       parPropRule, parNegPropRule,
+                                       parBoxRule,  parRelRule,
+                                       conjRule,    disjRule,
+                                       diaRule,     downRule )
 
 import HyLoRes.AdmOrdering ( IsAdmOrdering )
 
@@ -48,7 +64,10 @@ import qualified HyLoRes.Statistics as Stats
 
 import HyLoRes.Util ( atLeastOne, sequenceUntil )
 
-import HyLoRes.Core.Monad
+import HyLoRes.Core.Monad ( HLRMonad, liftClauseSet,
+                            cycleCount, incCycleCount,
+                            param, actHybr, actModal )
+
 import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState,
                                       logPremiseSubsumption, logSubsumptions)
 
@@ -112,6 +131,32 @@ withGivenAsSide rule given =
               return R{emptyClauseWasDerived  = emptyClauseWasDerivedB r,
                        givenClauseWasSubsumed = sidePremiseWasSubsumed r}
 
+parUnit :: IsAdmOrdering cmp
+        => RuleMatcher cmp (At Nom Nom)
+parUnit given =
+    do let i = symbol . label . distFormula $ given
+       --
+       all_clauses <- liftClauseSet $ CS.getAllFullClauses
+       --
+       -- apply parUnit to every clause containing the reducing nominal,
+       -- and, finally, since no further occurrences of this nominal remain,
+       -- the given clause can be thrown away
+       return $ [parUnitApp c given | c <- all_clauses,
+                                      i `member` occurringNoms c]
+                ++
+                [return R{emptyClauseWasDerived  = False,
+                          givenClauseWasSubsumed = True}]
+    --
+    where parUnitApp c d =
+              do r <- runParUnitRule c d
+                 --
+                 logPremiseSubsumption c
+                 Stats.recordSubsumedPremise
+                 liftClauseSet $ CS.removeClauseById (clauseId c)
+                 --
+                 return R{emptyClauseWasDerived  = emptyClauseWasDerivedB r,
+                          givenClauseWasSubsumed = False}
+
 
 noApp :: RuleMatcher cmp a
 noApp = \_     -> return []
@@ -120,8 +165,14 @@ inOrder :: [RuleMatcher cmp a] -> RuleMatcher cmp a
 inOrder fs    = \given -> concat `liftM` sequence [f given | f <- fs]
 
 onlyIf :: RuleMatcher cmp a -> Bool-> RuleMatcher cmp a
-f `onlyIf` cond = if cond then f else noApp
+f `onlyIf` b = if b then f else noApp
 
+
+cond :: (GivenClause cmp a -> Bool)
+     -> RuleMatcher cmp a
+     -> RuleMatcher cmp a
+     -> RuleMatcher cmp a
+cond p a b = \c -> if p c then a c else b c
 
 mkRuleMatcher :: IsAdmOrdering cmp
               => Bool
@@ -129,14 +180,15 @@ mkRuleMatcher :: IsAdmOrdering cmp
               -> RuleMatcher cmp (At Nom f)
 mkRuleMatcher modal hybr = \given ->
     doCase given Cases{
-                    -- TODO: insert ParUnit rule here!
-        atNom     = inOrder [(parNeqRule     `withGivenAsSide`),
-                             (parEqRule      `withGivenAsMain`),
-                             (parEqRule      `withGivenAsSide`),
-                             (parPropRule    `withGivenAsSide`),
-                             (parNegPropRule `withGivenAsSide`),
-                             (parBoxRule     `withGivenAsSide`) `onlyIf` modal,
-                             (parRelRule     `withGivenAsSide`) `onlyIf` modal],
+        atNom     = cond (\c -> size c == 1) -- is it a unit equality clause?
+                     parUnit $
+                     inOrder [(parNeqRule     `withGivenAsSide`),
+                              (parEqRule      `withGivenAsMain`),
+                              (parEqRule      `withGivenAsSide`),
+                              (parPropRule    `withGivenAsSide`),
+                              (parNegPropRule `withGivenAsSide`),
+                              (parBoxRule     `withGivenAsSide`)`onlyIf` modal,
+                              (parRelRule     `withGivenAsSide`)`onlyIf` modal],
         --
         atNegNom  = (parNeqRule `withGivenAsMain`),
         --

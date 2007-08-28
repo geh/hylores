@@ -246,38 +246,6 @@ conjRule = UnaryRule R_Conj conj
 targetNomE :: Formula cmp (At Nom Nom) -> NomSymbol cmp
 targetNomE = symbol . subf
 
-{----------- Paramodulation against a unit equality clause -----------}
-
-{-
-par_unit :: IsAdmOrdering cmp
-         => MainPremiseF cmp (At Nom f)
-         -> SidePremiseF cmp (At Nom Nom)
-         -> BinRuleResult cmp
-
-par_unit            (mainF, c)   (sideF, _)     =
-                  ----------------------------
- let consequent =   doPar mainF `add` doPar_c
-     --
-     doPar_c = fromList [doPar f | f <- toFormulaList c]
-     --
-     doPar = uncurry replaceNom (flatten sideF)
- in
-     BR{consequentsB = [consequent],
-        mainPremiseWasSubsumed = True,
-        sidePremiseWasSubsumed = False,
-        emptyClauseWasDerivedB = isEmpty consequent}
-
-parUnitRule :: IsAdmOrdering cmp
-            => Rule cmp (Binary (At Nom Opaque) (At Nom Nom))
-parUnitRule = BinaryRule R_ParUnit
-                         par_unit
-                         (\mainF -> filter (\c -> mainF > distFormula c) .
-                                  clausesByNom (labelNom mainF) . atNomUnitIdx)
-                         (\distF iu -> [c | c <- allClauses iu,
-                                            (labelNom distF) `Set.member` c,
-                                            distFormula c > distF])
--}
-
 
 {----------- Paramodulation on the labels of propositions -------------}
 
