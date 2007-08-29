@@ -52,9 +52,8 @@ import HyLoRes.Formula ( IsOrdering )
 import HyLoRes.Clause.SelFunction ( SelFunc )
 import HyLoRes.ClauseSet          ( CSRecord, initialClauseSetFor )
 
-
-import HyLoRes.Statistics ( Statistics, MonadStatistics(..) )
-
+import HyLoRes.Statistics ( StatisticsT, runStatisticsT,
+                            MonadStatistics, StatsValues )
 
 {-----------------------------------------------}
 {- Params --------------------------------------}
@@ -72,7 +71,6 @@ data Params = P{
 
 type CycleCount = Int -- Used for picking the oldest clause as given
 
-
 {------------------------------------------------------------}
 {-- The HLR Monad -------------------------------------------}
 {------------------------------------------------------------}
@@ -81,13 +79,13 @@ type CycleCount = Int -- Used for picking the oldest clause as given
 newtype HLRMonad cmp a = HLR{unHLR :: StateT  CycleCount    (
                                       StateT (CSRecord cmp) (
                                       ReaderT Params        (
-                                      ReaderT Statistics
+                                      StatisticsT
                                       IO))) a}
-                         deriving (Functor, Monad, MonadIO)
+                         deriving (Functor, Monad, MonadIO, MonadStatistics)
 
 runHLR :: IsOrdering cmp
-       => Params -> SelFunc cmp -> Statistics -> HLRMonad cmp a -> IO a
-runHLR p sf s =  (`runReaderT` s)
+       => Params -> SelFunc cmp -> StatsValues -> HLRMonad cmp a -> IO a
+runHLR p sf s =  (`runStatisticsT` s)
                . (`runReaderT` p)
                . evalClauseSetT
                . (`evalStateT` 0)
@@ -95,13 +93,9 @@ runHLR p sf s =  (`runReaderT` s)
     where evalClauseSetT = initialClauseSetFor (clausesOrd p) sf evalStateT
 
 
-liftClauseSet :: StateT (CSRecord cmp) (ReaderT Params (ReaderT Statistics IO)) a
+liftClauseSet :: StateT (CSRecord cmp) (ReaderT Params (StatisticsT IO)) a
               -> HLRMonad cmp a
 liftClauseSet = HLR . lift
-
-instance MonadStatistics (HLRMonad cmp) where
-    getStats = HLR (lift . lift . lift $ ask)
-
 
 cycleCount :: HLRMonad cmp CycleCount
 cycleCount = HLR get

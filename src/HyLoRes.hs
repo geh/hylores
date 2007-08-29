@@ -57,7 +57,7 @@ import HyLoRes.ModelGen ( HerbrandModel, inducedModel )
 
 import HyLoRes.Core.Monad ( Params(..), runHLR )
 
-import HyLoRes.Statistics ( Statistics, MonadStatistics(getStats) )
+import HyLoRes.Statistics ( StatsValues )
 
 import HyLoRes.Core.GivenClauseAlg ( solve, Result(..) )
 
@@ -138,16 +138,15 @@ runWithParams clp =
 runHyLoRes :: [BasicClause AdmLPO]
            -> Params
            -> CmdLineParams
-           -> IO (Result AdmLPO, Maybe Statistics)
+           -> IO (Result AdmLPO, Maybe StatsValues)
 runHyLoRes inputClauses params clp =
-    do initStats <- configureStats clp
+    do statsValues <- configureStats clp
        --
        let selFunc = fromSelFuncString (selFuncStr clp)
-       runHLR params selFunc initStats $
+       runHLR params selFunc statsValues $
            do result <- solve inputClauses
               --
-              stats  <- getStats
-              return (result, Just stats)
+              return (result, Just statsValues)
 
 containsNoms :: IsOrdering cmp => BasicClause cmp -> Bool
 containsNoms = not . Set.null . nomSymbols . getSignature

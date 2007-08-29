@@ -56,7 +56,7 @@ import HyLoRes.ClauseSet ( printClauseSet,
                            fwSubsumedClause, subsumerId, subsumedClauses)
 
 
-import HyLoRes.Statistics ( Statistics,
+import HyLoRes.Statistics ( StatsValues,
                             printOutAllMetrics, printOutInspectionMetrics )
 
 import HyLoRes.Core.Rule.Metadata ( RuleId )
@@ -181,7 +181,7 @@ printSat = putStrLn "The formula is satisfiable"
 printTimeout :: IO ()
 printTimeout = putStrLn "Timeout reached."
 
-printFinalStats :: Statistics -> IO ()
+printFinalStats :: StatsValues -> IO ()
 printFinalStats = printOutAllMetrics
 
 

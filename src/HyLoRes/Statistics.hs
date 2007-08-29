@@ -1,4 +1,6 @@
-{-# OPTIONS_GHC -fglasgow-exts -fallow-undecidable-instances #-}
+{-# OPTIONS_GHC -fglasgow-exts
+                -fallow-undecidable-instances
+                -fallow-overlapping-instances #-}
 ----------------------------------------------------
 --                                                --
 -- HyLoRes.Statistics:                            --
@@ -27,14 +29,17 @@ USA.
 -}
 
 module HyLoRes.Statistics(
-    Statistics, MonadStatistics(..),
+    MonadStatistics, StatisticsT, runStatisticsT,
+
+    StatsValues,
+
 
     recordGivenClause, recordNewClauseRep,
     recordFiredRule, recordSubsumedPremise,
 
     printOutAllMetrics, printOutInspectionMetrics,
 
-    mkStats,
+    mkStatsValues,
 
     Metric, UniqueMetric,
     rawClausesGenerated, nonFwSubsumedClausesGenerated,
@@ -43,14 +48,16 @@ module HyLoRes.Statistics(
 
 ) where
 
-import Control.Monad       ( guard, unless, when, liftM, liftM2 )
-import Control.Monad.Trans ( MonadIO, liftIO )
+import Control.Monad        ( guard, unless, when, liftM, liftM2 )
+import Control.Monad.Trans  ( MonadTrans(lift), MonadIO(liftIO) )
+import Control.Monad.Reader ( ReaderT, runReaderT, ask )
 
 import Data.List (intersperse, nub, (\\) )
 
 import Data.Unique ( Unique, newUnique )
 
-import Data.Array.IO ( IOUArray, Ix, MArray, newArray, readArray, writeArray, getAssocs )
+import Data.Array.IO ( IOUArray, Ix, MArray,
+                       newArray, readArray, writeArray, getAssocs )
 import Data.IORef    ( IORef, newIORef, readIORef, writeIORef )
 
 import HyLoRes.Formula ( IsOrdering )
@@ -66,26 +73,45 @@ import HyLoRes.Core.Rule.Metadata ( RuleId )
 -- Statistics are collections of Metrics
 -- which can be printed out (at regular intervals)
 -------------------------------------------
-data Statistics = Stat{metrics           :: [Metric],
-                       inspectionMetrics :: [Metric],
-                       count             :: IORef Int,
-                       step              :: Maybe Int}
+data StatsValues = Stat{metrics           :: [Metric],
+                        inspectionMetrics :: [Metric],
+                        count             :: IORef Int,
+                        step              :: Maybe Int}
 
-class MonadIO m => MonadStatistics m where
-    getStats :: m Statistics
 
-needsToPrintOut :: Statistics -> IO Bool
+
+class Monad m => MonadStatistics m where
+    getStatsValues :: m StatsValues
+    performIO      :: IO a -> m a
+
+newtype StatisticsT m a = StatsT{unStatsT :: ReaderT StatsValues m a}
+                          deriving (Functor, Monad, MonadTrans, MonadIO)
+
+instance MonadIO m => MonadStatistics (StatisticsT m) where
+    getStatsValues = StatsT ask
+    performIO      = liftIO
+
+instance (MonadStatistics m, MonadTrans t, Monad (t m))
+      => MonadStatistics (t m) where
+    getStatsValues = lift getStatsValues
+    performIO      = lift . performIO
+
+
+runStatisticsT :: MonadIO m => StatisticsT m a -> StatsValues -> m a
+runStatisticsT m = (unStatsT m `runReaderT`)
+
+needsToPrintOut :: StatsValues -> IO Bool
 needsToPrintOut (Stat _ [] _      _)         = return False
 needsToPrintOut (Stat _ _  _      Nothing)   = return False
 needsToPrintOut (Stat _ _  itRef (Just toi)) = do iter <- readIORef itRef
                                                   return $ iter `mod` toi == 0 && iter > 0
 
-noStats :: Statistics -> Bool
+noStats :: StatsValues -> Bool
 noStats (Stat [] [] _ _) = True
 noStats  _               = False
 
-mkStats :: [UniqueMetric] -> Maybe (Int, [UniqueMetric]) -> IO Statistics
-mkStats ms iims =
+mkStatsValues :: [UniqueMetric] -> Maybe (Int, [UniqueMetric]) -> IO StatsValues
+mkStatsValues ms iims =
     do countRef <- newIORef 0
        --
        -- we remove "duplicated" metrics (i.e. no ioref occurs twice);
@@ -103,11 +129,12 @@ mkStats ms iims =
 --------------------------- Monadic Statistics functions follow ------------------------------
 
 updateMetrics :: MonadStatistics m => (Metric -> IO ()) -> m ()
-updateMetrics f  = do stat <- getStats
-                      liftIO $ mapM_ f (metrics stat ++ inspectionMetrics stat)
+updateMetrics f  = do stat <- getStatsValues
+                      performIO $
+                        mapM_ f (metrics stat ++ inspectionMetrics stat)
 
 updateStep :: MonadStatistics m => m ()
-updateStep = liftIO . updateStep' =<< getStats
+updateStep = performIO . updateStep' =<< getStatsValues
     where updateStep' (Stat _ [] _ _)       = return ()
           updateStep' (Stat _ _  _ Nothing) = return ()
           updateStep' (Stat _ _  r _)       = modifyIORef' r (1 +)
@@ -125,7 +152,7 @@ recordSubsumedPremise = updateMetrics recordSubsumedPremiseM
 recordNewClauseRep :: MonadStatistics m => ClauseId -> m ()
 recordNewClauseRep nextId  = updateMetrics (recordNewClauseRepM nextId)
 
-printOutAllMetrics :: Statistics -> IO ()
+printOutAllMetrics :: StatsValues -> IO ()
 printOutAllMetrics stats =
     do
         unless (noStats stats) $ do
@@ -133,16 +160,16 @@ printOutAllMetrics stats =
             printMetricList (inspectionMetrics stats ++ metrics stats)
 
 printOutInspectionMetrics :: MonadStatistics m => m ()
-printOutInspectionMetrics = do
-                                stats <- getStats
-                                shouldPrint <- liftIO $ needsToPrintOut stats
-                                when shouldPrint $ do
-                                    liftIO $ putStr "(partial statistics: iteration "
-                                    iter <- liftIO $ readIORef (count stats)
-                                    liftIO . putStr . show $ iter
-                                    liftIO $ putStrLn ")"
-                                    let ims = inspectionMetrics stats
-                                    liftIO $ printMetricList ims
+printOutInspectionMetrics =
+    do stats <- getStatsValues
+       shouldPrint <- performIO $ needsToPrintOut stats
+       when shouldPrint $ do
+           performIO $ putStr "(partial statistics: iteration"
+           iter <- performIO $ readIORef (count stats)
+           performIO . putStr . show $ iter
+           performIO $ putStrLn ")"
+           let ims = inspectionMetrics stats
+           performIO$ printMetricList ims
 
 
 printMetricList :: [Metric] -> IO ()
