@@ -13,12 +13,12 @@ import Data.Unique  ( Unique, newUnique )
 
 data TimeOut = TimeOut Unique deriving Typeable
 
-timeout :: Integer -> IO a -> IO a -> IO a
+timeout :: Int -> IO a -> IO a -> IO a
 timeout secs action on_timeout =
     let {
      timeout_thread seconds parent i =
      do {
-         threadDelay ((fromInteger seconds) * 1000000);
+         threadDelay (seconds * 1000000);
          throwTo parent (DynException (toDyn (TimeOut i)))
         }
     } in
