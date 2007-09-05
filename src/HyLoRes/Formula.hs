@@ -79,11 +79,6 @@ import Data.List ( sort )
 
 import HyLoRes.Util.Term ( Term(..), TermStruct(..) )
 
-import HyLo.Formula.NNF.TypeLevel ( Top, Prop, Nom, SVar,
-                                    Neg, Disj, Conj,
-                                    Diam, Box, At, Down,
-                                    Opaque )
-
 import qualified HyLo.Formula as F
 import qualified HyLo.Signature.Simple as S
 
@@ -95,6 +90,11 @@ import HyLo.Formula.NNF ( NNF(..),
                           InstanceFreeVar(..),
                           Flatten(..) )
 import qualified HyLo.Formula.NNF as NNF
+
+import HyLo.Formula.NNF.TypeLevel ( Top, Prop, Nom, SVar,
+                                    Neg, Disj, Conj,
+                                    Diam, Box, At, Down,
+                                    Opaque )
 
 import HyLo.Signature ( HasSignature(..) )
 
