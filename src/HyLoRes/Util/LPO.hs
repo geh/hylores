@@ -174,82 +174,82 @@ lpo_5 t1 t2 = asTerm t1 `lpo` asTerm t2
 -------------------------------------------------------------------
 
 prop_trichotomy_lpo_gt_ref :: TestTerm -> TestTerm -> Bool
-prop_trichotomy_lpo_gt_ref = metaprop_trichotomy_gt lpo_gt_ref
+prop_trichotomy_lpo_gt_ref = metap_trichotomy_gt lpo_gt_ref
 
 prop_irreflexive_lpo_gt_ref :: TestTerm -> Bool
-prop_irreflexive_lpo_gt_ref = metaprop_irreflexive_gt lpo_gt_ref
+prop_irreflexive_lpo_gt_ref = metap_irreflexive_gt lpo_gt_ref
 
 prop_antisymmetric_lpo_gt_ref :: TestTerm -> TestTerm -> Bool
-prop_antisymmetric_lpo_gt_ref = metaprop_antisymmetric_gt lpo_gt_ref
+prop_antisymmetric_lpo_gt_ref = metap_antisymmetric_gt lpo_gt_ref
 
 prop_transitive_lpo_gt_ref :: TestTerm -> TestTerm -> TestTerm -> Property
-prop_transitive_lpo_gt_ref = metaprop_transitive_gt lpo_gt_ref
+prop_transitive_lpo_gt_ref = metap_transitive_gt lpo_gt_ref
 
 prop_subformula_lpo_gt_ref :: TestTerm -> Bool
-prop_subformula_lpo_gt_ref = metaprop_subformula_gt lpo_gt_ref
+prop_subformula_lpo_gt_ref = metap_subformula_gt lpo_gt_ref
 
 prop_rewrite_ordering_lpo_gt_ref :: Int -> TestTerm -> TestTerm -> TestTerm -> Bool
-prop_rewrite_ordering_lpo_gt_ref = metaprop_rewrite_ordering lpo_gt_ref
+prop_rewrite_ordering_lpo_gt_ref = metap_rewrite_ordering lpo_gt_ref
 
 --
 
 prop_trichotomy_lpo_gt_d :: TestTerm -> TestTerm -> Bool
-prop_trichotomy_lpo_gt_d = metaprop_trichotomy_gt lpo_gt_d
+prop_trichotomy_lpo_gt_d = metap_trichotomy_gt lpo_gt_d
 
 prop_irreflexive_lpo_gt_d:: TestTerm -> Bool
-prop_irreflexive_lpo_gt_d = metaprop_irreflexive_gt lpo_gt_d
+prop_irreflexive_lpo_gt_d = metap_irreflexive_gt lpo_gt_d
 
 prop_antisymmetric_lpo_gt_d :: TestTerm -> TestTerm -> Bool
-prop_antisymmetric_lpo_gt_d = metaprop_antisymmetric_gt lpo_gt_d
+prop_antisymmetric_lpo_gt_d = metap_antisymmetric_gt lpo_gt_d
 
 prop_transitive_lpo_gt_d :: TestTerm -> TestTerm -> TestTerm -> Property
-prop_transitive_lpo_gt_d = metaprop_transitive_gt lpo_gt_d
+prop_transitive_lpo_gt_d = metap_transitive_gt lpo_gt_d
 
 prop_subformula_lpo_gt_d :: TestTerm -> Bool
-prop_subformula_lpo_gt_d = metaprop_subformula_gt lpo_gt_d
+prop_subformula_lpo_gt_d = metap_subformula_gt lpo_gt_d
 
 prop_rewrite_ordering_lpo_gt_d :: Int -> TestTerm -> TestTerm -> TestTerm -> Bool
-prop_rewrite_ordering_lpo_gt_d = metaprop_rewrite_ordering lpo_gt_d
+prop_rewrite_ordering_lpo_gt_d = metap_rewrite_ordering lpo_gt_d
 
 --
 
 prop_trichotomy_lpo_gt_4 :: TestTerm -> TestTerm -> Bool
-prop_trichotomy_lpo_gt_4 = metaprop_trichotomy_gt lpo_gt_4
+prop_trichotomy_lpo_gt_4 = metap_trichotomy_gt lpo_gt_4
 
 prop_irreflexive_lpo_gt_4 :: TestTerm -> Bool
-prop_irreflexive_lpo_gt_4 = metaprop_irreflexive_gt lpo_gt_4
+prop_irreflexive_lpo_gt_4 = metap_irreflexive_gt lpo_gt_4
 
 prop_antisymmetric_lpo_gt_4 :: TestTerm -> TestTerm -> Bool
-prop_antisymmetric_lpo_gt_4 = metaprop_antisymmetric_gt lpo_gt_4
+prop_antisymmetric_lpo_gt_4 = metap_antisymmetric_gt lpo_gt_4
 
 prop_transitive_lpo_gt_4 :: TestTerm -> TestTerm -> TestTerm -> Property
-prop_transitive_lpo_gt_4 = metaprop_transitive_gt lpo_gt_4
+prop_transitive_lpo_gt_4 = metap_transitive_gt lpo_gt_4
 
 prop_subformula_lpo_gt_4 :: TestTerm -> Bool
-prop_subformula_lpo_gt_4 = metaprop_subformula_gt lpo_gt_4
+prop_subformula_lpo_gt_4 = metap_subformula_gt lpo_gt_4
 
 prop_rewrite_ordering_lpo_gt_4 :: Int -> TestTerm -> TestTerm -> TestTerm -> Bool
-prop_rewrite_ordering_lpo_gt_4 = metaprop_rewrite_ordering lpo_gt_4
+prop_rewrite_ordering_lpo_gt_4 = metap_rewrite_ordering lpo_gt_4
 
 --
 
 prop_trichotomy_lpo_5 :: TestTerm -> TestTerm -> Bool
-prop_trichotomy_lpo_5 = metaprop_trichotomy lpo_5
+prop_trichotomy_lpo_5 = metap_trichotomy lpo_5
 
 prop_irreflexive_lpo_5 :: TestTerm -> Bool
-prop_irreflexive_lpo_5 = metaprop_irreflexive lpo_5
+prop_irreflexive_lpo_5 = metap_irreflexive lpo_5
 
 prop_antisymmetric_lpo_5 :: TestTerm -> TestTerm -> Bool
-prop_antisymmetric_lpo_5 = metaprop_antisymmetric lpo_5
+prop_antisymmetric_lpo_5 = metap_antisymmetric lpo_5
 
 prop_transitive_lpo_5 :: TestTerm -> TestTerm -> TestTerm -> Property
-prop_transitive_lpo_5 = metaprop_transitive lpo_5
+prop_transitive_lpo_5 = metap_transitive lpo_5
 
 prop_subformula_lpo_5 :: TestTerm -> Bool
-prop_subformula_lpo_5 = metaprop_subformula lpo_5
+prop_subformula_lpo_5 = metap_subformula lpo_5
 
 prop_rewrite_ordering_lpo_5 :: Int -> TestTerm -> TestTerm -> TestTerm -> Bool
-prop_rewrite_ordering_lpo_5 = metaprop_rewrite_ordering lpo_5
+prop_rewrite_ordering_lpo_5 = metap_rewrite_ordering lpo_5
 
 prop_same_ordering_lpo_5 :: TestTerm -> TestTerm ->Bool
-prop_same_ordering_lpo_5 = metaprop_same_ordering lpo_gt_ref lpo_5
+prop_same_ordering_lpo_5 = metap_same_ordering lpo_gt_ref lpo_5

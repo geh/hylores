@@ -2,13 +2,13 @@
 module HyLoRes.Util.Ordering(TermOrdering, TermOrdering_Gt,
                              flipOrd,
                              --
-                             metaprop_trichotomy_gt,    metaprop_trichotomy,
-                             metaprop_irreflexive_gt,   metaprop_irreflexive,
-                             metaprop_antisymmetric_gt, metaprop_antisymmetric,
-                             metaprop_transitive_gt,    metaprop_transitive,
-                             metaprop_subformula_gt,    metaprop_subformula,
-                             metaprop_rewrite_ordering,
-                             metaprop_same_ordering,
+                             metap_trichotomy_gt,    metap_trichotomy,
+                             metap_irreflexive_gt,   metap_irreflexive,
+                             metap_antisymmetric_gt, metap_antisymmetric,
+                             metap_transitive_gt,    metap_transitive,
+                             metap_subformula_gt,    metap_subformula,
+                             metap_rewrite_ordering,
+                             metap_same_ordering,
                              TestTerm)
 
 
@@ -32,46 +32,60 @@ flipOrd LT = GT
 --             QuickCheck stuff                  --
 -- ============================================= --
 
-metaprop_trichotomy_gt :: Eq t => (t -> t -> Bool) -> t -> t -> Bool
-metaprop_trichotomy_gt ord s t = (s == t) || (s `ord` t) || (t `ord` s)
+metap_trichotomy_gt :: Eq t => (t -> t -> Bool) -> t -> t -> Bool
+metap_trichotomy_gt ord s t = (s == t) || (s `ord` t) || (t `ord` s)
 
-metaprop_trichotomy :: Eq t => (t -> t -> Ordering) -> t -> t -> Bool
-metaprop_trichotomy ord s t = (s == t) || (s `ord` t /= EQ)
-
-
-metaprop_irreflexive_gt :: (t -> t -> Bool) -> t -> Bool
-metaprop_irreflexive_gt ord s = not (s `ord` s)
-
-metaprop_irreflexive :: (t -> t -> Ordering) -> t -> Bool
-metaprop_irreflexive ord s = s `ord` s == EQ
+metap_trichotomy :: Eq t => (t -> t -> Ordering) -> t -> t -> Bool
+metap_trichotomy ord s t = (s == t) || (s `ord` t /= EQ)
 
 
-metaprop_antisymmetric_gt :: (t -> t -> Bool) -> t -> t -> Bool
-metaprop_antisymmetric_gt ord s t = not (s `ord` t && t `ord` s)
+metap_irreflexive_gt :: (t -> t -> Bool) -> t -> Bool
+metap_irreflexive_gt ord s = not (s `ord` s)
 
-metaprop_antisymmetric :: (t -> t -> Ordering) -> t -> t -> Bool
-metaprop_antisymmetric ord s t = (s `ord` t) == (flipOrd $ t `ord` s)
-
-
-metaprop_transitive_gt :: (t -> t -> Bool) -> t -> t -> t -> Property
-metaprop_transitive_gt ord s t r = s `ord` t && t `ord` r ==> s `ord` r
-
-metaprop_transitive :: (t -> t -> Ordering) -> t -> t -> t -> Property
-metaprop_transitive ord s t r = s `ord` t == GT && t `ord` r == GT ==> s `ord` r == GT
+metap_irreflexive :: (t -> t -> Ordering) -> t -> Bool
+metap_irreflexive ord s = s `ord` s == EQ
 
 
-metaprop_subformula_gt :: (TermStruct t sym, Ord sym) => (Term sym -> Term sym -> Bool) -> t -> Bool
-metaprop_subformula_gt ord s = all ((asTerm s) `ord`) (nub $ properSubformulas (asTerm s))
-    where properSubformulas t = (subT t) ++ (concatMap properSubformulas (subT t))
+metap_antisymmetric_gt :: (t -> t -> Bool) -> t -> t -> Bool
+metap_antisymmetric_gt ord s t = not (s `ord` t && t `ord` s)
 
-metaprop_subformula :: (TermStruct t sym, Ord sym) => (Term sym -> Term sym -> Ordering) -> t -> Bool
-metaprop_subformula ord s = all (GT ==) . map ((asTerm s) `ord`) . nub $ properSubformulas (asTerm s)
-    where properSubformulas t = (subT t) ++ (concatMap properSubformulas (subT t))
+metap_antisymmetric :: (t -> t -> Ordering) -> t -> t -> Bool
+metap_antisymmetric ord s t = (s `ord` t) == (flipOrd $ t `ord` s)
 
 
-metaprop_rewrite_ordering :: (TermStruct t sym, Ord sym, Eq r) => (Term sym -> Term sym -> r) -> Int -> t -> t -> t -> Bool
-metaprop_rewrite_ordering ord pos t s1 s2 = term_s1 `ord` term_s2 ==
-                                            (replace pos term_t term_s1) `ord` (replace pos term_t term_s2)
+metap_transitive_gt :: (t -> t -> Bool) -> t -> t -> t -> Property
+metap_transitive_gt ord s t r = s `ord` t && t `ord` r ==> s `ord` r
+
+metap_transitive :: (t -> t -> Ordering) -> t -> t -> t -> Property
+metap_transitive ord s t r = (s `ord` t == GT && t `ord` r == GT)
+                               ==> s `ord` r == GT
+
+
+metap_subformula_gt :: (TermStruct t sym, Ord sym)
+                    => (Term sym -> Term sym -> Bool)
+                    -> t
+                    -> Bool
+metap_subformula_gt ord s = all (term_s `ord`) (nub . properSubfs $ term_s)
+    where properSubfs t = (subT t) ++ (concatMap properSubfs (subT t))
+          term_s        = asTerm s
+
+metap_subformula :: (TermStruct t sym, Ord sym)
+                 => (Term sym -> Term sym -> Ordering)
+                 -> t
+                 -> Bool
+metap_subformula ord = metap_subformula_gt (\l r -> l `ord` r == GT)
+
+
+metap_rewrite_ordering :: (TermStruct t sym, Ord sym, Eq r)
+                       => (Term sym -> Term sym -> r)
+                       -> Int
+                       -> t
+                       -> t
+                       -> t
+                       -> Bool
+metap_rewrite_ordering ord pos t s1 s2 = term_s1 `ord` term_s2 ==
+                                         (replace pos term_t term_s1) `ord`
+                                           (replace pos term_t term_s2)
     where term_t  = asTerm t
           term_s1 = asTerm s1
           term_s2 = asTerm s2
@@ -85,8 +99,13 @@ replace n (Term s ts)  t = Term s $ concat [first, [replace n' t_p t], rest]
           (first,t_p:rest) = splitAt p ts
 
 
-metaprop_same_ordering :: Eq t => (t -> t -> Bool) -> (t -> t -> Ordering) -> t -> t ->Bool
-metaprop_same_ordering ord_gt ord s t = case s `ord` t of
+metap_same_ordering :: Eq t
+                    => (t -> t -> Bool)
+                    -> (t -> t -> Ordering)
+                    -> t
+                    -> t
+                    ->Bool
+metap_same_ordering ord_gt ord s t = case s `ord` t of
                                       EQ -> s == t
                                       GT -> s `ord_gt` t
                                       LT -> t `ord_gt` s
@@ -102,16 +121,26 @@ data TestTerm = F0 Int
               deriving(Eq, Show)
 
 instance TermStruct TestTerm TestSym where
-    asTerm (F0 i)             = Term (Sym $ 5 * i + 0) $ []
-    asTerm (F1 i t1)          = Term (Sym $ 5 * i + 1) $ [asTerm t1]
-    asTerm (F2 i t1 t2)       = Term (Sym $ 5 * i + 2) $ map asTerm [t1,t2]
-    asTerm (F3 i t1 t2 t3)    = Term (Sym $ 5 * i + 3) $ map asTerm [t1,t2,t3]
-    asTerm (F4 i t1 t2 t3 t4) = Term (Sym $ 5 * i + 4) $ map asTerm [t1,t2,t3,t4]
+    asTerm (F0 i)         = Term (Sym $ 5 * i + 0) $ []
+    asTerm (F1 i a)       = Term (Sym $ 5 * i + 1) $ [asTerm a]
+    asTerm (F2 i a b)     = Term (Sym $ 5 * i + 2) $ map asTerm [a,b]
+    asTerm (F3 i a b c)   = Term (Sym $ 5 * i + 3) $ map asTerm [a,b,c]
+    asTerm (F4 i a b c d) = Term (Sym $ 5 * i + 4) $ map asTerm [a,b,c,d]
 
 instance Arbitrary TestTerm where
     arbitrary   = frequency [(40, liftM  F0 arbitrary),
-                             (40, liftM2 F1 arbitrary arbitrary),
-                             (15, liftM3 F2 arbitrary arbitrary arbitrary),
-                             (03, liftM4 F3 arbitrary arbitrary arbitrary arbitrary),
-                             (02, liftM5 F4 arbitrary arbitrary arbitrary arbitrary arbitrary)]
+                             (40, liftM2 F1 arbitrary
+                                            arbitrary),
+                             (15, liftM3 F2 arbitrary
+                                            arbitrary
+                                            arbitrary),
+                             (03, liftM4 F3 arbitrary
+                                            arbitrary
+                                            arbitrary
+                                            arbitrary),
+                             (02, liftM5 F4 arbitrary
+                                            arbitrary
+                                            arbitrary
+                                            arbitrary
+                                            arbitrary)]
     coarbitrary = undefined

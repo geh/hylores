@@ -22,16 +22,16 @@ import HyLoRes.Formula ( Formula, AtFormula, Diam, Box, Nom, Opaque,
                          IsOrdering(..),
                          unNNF )
 
-import HyLoRes.Util.Term(Term(..), sym, subT, asTerm)
-import HyLoRes.Util.LPO(lpo_5)
+import HyLoRes.Util.Term ( Term(..), sym, subT, asTerm )
+import HyLoRes.Util.LPO  ( lpo_5 )
 
-import HyLoRes.Util.Ordering(metaprop_trichotomy,
-                             metaprop_irreflexive,
-                             metaprop_antisymmetric,
-                             metaprop_transitive)
+import HyLoRes.Util.Ordering ( metap_trichotomy,
+                               metap_irreflexive,
+                               metap_antisymmetric,
+                               metap_transitive )
 
-import HyLoRes.AdmOrdering(IsAdmOrdering,
-                           metaprop_A2, metaprop_A3, metaprop_A4, metaprop_A5)
+import HyLoRes.AdmOrdering ( IsAdmOrdering,
+                             metap_A2, metap_A3, metap_A4, metap_A5 )
 
 data AdmLPO
 
@@ -123,31 +123,31 @@ instance Ord (Symbols AdmLPO) where
 -- ---------------------------------------------
 
 prop_trichotomy :: Formula AdmLPO Opaque -> Formula AdmLPO Opaque -> Bool
-prop_trichotomy = metaprop_trichotomy compareF
+prop_trichotomy = metap_trichotomy compareF
 
 prop_irreflexive :: Formula AdmLPO Opaque -> Bool
-prop_irreflexive = metaprop_irreflexive compareF
+prop_irreflexive = metap_irreflexive compareF
 
 prop_antisymmetric :: Formula AdmLPO Opaque -> Formula AdmLPO Opaque -> Bool
-prop_antisymmetric = metaprop_antisymmetric compareF
+prop_antisymmetric = metap_antisymmetric compareF
 
 prop_transitive :: Formula AdmLPO Opaque
                 -> Formula AdmLPO Opaque
                 -> Formula AdmLPO Opaque
                 -> Property
-prop_transitive = metaprop_transitive compareF
+prop_transitive = metap_transitive compareF
 
 -- subformula property is untested
 -- rewrite ordering is untested
 
 prop_admord_A2 :: AtFormula AdmLPO -> Bool
-prop_admord_A2 = metaprop_A2
+prop_admord_A2 = metap_A2
 
 prop_admord_A3 :: AtFormula AdmLPO -> AtFormula AdmLPO -> Bool
-prop_admord_A3 = metaprop_A3
+prop_admord_A3 = metap_A3
 
 prop_admord_A4 :: Formula AdmLPO (Diam Nom) -> Property
-prop_admord_A4 = metaprop_A4
+prop_admord_A4 = metap_A4
 
 prop_admord_A5 :: Formula AdmLPO (Box Nom) -> Formula AdmLPO (Diam Nom) -> Bool
-prop_admord_A5 = metaprop_A5
+prop_admord_A5 = metap_A5
