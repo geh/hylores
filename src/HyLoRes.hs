@@ -61,11 +61,10 @@ import HyLoRes.Formula.AdmLPO ( AdmLPO )
 
 import HyLoRes.ModelGen ( HerbrandModel, inducedModel )
 
-import HyLoRes.Core.Monad ( Params(..), runHLR )
+import HyLoRes.Core.Monad ( Params(..), Result(..), runHLR , solve)
 
 import HyLoRes.Statistics ( StatsValues )
 
-import HyLoRes.Core.GivenClauseAlg ( solve, Result(..) )
 
 import HyLoRes.FrontEnd.PrettyPrint ( printUnsat, printSat, printTimeout,
                                       printFinalStats )
@@ -170,7 +169,7 @@ runHyLoRes inputClauses params clp =
        --
        let selFunc = fromSelFuncString (selFuncStr clp)
        runHLR params selFunc statsValues $
-           do result <- solve inputClauses
+           do result <- solve inputClauses selFunc
               --
               return (result, Just statsValues)
 

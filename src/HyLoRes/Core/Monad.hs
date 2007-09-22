@@ -27,7 +27,7 @@ USA.
 
 module HyLoRes.Core.Monad (
     -- Types
-    HLRMonad, runHLR,
+    HLRMonad, runHLR, MsgsToMain,
 
     -- liftings
     liftClauseSet,
@@ -39,21 +39,36 @@ module HyLoRes.Core.Monad (
     CycleCount, cycleCount, incCycleCount,
 
     -- Output
-    mOut
+    mOut,
+
+    -- Solve
+    solve,
+
+    Result(..)
 ) where
 
-import Control.Monad        ( liftM )
+import Control.Monad        ( liftM , forM)
 import Control.Monad.Trans  ( MonadIO, lift, liftIO )
 import Control.Monad.Reader ( ReaderT, runReaderT, ask )
 import Control.Monad.State  ( StateT,  evalStateT, get, modify )
 
+import HyLoRes.Clause.BasicClause  ( BasicClause, singletonClause )
+
+import HyLoRes.Formula.AdmLPO ( AdmLPO )
 import HyLoRes.Formula ( IsOrdering )
 
 import HyLoRes.Clause.SelFunction ( SelFunc )
 import HyLoRes.ClauseSet          ( CSRecord, initialClauseSetFor )
 
+import HyLoRes.Core.Worker
+import HyLoRes.Core.Dispatcher
 import HyLoRes.Statistics ( StatisticsT, runStatisticsT,
                             MonadStatistics, StatsValues )
+
+import Control.Concurrent
+import Control.Concurrent.Chan
+
+import Data.Array
 
 {-----------------------------------------------}
 {- Params --------------------------------------}
@@ -69,7 +84,10 @@ data Params = P{
               }
 
 
+
 type CycleCount = Int -- Used for picking the oldest clause as given
+
+type MsgsToMain    cmp     = Chan (Result cmp)
 
 {------------------------------------------------------------}
 {-- The HLR Monad -------------------------------------------}
@@ -81,17 +99,28 @@ newtype HLRMonad cmp a = HLR{unHLR :: StateT  CycleCount    (
                                       ReaderT Params        (
                                       StatisticsT
                                       IO))) a}
+
                          deriving (Functor, Monad, MonadIO, MonadStatistics)
 
+
 runHLR :: IsOrdering cmp
-       => Params -> SelFunc cmp -> StatsValues -> HLRMonad cmp a -> IO a
+       =>Params -> SelFunc cmp -> StatsValues ->  HLRMonad cmp a -> IO a
 runHLR p sf s =  (`runStatisticsT` s)
-               . (`runReaderT` p)
-               . evalClauseSetT
-               . (`evalStateT` 0)
-               . unHLR
+                              . (`runReaderT` p)
+                              . evalClauseSetT
+                              . (`evalStateT` 0)        
+                              . unHLR                                                  
     where evalClauseSetT = initialClauseSetFor (clausesOrd p) sf evalStateT
 
+
+solve :: IsOrdering cmp => [BasicClause cmp] -> SelFunc cmp -> HLRMonad cmp (Result cmp)
+solve inputClauses sf = do chanToMain  <- liftIO newChan;
+                           (wIds, dId) <- crearTodo 5 chanToMain sf inputClauses;
+    	                   liftIO . putStr $ "antes del read";
+              		       msg <- liftIO $ readChan chanToMain;
+                           forM (dId:wIds) $ \threadId ->
+                                liftIO . killThread $ threadId
+                           return msg;
 
 liftClauseSet :: StateT (CSRecord cmp) (ReaderT Params (StatisticsT IO)) a
               -> HLRMonad cmp a
@@ -112,3 +141,20 @@ param f = f `liftM` params
 
 mOut :: String -> HLRMonad cmp ()
 mOut = HLR . liftIO . putStr
+
+crearTodo :: IsOrdering cmp => Int -> MsgsToMain cmp -> SelFunc cmp -> [BasicClause cmp] -> HLRMonad cmp ([ThreadId], ThreadId)
+crearTodo  n chan sf inputClauses =
+    do cs   <- sequence [liftIO $ newChan | _ <- [1..n]]
+       c2s  <- sequence [liftIO $ newChan | _ <- [1..n]]
+       a1   <- return (listArray (0, n-1) cs)
+       a2   <- return (listArray (0, n-1) c2s)
+       wIds <- forM (indices a1) $ \i ->
+          liftIO (forkIO $ runReaderT (workerLoop sf ) ( WD {toMain = chan,
+                                              fromDispatcher = (a1 ! i),
+                                              toDispatcher = (a2 ! i)}))
+       dId  <- liftIO (forkIO $ evalStateT (runReaderT (dispatcherLoop sf) 
+                                               DD{dtoMain  = chan,
+                                                  toWorkers = a1,
+                                                  fromWorkers = a2})
+                                   inputClauses)
+       return (wIds, dId)

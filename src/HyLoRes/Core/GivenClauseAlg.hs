@@ -25,9 +25,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module HyLoRes.Core.GivenClauseAlg(solve, Result(..)) where
+module HyLoRes.Core.GivenClauseAlg(solve) where
 
-import Control.Monad     ( when, liftM )
+import Control.Monad     ( when, liftM, Result )
 import Control.Monad.Fix ( fix )
 
 import Data.Set ( member )
@@ -70,8 +70,6 @@ import HyLoRes.Core.Monad ( HLRMonad, liftClauseSet,
 
 import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState,
                                       logPremiseSubsumption, logSubsumptions)
-
-data Result cmp = SAT (HerbrandModel cmp) | UNSAT | TIMEOUT
 
 
 type GivenClause cmp t = FullClause cmp t
