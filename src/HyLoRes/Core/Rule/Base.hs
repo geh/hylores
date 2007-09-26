@@ -64,7 +64,7 @@ import qualified HyLoRes.Statistics as Stats ( recordFiredRule )
 import HyLoRes.FrontEnd.PrettyPrint ( logConsequentsForBinaryRule,
                                       logConsequentsForUnaryRule )
 
-import HyLoRes.Core.Monad ( HLRMonad, liftClauseSet )
+import HyLoRes.Core.Worker ( Worker, liftClauseSet )
 
 type MainPremise  cmp f = FullClause cmp f
 type MainPremiseF cmp f = (Formula cmp f, BasicClause cmp)
@@ -110,7 +110,7 @@ ruleId (BinRule r _ _ _) = r
 runUnaryRule :: IsOrdering cmp
              => Rule cmp (Unary a)
              -> MainPremise cmp a
-             -> HLRMonad cmp (UnaRuleResult cmp)
+             -> Worker cmp (UnaRuleResult cmp)
 runUnaryRule r main =
     do let main_split  = splitAtDist main
            --
@@ -136,7 +136,7 @@ runBinaryRule :: IsOrdering cmp
               => Rule cmp (Binary a b)
               -> MainPremise cmp a
               -> SidePremise cmp b
-              -> HLRMonad cmp (BinRuleResult cmp)
+              -> Worker cmp (BinRuleResult cmp)
 runBinaryRule r main side =
     do let main_split  = splitAtDist main
            side_split  = splitAtDist side
@@ -177,7 +177,7 @@ mainPremises (BinRule _ _ _ g) = g . distFormula
 runParUnitRule :: IsAdmOrdering cmp
                => MainPremise cmp (At Nom f)
                -> SidePremise cmp (At Nom Nom)
-               -> HLRMonad cmp (BinRuleResult cmp)
+               -> Worker cmp (BinRuleResult cmp)
 runParUnitRule = runBinaryRule $ BinRule R_ParUnit par_unit void void
     where void = undefined
 

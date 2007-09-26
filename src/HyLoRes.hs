@@ -54,23 +54,21 @@ import HyLoRes.Util ( commaSeparateHdr )
 
 import HyLoRes.Clause ( Clause(isEmpty) )
 import HyLoRes.Clause.BasicClause  ( BasicClause, singletonClause )
-import HyLoRes.Clause.SelFunction ( fromSelFuncString )
 
 import HyLoRes.Formula ( IsOrdering, NomSymbol, nnfAtFormula, inputNom )
-import HyLoRes.Formula.AdmLPO ( AdmLPO )
 
 import HyLoRes.ModelGen ( HerbrandModel, inducedModel )
 
-import HyLoRes.Core.Monad ( Params(..), Result(..), runHLR , solve)
+import HyLoRes.Config ( Params(..) )
 
-import HyLoRes.Statistics ( StatsValues )
-
+import HyLoRes.Core.Worker ( Result(..) )
+import HyLoRes.Core.SMP    ( runHyLoRes_smp )
 
 import HyLoRes.FrontEnd.PrettyPrint ( printUnsat, printSat, printTimeout,
                                       printFinalStats )
 
 import HyLoRes.FrontEnd.CommandLine ( CmdLineParams(..), usage,
-                                      getCmdLineParams, configureStats )
+                                      getCmdLineParams )
 
 import HyLoRes.Util.Timeout ( timeout )
 
@@ -142,9 +140,11 @@ runWithParams clp =
                                  actHybr       = any containsNoms inputClauses}
                  result <- if (maxtimeout clp) /= 0
                              then timeout (maxtimeout clp)
-                                          (runHyLoRes inputClauses params clp)
+                                          (runHyLoRes_smp inputClauses
+                                                          params
+                                                          clp)
                                           (return (TIMEOUT, Nothing))
-                             else (runHyLoRes inputClauses params clp)
+                             else (runHyLoRes_smp inputClauses params clp)
                  --
                  case result of
                      (SAT m,  Just stats) -> do printSat
@@ -160,18 +160,6 @@ runWithParams clp =
                  putStr "Elapsed time: "
                  print (elapsed_time :: Double)
 
-runHyLoRes :: [BasicClause AdmLPO]
-           -> Params
-           -> CmdLineParams
-           -> IO (Result AdmLPO, Maybe StatsValues)
-runHyLoRes inputClauses params clp =
-    do statsValues <- configureStats clp
-       --
-       let selFunc = fromSelFuncString (selFuncStr clp)
-       runHLR params selFunc statsValues $
-           do result <- solve inputClauses selFunc
-              --
-              return (result, Just statsValues)
 
 containsNoms :: IsOrdering cmp => BasicClause cmp -> Bool
 containsNoms = not . Set.null . nomSymbols . getSignature

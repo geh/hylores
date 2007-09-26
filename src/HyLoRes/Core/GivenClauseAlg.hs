@@ -27,7 +27,7 @@ USA.
 
 module HyLoRes.Core.GivenClauseAlg(solve) where
 
-import Control.Monad     ( when, liftM, Result )
+import Control.Monad     ( when, liftM )
 import Control.Monad.Fix ( fix )
 
 import Data.Set ( member )
@@ -58,15 +58,16 @@ import HyLoRes.Core.Rule.Definitions ( resPropRule, resBoxRule,
 
 import HyLoRes.AdmOrdering ( IsAdmOrdering )
 
-import HyLoRes.ModelGen ( HerbrandModel, buildHerbrandModel )
+import HyLoRes.ModelGen ( buildHerbrandModel )
 
 import qualified HyLoRes.Statistics as Stats
 
 import HyLoRes.Util ( atLeastOne, sequenceUntil )
 
-import HyLoRes.Core.Monad ( HLRMonad, liftClauseSet,
-                            cycleCount, incCycleCount,
-                            param, actHybr, actModal )
+import HyLoRes.Core.Worker ( Worker, liftClauseSet,
+                            cycleCount, incCycleCount, param, Result (..))
+
+import HyLoRes.Config ( actHybr, actModal )
 
 import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState,
                                       logPremiseSubsumption, logSubsumptions)
@@ -74,9 +75,9 @@ import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState,
 
 type GivenClause cmp t = FullClause cmp t
 
-type RuleMatcher cmp t = GivenClause cmp t -> HLRMonad cmp [RuleApp cmp]
+type RuleMatcher cmp t = GivenClause cmp t -> Worker cmp [RuleApp cmp]
 
-type RuleApp cmp = HLRMonad cmp RuleAppResult
+type RuleApp cmp = Worker cmp RuleAppResult
 
 data RuleAppResult = R{emptyClauseWasDerived  :: Bool,
                        givenClauseWasSubsumed :: Bool}
@@ -222,7 +223,7 @@ mkRuleMatcher modal hybr = \given ->
 
 disableSubsumedPremise :: IsOrdering cmp
                        => FullClause cmp (At Nom f)
-                       -> HLRMonad cmp ()
+                       -> Worker cmp ()
 disableSubsumedPremise c =  do logPremiseSubsumption c
                                Stats.recordSubsumedPremise
                                liftClauseSet . CS.removeFromInUse $ c
@@ -234,7 +235,7 @@ Return "the best" clause in Clauses, given the complexity criterium.
 Once every 6 cycles, it choses the oldest formula from Clauses, so
 that formulas are not delayed for ever.
 -}
-selectGiven :: HLRMonad cmp (FullClause cmp (At Nom Opaque))
+selectGiven :: Worker cmp (FullClause cmp (At Nom Opaque))
 selectGiven =
     do
         count <- cycleCount
@@ -253,7 +254,7 @@ selectGiven =
    Determines the rules needed and saturates the clauses set. Returns
    True iff the set is satisfiable
 -}
-solve :: IsAdmOrdering cmp => [BasicClause cmp] -> HLRMonad cmp (Result cmp)
+solve :: IsAdmOrdering cmp => [BasicClause cmp] -> Worker cmp (Result cmp)
 solve inputClauses=
     do modal <- param actModal
        hybr  <- param actHybr
@@ -303,3 +304,33 @@ solve inputClauses=
                   --
                   _          -> do liftClauseSet (CS.addToInUse givenClause)
                                    tryNext
+
+{-
+workerLoopAux :: IsOrdering cmp
+              => Int
+              -> [FullClause cmp (At Nom Opaque)]
+              -> Worker cmp ()
+workerLoopAux processed clauses =
+    do liftIO $ putStr "Antes leer worker";
+       fdch <- channel fromDispatcher;
+       tdch <- channel toDispatcher;
+       emptyChan <- liftIO $ isEmptyChan fdch;
+       (subsumed, newClauses) <- if (null clauses || not emptyChan)
+                                   then liftIO $ readChan fdch
+                                   else return ([],[]);
+       --
+       nclauses <- return (clauses ++ newClauses);
+       liftIO $ print "nclaues";
+       liftIO $ print nclauses;
+       -- nclauses <- eliminarSubsumed(subsumed, nclauses);
+       -- inUse    <- eliminarSubsumed(subsumed, inUse);
+       new <- return ([]);
+       (nclauses, nprocessed) <- workerInnerLoop 0 nclauses processed;
+       liftIO $ print "Processed inner:";
+       liftIO $ print (nclauses, nprocessed);
+       if not (nprocessed == 0)
+         then liftIO $ (writeChan tdch (nprocessed, []))
+         else return ()
+      --
+       workerLoopAux 0 nclauses
+-}

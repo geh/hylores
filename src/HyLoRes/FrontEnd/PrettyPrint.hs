@@ -61,9 +61,10 @@ import HyLoRes.Statistics ( StatsValues,
 
 import HyLoRes.Core.Rule.Metadata ( RuleId )
 
-import HyLoRes.Core.Monad
+import HyLoRes.Core.Worker ( Worker, param, mOut, liftClauseSet )
+import HyLoRes.Config ( Params (..) )
 
-logGivenClause :: IsOrdering cmp => FullClause cmp (At Nom f) -> HLRMonad cmp ()
+logGivenClause :: IsOrdering cmp => FullClause cmp (At Nom f) -> Worker cmp ()
 logGivenClause cl =
     do
         logRules <- param mustLogRules
@@ -75,7 +76,7 @@ logGivenClause cl =
 
 -- Subsumption logging
 
-logPremiseSubsumption :: FullClause cmp f -> HLRMonad cmp ()
+logPremiseSubsumption :: FullClause cmp f -> Worker cmp ()
 logPremiseSubsumption cl =
     do
         shouldLogState <- param mustLogState
@@ -84,14 +85,14 @@ logPremiseSubsumption cl =
             mOut . show . clauseId $ cl
             mOut " was subsumed!\n\n"
 
-logSubsumptions :: IsOrdering cmp => [SubsumptionInfo cmp] -> HLRMonad cmp ()
+logSubsumptions :: IsOrdering cmp => [SubsumptionInfo cmp] -> Worker cmp ()
 logSubsumptions sil =
     do
         shouldLogState <- param mustLogState
         when shouldLogState $ do
             mapM_ printSubsumption sil
 
-printSubsumption :: IsOrdering cmp => SubsumptionInfo cmp -> HLRMonad cmp ()
+printSubsumption :: IsOrdering cmp => SubsumptionInfo cmp -> Worker cmp ()
 printSubsumption si =
     case subsumptionType si of
         ForwardSubsumption   -> do
@@ -107,7 +108,7 @@ printSubsumption si =
 
 -- Rule logging
 
-printBinaryRuleHeader :: RuleId -> ClauseId -> ClauseId -> HLRMonad cmp ()
+printBinaryRuleHeader :: RuleId -> ClauseId -> ClauseId -> Worker cmp ()
 printBinaryRuleHeader ruleId mainPremiseId sidePremiseId =
     do
         mOut . show $ ruleId
@@ -117,7 +118,7 @@ printBinaryRuleHeader ruleId mainPremiseId sidePremiseId =
         mOut . show $ sidePremiseId
         mOut ") :"
 
-printUnaryRuleHeader :: RuleId -> ClauseId -> HLRMonad cmp ()
+printUnaryRuleHeader :: RuleId -> ClauseId -> Worker cmp ()
 printUnaryRuleHeader ruleId mainPremiseId =
     do
         mOut .show $ ruleId
@@ -131,7 +132,7 @@ logConsequentsForBinaryRule :: IsOrdering cmp
                             -> ClauseId
                             -> ClauseId
                             -> [BasicClause cmp]
-                            -> HLRMonad cmp ()
+                            -> Worker cmp ()
 logConsequentsForBinaryRule ruleId mainPremiseId sidePremiseId consequents =
     do
         logRules <- param mustLogRules;
@@ -148,7 +149,7 @@ logConsequentsForUnaryRule :: IsOrdering cmp
                            => RuleId
                            -> ClauseId
                            -> [BasicClause cmp]
-                           -> HLRMonad cmp ()
+                           -> Worker cmp ()
 logConsequentsForUnaryRule ruleId mainPremiseId consequents  =
     do
         logRules <- param mustLogRules
@@ -161,7 +162,7 @@ logConsequentsForUnaryRule ruleId mainPremiseId consequents  =
             mOut "\n\n"
 
 printNonEmptyClauseList :: IsOrdering cmp
-                        => [BasicClause cmp] -> HLRMonad cmp ()
+                        => [BasicClause cmp] -> Worker cmp ()
 printNonEmptyClauseList clauses =
     do
         mOut "{\n        "
@@ -181,13 +182,13 @@ printSat = putStrLn "The formula is satisfiable"
 printTimeout :: IO ()
 printTimeout = putStrLn "Timeout reached."
 
-printFinalStats :: StatsValues -> IO ()
-printFinalStats = printOutAllMetrics
+printFinalStats :: [StatsValues] -> IO ()
+printFinalStats =  mapM_ printOutAllMetrics
 
 
 {- Printing Functions ---------------------------------}
 
-logState :: IsOrdering cmp => HLRMonad cmp ()
+logState :: IsOrdering cmp => Worker cmp ()
 logState =
     do
         haveToLog <- param mustLogState
