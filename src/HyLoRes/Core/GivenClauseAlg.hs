@@ -36,7 +36,6 @@ import HyLoRes.Formula ( IsOrdering, At, Nom, Opaque,
                          symbol, label )
 
 import HyLoRes.Clause             ( size )
-import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause  ( FullClause,
                                     clauseId, distFormula, occurringNoms,
                                     doCase, AtFormulaCases(..) )
@@ -65,7 +64,9 @@ import qualified HyLoRes.Statistics as Stats
 import HyLoRes.Util ( atLeastOne, sequenceUntil )
 
 import HyLoRes.Core.Worker ( Worker, liftClauseSet,
-                            cycleCount, incCycleCount, param, Result (..))
+                            cycleCount, incCycleCount,
+                            param, Result (..), readFromDispatcher,
+                            sendToDispatcher)
 
 import HyLoRes.Config ( actHybr, actModal )
 
@@ -254,56 +255,59 @@ selectGiven =
    Determines the rules needed and saturates the clauses set. Returns
    True iff the set is satisfiable
 -}
-solve :: IsAdmOrdering cmp => [BasicClause cmp] -> Worker cmp (Result cmp)
-solve inputClauses=
+solve :: IsAdmOrdering cmp => Worker cmp (Result cmp)
+solve =
     do modal <- param actModal
        hybr  <- param actHybr
        let ruleAppsFor = mkRuleMatcher modal hybr
        --
-       liftClauseSet $ CS.addAllToNew inputClauses
+       block <- liftClauseSet CS.nothingInClauses
+       (subsumed, newClauses) <- readFromDispatcher block
+       liftClauseSet $ CS.addAllToClauses (newClauses)
        --
        fix $ \tryNext ->
          -- TODO: Tratar UnitParamodulation como un caso particular
          --       La idea es eliminar completamente todas las aparciciones
          --       del target nom y poder tirar a la mierda la clausula
          --
-         do subsInfo <- liftClauseSet CS.newToClauses
-            logSubsumptions subsInfo
+         do --subsInfo <- liftClauseSet CS.newToClauses
+            --logSubsumptions subsInfo
             --
             logState
             --
-            saturationFound <- liftClauseSet CS.nothingInClauses
-            if saturationFound
-              then do iu <- liftClauseSet CS.getInUse
-                      return $ SAT (buildHerbrandModel inputClauses iu)
-              else do
-                givenClause <- selectGiven
-                logGivenClause givenClause
-                --
-                nextId      <- liftClauseSet CS.nextClauseId
-                Stats.recordGivenClause givenClause
-                Stats.recordNewClauseRep nextId
-                --
-                rule_apps <- ruleAppsFor givenClause
-                --
-                rs <- sequenceUntil noNeedToContinue rule_apps
-                let last_res = last rs
-                --
-                case (null rs,
-                      emptyClauseWasDerived  last_res,
-                      givenClauseWasSubsumed last_res) of
-                  --
-                  (True,_,_) -> do liftClauseSet (CS.addToInUse givenClause)
-                                   tryNext
-                  --
-                  (_,True,_) -> return UNSAT
-                  --
-                  (_,_,True) -> do logPremiseSubsumption givenClause
-                                   Stats.recordSubsumedPremise
-                                   tryNext
-                  --
-                  _          -> do liftClauseSet (CS.addToInUse givenClause)
-                                   tryNext
+            givenClause <- selectGiven
+            logGivenClause givenClause
+            --
+-- Todo: ver esto                nextId      <- liftClauseSet CS.nextClauseId
+            Stats.recordGivenClause givenClause
+--                Stats.recordNewClauseRep nextId
+            --
+            rule_apps <- ruleAppsFor givenClause
+            --
+            rs <- sequenceUntil noNeedToContinue rule_apps
+            let last_res = last rs
+            --
+            case (null rs,
+                  emptyClauseWasDerived  last_res,
+                  givenClauseWasSubsumed last_res) of
+              --
+              (True,_,_) -> do liftClauseSet (CS.addToInUse givenClause)
+                               new <- liftClauseSet CS.getNew
+                               sendToDispatcher new                               
+                               tryNext
+              --
+              (_,True,_) -> return UNSAT
+              --
+              (_,_,True) -> do logPremiseSubsumption givenClause
+                               Stats.recordSubsumedPremise
+                               new <- liftClauseSet CS.getNew
+                               sendToDispatcher new                               
+                               tryNext
+              --
+              _          -> do liftClauseSet (CS.addToInUse givenClause)
+                               new <- liftClauseSet CS.getNew
+                               sendToDispatcher new                               
+                               tryNext
 
 {-
 workerLoopAux :: IsOrdering cmp

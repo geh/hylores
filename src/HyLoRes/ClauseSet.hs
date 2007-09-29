@@ -37,15 +37,17 @@ module HyLoRes.ClauseSet(
     initialClauseSetFor,
 
     -- manipulators
-    addToNew, addAllToNew, newToClauses, minInClauses, oldestInClauses,
+    addToNew, addAllToNew, addAllToClauses, minInClauses, oldestInClauses,
     addToInUse, removeFromInUse, removeClauseById,
 
     -- observers
-    nextClauseId, sizeOfNew, nothingInNew, newContainsEmptyClause,
+    sizeOfNew, nothingInNew, newContainsEmptyClause,
     nothingInClauses, getAllFullClauses,
 
     -- in-use
     getInUse,
+
+    getNew,
 
     -- other
     printClauseSet
@@ -56,15 +58,14 @@ where
 import Control.Monad ( guard, when )
 import Control.Monad.State (MonadState, MonadIO, get, gets, put, liftIO)
 
-import Data.List(foldl', sortBy)
-import Data.Maybe(catMaybes)
+import Data.List(foldl')
 
 import Data.EnumMap ( EnumMap, (!) )
 import qualified Data.EnumMap as Map
 
 import qualified Data.EnumSet as Set
 
-import HyLoRes.Util ( compareUsing, printCommaSeparateHdr, ShowRight(..) )
+import HyLoRes.Util ( printCommaSeparateHdr, ShowRight(..) )
 
 import HyLoRes.Formula ( IsOrdering, At, Nom, Opaque )
 import HyLoRes.Formula.NF ( fromNF )
@@ -72,7 +73,7 @@ import HyLoRes.Formula.NF ( fromNF )
 import HyLoRes.Clause             ( Clause(..) )
 import HyLoRes.Clause.BasicClause ( BasicClause, mergeAllDiamonds )
 import HyLoRes.Clause.SelFunction ( SelFunc )
-import HyLoRes.Clause.FullClause  ( FullClause, ClauseId, makeFullClause,
+import HyLoRes.Clause.FullClause  ( FullClause, ClauseId, 
                                     clauseId, opaqueClause, showPretty )
 
 import HyLoRes.ClauseSet.Clauses ( ClausesClauseSet, ComplexityParamStr )
@@ -110,7 +111,6 @@ data CSRecord cmp  = CR{
     formRep          :: FormRep cmp,
     subsTrie         :: SubsumptionTrie,
     clausesByFormula :: ClausesByFormulaIndex,
-    nextClId         :: ClauseId,
     selFunc          :: SelFunc cmp}
 
 data SubsumptionType = ForwardSubsumption
@@ -145,7 +145,6 @@ emptyClauseSet p s = CR{new              = [],
                         formRep          = FR.emptyFR,
                         subsTrie         = ST.empty,
                         clausesByFormula = CbFI.emptyIndex,
-                        nextClId         = 0,
                         selFunc          = s}
 
 
@@ -203,12 +202,6 @@ nothingInNew :: ClauseSet cmp Bool
 nothingInNew  = gets (null . new)
 
 
-{- nextClauseId:
-  returns the next clause Id from the ClauseSet -}
-nextClauseId :: ClauseSet cmp ClauseId
-nextClauseId = gets nextClId
-
-
 {- newContainsEmptyClause: Given
 
   - a ClauseSet cs
@@ -226,40 +219,23 @@ newContainsEmptyClause = gets (any isEmpty . new)
 sizeOfNew :: ClauseSet cmp Int
 sizeOfNew = gets $ length . new
 
+
+getNew :: ClauseSet cmp ([BasicClause cmp])
+getNew = gets new
+
 -------------------------------------------------------------------------------
 -- Clauses set                                                               --
 -------------------------------------------------------------------------------
 
-{- newToClauses: Given
-
-  - a ClauseSet cs
-
-  all clauses in New not subsumed by cs are moved to Clauses;
-  subsumed clauses are discarded; clauses (either in Clauses or InUse)
-  subsumed by any of the new clauses are also removed. A list with
-  information on subsumptions is returned
--}
-newToClauses :: IsOrdering cmp => ClauseSet cmp [SubsumptionInfo cmp]
-newToClauses =
-    do
-        cs <- get
-        -- sort by size so potential subsumers are added first
-        let sortedNew = sortBy (compareUsing size) (new cs)
-        put cs{new =[]}
-        subsInfo <- mapM addToClauses sortedNew
-        return . catMaybes $ subsInfo
+addAllToClauses :: IsOrdering cmp => [FullClause cmp (At Nom Opaque)] -> ClauseSet cmp ()
+addAllToClauses cls = mapM_ addToClauses cls  
 
 addToClauses :: IsOrdering cmp
-             => BasicClause cmp
+             => FullClause cmp (At Nom Opaque)
              -> ClauseSet cmp (Maybe (SubsumptionInfo cmp))
-addToClauses cl =
+addToClauses fullCl = 
     do
-        newClauseId    <- gets nextClId
         cs             <- get
-        fullCl         <- return $! makeFullClause (formRep cs)
-                                                   (selFunc cs)
-                                                   newClauseId
-                                                   cl
         -- is the new clause redundant?
         wasSubsumed    <- subsumes fullCl
         if wasSubsumed
@@ -268,16 +244,14 @@ addToClauses cl =
                       (bwSubs,cbF') = CbFI.addToIndexLookupSubs fullCl cbf
                   --
                   put cs{clauses          = CCS.add fullCl (clauses cs),
-                         allFullClauses   = Map.insert newClauseId
+                         allFullClauses   = Map.insert (clauseId fullCl)
                                                        (Clauses, fullCl)
                                                        (allFullClauses cs),
                          subsTrie         = ST.add fullCl (subsTrie cs),
-                         clausesByFormula = cbF',
-                         nextClId         = newClauseId + 1}
+                         clausesByFormula = cbF'}
                   mapM_ removeClauseById . Set.toList $ bwSubs
                   return $ do guard ( not $ Set.null bwSubs )
-                              return $ BwSubs newClauseId bwSubs
-
+                              return $ BwSubs (clauseId fullCl) bwSubs
 
 removeFromClauses :: FullClause cmp f -> ClauseSet cmp ()
 removeFromClauses cl =

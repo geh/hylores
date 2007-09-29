@@ -17,7 +17,7 @@ import Data.Array ( Array, (!), indices )
 
 import HyLoRes.Clause             ( toFormulaList )
 import HyLoRes.Clause.BasicClause ( BasicClause)
-import HyLoRes.Clause.FullClause  ( FullClause, distFormula, makeFullClause)
+import HyLoRes.Clause.FullClause  ( FullClause, distFormula, makeFullClause, ClauseId)
 import HyLoRes.Clause.SelFunction ( SelFunc )
 
 import HyLoRes.Formula     ( IsOrdering, NomSymbol,
@@ -38,16 +38,18 @@ data DispatcherChans cmp = DC{dtoMain     :: MsgsToMain cmp,
                               fromWorkers :: Array Int (MsgsFromWorker cmp)}
 
 type Dispatcher cmp = ReaderT (DispatcherChans cmp) (
-                      StateT  [BasicClause cmp]
-                      IO)
+                      StateT  [BasicClause cmp] (
+                      StateT  ClauseId
+                      IO))
 
 
 hash :: NomSymbol cmp -> Int
-hash _  = error "Dispatcher.hash: fix me!"
+hash _  = 1
 
 
 dispatcherLoop :: IsOrdering cmp => SelFunc cmp -> Dispatcher cmp ()
-dispatcherLoop sf = do loopAux sf 0
+dispatcherLoop sf = do (lift . lift) $ put 0
+                       loopAux sf 0
                        mch <- asks dtoMain;
                        liftIO $ writeChan mch UNSAT;
 
@@ -70,7 +72,7 @@ distribuirClausulas sf =
     do
         new <- get
         liftIO $ print new
-        let fullCls = mkFullClauses sf new
+        fullCls <- mapM (mkFullClause sf) new
         cf <- return (classifyListBy (hash . symbol . label . distFormula)
                                      fullCls)
         mapM_ (w []) (Map.elems cf)
@@ -88,10 +90,20 @@ w subsumed clauses  =
        }
 
 
-mkFullClauses :: IsOrdering cmp => SelFunc cmp -> [BasicClause cmp] -> [FullClause cmp (At Nom Opaque)]
-mkFullClauses sf cls = map (makeFullClause fr sf 34) cls
+--mkFullClauses :: IsOrdering cmp => SelFunc cmp -> [BasicClause cmp] -> Dispatcher cmp ([FullClause cmp (At Nom Opaque)])
+--mkFullClauses sf cls = do 
+--                          newClauseId <- nextClauseId
+--                          return (map (makeFullClause fr sf (nextClauseId >> return ()) cls))
+--    where fr        = execState (mapM_ (modify . flip insertInRep . fromNF) all_forms) emptyFR
+--          all_forms = concatMap toFormulaList cls
+
+mkFullClause :: IsOrdering cmp => SelFunc cmp -> BasicClause cmp -> Dispatcher cmp (FullClause cmp (At Nom Opaque))
+mkFullClause sf cl = do 
+                          newClauseId <- nextClauseId
+                          (lift . lift) $ put (newClauseId + 1)
+                          return (makeFullClause fr sf newClauseId cl)
     where fr        = execState (mapM_ (modify . flip insertInRep . fromNF) all_forms) emptyFR
-          all_forms = concatMap toFormulaList cls
+          all_forms = toFormulaList cl
 
 leerMensajesWorkers ::  IsOrdering cmp => Dispatcher cmp (Int, [BasicClause cmp])
 leerMensajesWorkers = do {
@@ -121,5 +133,9 @@ leerWorker chan = do {
                         liftIO $ readChan chan
                     }
 
+{- nextClauseId:
+  returns the next clause Id from the Dispatcher -}
+nextClauseId :: Dispatcher cmp ClauseId
+nextClauseId =  (lift . lift) $ get
 
 

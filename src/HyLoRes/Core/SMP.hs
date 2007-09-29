@@ -70,11 +70,12 @@ connectParts n sf input_clauses p build_stats =
                           fromDispatcher = d2w ! i,
                           toDispatcher   = w2d ! i}
           --
-          threadId <- forkIO $ runWorker p chans sf stats (solve input_clauses
+          threadId <- forkIO $ runWorker p chans sf stats (solve
                                                            >> return ())
           return (threadId, stats)
        --
-       dId  <- forkIO . (`evalStateT` input_clauses)
+       dId  <- forkIO . (`evalStateT` 0)
+                      . (`evalStateT` input_clauses)
                       . (`runReaderT` DC{dtoMain     = chanToMain,
                                          toWorkers   = d2w,
                                          fromWorkers = w2d})

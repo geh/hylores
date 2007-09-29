@@ -14,6 +14,8 @@ module HyLoRes.Core.Worker(
 
     liftClauseSet,
 
+    readFromDispatcher, sendToDispatcher,
+
     mOut
 )
 
@@ -57,6 +59,19 @@ newtype Worker cmp a = WR {unWR :: ReaderT Params             (
                                    StateT (CSRecord cmp)
                                    IO)))) a}
                          deriving (Functor, Monad, MonadIO, MonadStatistics)
+
+readFromDispatcher :: Bool -> Worker cmp ([FullClause cmp (At Nom Opaque)], [FullClause cmp (At Nom Opaque)])
+readFromDispatcher block =  do chans <- channels
+                               liftIO $ print block
+                               emptyChan <- liftIO $ isEmptyChan (fromDispatcher chans)
+                               if (block || emptyChan)
+                                 then liftIO $ readChan (fromDispatcher chans)                               
+                                 else return ([],[]);
+
+sendToDispatcher :: [BasicClause cmp] -> Worker cmp ()
+sendToDispatcher new = do chans <- channels
+                          liftIO $ writeChan (toDispatcher chans) (1, new)
+                                                                            
 
 runWorker :: IsOrdering cmp
           => Params
