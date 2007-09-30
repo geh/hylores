@@ -38,7 +38,7 @@ module HyLoRes.ClauseSet(
 
     -- manipulators
     addToNew, addAllToNew, addAllToClauses, minInClauses, oldestInClauses,
-    addToInUse, removeFromInUse, removeClauseById,
+    addToInUse, removeFromInUse, removeClauseById, emptyNew,
 
     -- observers
     sizeOfNew, nothingInNew, newContainsEmptyClause,
@@ -223,12 +223,16 @@ sizeOfNew = gets $ length . new
 getNew :: ClauseSet cmp ([BasicClause cmp])
 getNew = gets new
 
+emptyNew :: ClauseSet cmp ()
+emptyNew = do cs <- get
+              put cs {new =[]}
+
 -------------------------------------------------------------------------------
 -- Clauses set                                                               --
 -------------------------------------------------------------------------------
 
 addAllToClauses :: IsOrdering cmp => [FullClause cmp (At Nom Opaque)] -> ClauseSet cmp ()
-addAllToClauses cls = mapM_ addToClauses cls  
+addAllToClauses cls = do mapM_ addToClauses cls
 
 addToClauses :: IsOrdering cmp
              => FullClause cmp (At Nom Opaque)
@@ -237,7 +241,7 @@ addToClauses fullCl =
     do
         cs             <- get
         -- is the new clause redundant?
-        wasSubsumed    <- subsumes fullCl
+        wasSubsumed    <- return False --subsumes fullCl
         if wasSubsumed
           then return . Just $ FwSubs fullCl
           else do let cbf = clausesByFormula cs

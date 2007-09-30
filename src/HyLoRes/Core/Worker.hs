@@ -14,7 +14,7 @@ module HyLoRes.Core.Worker(
 
     liftClauseSet,
 
-    readFromDispatcher, sendToDispatcher,
+    readFromDispatcher, sendToDispatcher, sendToMain,
 
     mOut
 )
@@ -64,14 +64,20 @@ readFromDispatcher :: Bool -> Worker cmp ([FullClause cmp (At Nom Opaque)], [Ful
 readFromDispatcher block =  do chans <- channels
                                liftIO $ print block
                                emptyChan <- liftIO $ isEmptyChan (fromDispatcher chans)
-                               if (block || emptyChan)
+                               if (block || not emptyChan)
                                  then liftIO $ readChan (fromDispatcher chans)                               
                                  else return ([],[]);
 
-sendToDispatcher :: [BasicClause cmp] -> Worker cmp ()
+sendToDispatcher :: IsOrdering cmp => [BasicClause cmp] -> Worker cmp ()
 sendToDispatcher new = do chans <- channels
+                          liftIO $ print  "new: "
+                          liftIO $ print  new
                           liftIO $ writeChan (toDispatcher chans) (1, new)
                                                                             
+sendToMain :: Result cmp -> Worker cmp ()
+sendToMain result = do liftIO $ print "------------------- sendToMain ---------------"
+                       chans <- channels
+                       liftIO $ writeChan (toMain chans) result
 
 runWorker :: IsOrdering cmp
           => Params

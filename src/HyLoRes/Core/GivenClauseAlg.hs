@@ -66,7 +66,7 @@ import HyLoRes.Util ( atLeastOne, sequenceUntil )
 import HyLoRes.Core.Worker ( Worker, liftClauseSet,
                             cycleCount, incCycleCount,
                             param, Result (..), readFromDispatcher,
-                            sendToDispatcher)
+                            sendToDispatcher, sendToMain)
 
 import HyLoRes.Config ( actHybr, actModal )
 
@@ -255,15 +255,12 @@ selectGiven =
    Determines the rules needed and saturates the clauses set. Returns
    True iff the set is satisfiable
 -}
-solve :: IsAdmOrdering cmp => Worker cmp (Result cmp)
+solve :: IsAdmOrdering cmp => Worker cmp ()
 solve =
     do modal <- param actModal
        hybr  <- param actHybr
        let ruleAppsFor = mkRuleMatcher modal hybr
        --
-       block <- liftClauseSet CS.nothingInClauses
-       (subsumed, newClauses) <- readFromDispatcher block
-       liftClauseSet $ CS.addAllToClauses (newClauses)
        --
        fix $ \tryNext ->
          -- TODO: Tratar UnitParamodulation como un caso particular
@@ -273,6 +270,10 @@ solve =
          do --subsInfo <- liftClauseSet CS.newToClauses
             --logSubsumptions subsInfo
             --
+            block <- liftClauseSet CS.nothingInClauses
+            (subsumed, newClauses) <- readFromDispatcher block
+            liftClauseSet $ CS.addAllToClauses (newClauses)
+
             logState
             --
             givenClause <- selectGiven
@@ -293,20 +294,23 @@ solve =
               --
               (True,_,_) -> do liftClauseSet (CS.addToInUse givenClause)
                                new <- liftClauseSet CS.getNew
-                               sendToDispatcher new                               
+                               sendToDispatcher new 
+                               liftClauseSet CS.emptyNew                              
                                tryNext
               --
-              (_,True,_) -> return UNSAT
+              (_,True,_) -> sendToMain UNSAT
               --
               (_,_,True) -> do logPremiseSubsumption givenClause
                                Stats.recordSubsumedPremise
                                new <- liftClauseSet CS.getNew
-                               sendToDispatcher new                               
+                               sendToDispatcher new
+                               liftClauseSet CS.emptyNew
                                tryNext
               --
               _          -> do liftClauseSet (CS.addToInUse givenClause)
                                new <- liftClauseSet CS.getNew
-                               sendToDispatcher new                               
+                               sendToDispatcher new
+                               liftClauseSet CS.emptyNew
                                tryNext
 
 {-

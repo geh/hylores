@@ -19,6 +19,7 @@ import HyLoRes.Clause             ( toFormulaList )
 import HyLoRes.Clause.BasicClause ( BasicClause)
 import HyLoRes.Clause.FullClause  ( FullClause, distFormula, makeFullClause, ClauseId)
 import HyLoRes.Clause.SelFunction ( SelFunc )
+import HyLoRes.ClauseSet.InUse (newSet)
 
 import HyLoRes.Formula     ( IsOrdering, NomSymbol,
                              At, Nom, Opaque, symbol, label )
@@ -28,6 +29,7 @@ import HyLoRes.Formula.NF  ( fromNF )
 import HyLoRes.Util.Classify ( classifyListBy )
 
 import HyLoRes.Core.Worker ( Result(..) )
+import HyLoRes.ModelGen ( HerbrandModel, buildHerbrandModel )
 
 type MsgsToMain         cmp = Chan (Result cmp)
 type MsgsToWorker       cmp = Chan ([FullClause cmp (At Nom Opaque)], [FullClause cmp (At Nom Opaque)])
@@ -44,14 +46,14 @@ type Dispatcher cmp = ReaderT (DispatcherChans cmp) (
 
 
 hash :: NomSymbol cmp -> Int
-hash _  = 1
+hash _  = 0
 
 
 dispatcherLoop :: IsOrdering cmp => SelFunc cmp -> Dispatcher cmp ()
 dispatcherLoop sf = do (lift . lift) $ put 0
                        loopAux sf 0
-                       mch <- asks dtoMain;
-                       liftIO $ writeChan mch UNSAT;
+                       mch <- asks dtoMain;                       
+                       liftIO $ writeChan mch (SAT (buildHerbrandModel [] newSet ));
 
 loopAux :: IsOrdering cmp => SelFunc cmp -> Int -> Dispatcher cmp ()
 loopAux sf counter = do distribuirClausulas sf
@@ -64,12 +66,13 @@ loopAux sf counter = do distribuirClausulas sf
                         liftIO $ print counter'';
                         if ((counter'' == 0)  && (null new'))
                          then return ()
-                         else loopAux sf counter
+                         else loopAux sf counter''
 
 
 distribuirClausulas :: IsOrdering cmp => SelFunc cmp -> Dispatcher cmp ()
 distribuirClausulas sf =
     do
+        liftIO $ print " Antes de distribuir "
         new <- get
         liftIO $ print new
         fullCls <- mapM (mkFullClause sf) new
@@ -129,8 +132,8 @@ leerWorker :: MsgsFromWorker cmp -> Dispatcher cmp (Int, [BasicClause cmp])
 leerWorker chan = do {
                       liftIO $ print "Antes de leer from worker";
                       emptyChan <- liftIO $ isEmptyChan chan;
-                      if emptyChan then return (0,[]) else
-                        liftIO $ readChan chan
+                 --     if emptyChan then return (0,[]) else
+                      liftIO $ readChan chan
                     }
 
 {- nextClauseId:
