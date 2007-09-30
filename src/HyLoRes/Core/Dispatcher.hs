@@ -12,24 +12,26 @@ import Control.Monad.Reader
 import Control.Concurrent.Chan
 
 import qualified Data.Map as Map
-import Data.Array ( Array, (!), indices )
+import Data.Array ( Array, (!) )
+import Data.List(foldl')
 
 
-import HyLoRes.Clause             ( toFormulaList )
-import HyLoRes.Clause.BasicClause ( BasicClause)
+import HyLoRes.Clause             ( toAscFormulaList )
+import HyLoRes.Clause.BasicClause ( BasicClause, mergeAllDiamonds)
 import HyLoRes.Clause.FullClause  ( FullClause, distFormula, makeFullClause, ClauseId)
 import HyLoRes.Clause.SelFunction ( SelFunc )
 import HyLoRes.ClauseSet.InUse (newSet)
 
 import HyLoRes.Formula     ( IsOrdering, NomSymbol,
                              At, Nom, Opaque, symbol, label )
-import HyLoRes.Formula.Rep ( emptyFR, insertInRep )
+import HyLoRes.Formula.Rep ( insertInRep , FormRep)
 import HyLoRes.Formula.NF  ( fromNF )
+import qualified HyLoRes.Formula.Rep as FR
 
 import HyLoRes.Util.Classify ( classifyListBy )
 
 import HyLoRes.Core.Worker ( Result(..) )
-import HyLoRes.ModelGen ( HerbrandModel, buildHerbrandModel )
+import HyLoRes.ModelGen ( buildHerbrandModel )
 
 type MsgsToMain         cmp = Chan (Result cmp)
 type MsgsToWorker       cmp = Chan ([FullClause cmp (At Nom Opaque)], [FullClause cmp (At Nom Opaque)])
@@ -37,12 +39,13 @@ type MsgsFromWorker     cmp = Chan (Int, [BasicClause cmp])
 
 data DispatcherChans cmp = DC{dtoMain     :: MsgsToMain cmp,
                               toWorkers   :: Array Int (MsgsToWorker cmp),
-                              fromWorkers :: Array Int (MsgsFromWorker cmp)}
+                              fromWorkers :: MsgsFromWorker cmp}
 
 type Dispatcher cmp = ReaderT (DispatcherChans cmp) (
                       StateT  [BasicClause cmp] (
-                      StateT  ClauseId
-                      IO))
+                      StateT  ClauseId (
+                      StateT  (FormRep  cmp)
+                      IO)))
 
 
 hash :: NomSymbol cmp -> Int
@@ -104,35 +107,24 @@ mkFullClause :: IsOrdering cmp => SelFunc cmp -> BasicClause cmp -> Dispatcher c
 mkFullClause sf cl = do 
                           newClauseId <- nextClauseId
                           (lift . lift) $ put (newClauseId + 1)
-                          return (makeFullClause fr sf newClauseId cl)
-    where fr        = execState (mapM_ (modify . flip insertInRep . fromNF) all_forms) emptyFR
-          all_forms = toFormulaList cl
+                          let cl' = mergeAllDiamonds cl
+                          let fs =  map fromNF (toAscFormulaList cl')
+                          fr <- (lift . lift . lift) $ get
+                          fr' <- return $ foldl' FR.insertInRep fr fs
+                          (lift . lift . lift) $ put fr'
+                          return (makeFullClause fr' sf newClauseId cl)
 
 leerMensajesWorkers ::  IsOrdering cmp => Dispatcher cmp (Int, [BasicClause cmp])
-leerMensajesWorkers = do {
-                               processed <- return 0;
-                               new <- return ([]);
-                               workers <- asks fromWorkers;
-                               a <- forM (indices workers) $ \i ->
-                                  do {(p, n) <- leerWorker (workers ! i );
-                                        processed' <- return (processed + p);
-                                        new' <- return (new ++ n);
-                                        return (processed', new')
-                                    };
-                               liftIO $ print "Processed:";
-                               b <- return (foldr joinList (0,[]) a);
-                               liftIO $ print (b);
-                               return b
-                            }
-
-joinList :: (Int, [BasicClause cmp]) -> (Int, [BasicClause cmp]) -> (Int, [BasicClause cmp])
-joinList p1 p2 = (fst p1 + fst p2, snd p1 ++ snd p2)
+leerMensajesWorkers = do 
+                        workerChan <- asks fromWorkers
+                        (p, n) <- leerWorker (workerChan)                        
+                        return (p,n)
 
 leerWorker :: MsgsFromWorker cmp -> Dispatcher cmp (Int, [BasicClause cmp])
 leerWorker chan = do {
                       liftIO $ print "Antes de leer from worker";
-                      emptyChan <- liftIO $ isEmptyChan chan;
-                 --     if emptyChan then return (0,[]) else
+--                      emptyChan <- liftIO $ isEmptyChan chan;
+                      --if emptyChan then return (0,[]) else
                       liftIO $ readChan chan
                     }
 

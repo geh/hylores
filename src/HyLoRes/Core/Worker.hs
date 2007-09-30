@@ -60,12 +60,14 @@ newtype Worker cmp a = WR {unWR :: ReaderT Params             (
                                    IO)))) a}
                          deriving (Functor, Monad, MonadIO, MonadStatistics)
 
-readFromDispatcher :: Bool -> Worker cmp ([FullClause cmp (At Nom Opaque)], [FullClause cmp (At Nom Opaque)])
+readFromDispatcher :: IsOrdering cmp => Bool -> Worker cmp ([FullClause cmp (At Nom Opaque)], [FullClause cmp (At Nom Opaque)])
 readFromDispatcher block =  do chans <- channels
                                liftIO $ print block
                                emptyChan <- liftIO $ isEmptyChan (fromDispatcher chans)
                                if (block || not emptyChan)
-                                 then liftIO $ readChan (fromDispatcher chans)                               
+                                 then do cls <- liftIO $ readChan (fromDispatcher chans)
+                                         liftIO $ print cls
+                                         return cls 
                                  else return ([],[]);
 
 sendToDispatcher :: IsOrdering cmp => [BasicClause cmp] -> Worker cmp ()

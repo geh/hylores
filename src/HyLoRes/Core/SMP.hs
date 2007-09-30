@@ -16,6 +16,8 @@ import HyLoRes.Clause.SelFunction ( SelFunc, fromSelFuncString )
 import HyLoRes.Formula.AdmLPO ( AdmLPO )
 import HyLoRes.AdmOrdering    ( IsAdmOrdering )
 
+import HyLoRes.Formula.Rep ( emptyFR )
+
 import HyLoRes.Statistics ( StatsValues )
 
 import HyLoRes.Core.Worker     ( MsgsToMain, WorkerChans(..), Result(..),
@@ -61,20 +63,21 @@ connectParts n sf input_clauses p build_stats =
     do chanToMain <- newChan
        --
        d2w <- listArray (0, n-1) `liftM` sequence [newChan | _ <- [1..n]]
-       w2d <- listArray (0, n-1) `liftM` sequence [newChan | _ <- [1..n]]
+       w2d <- newChan
        --
        wIds <- forM (indices d2w) $ \i -> do
           stats <- build_stats
           --
           let chans = WC {toMain         = chanToMain,
                           fromDispatcher = d2w ! i,
-                          toDispatcher   = w2d ! i}
+                          toDispatcher   = w2d}
           --
           threadId <- forkIO $ runWorker p chans sf stats solve
                                                            
           return (threadId, stats)
        --
-       dId  <- forkIO . (`evalStateT` 0)
+       dId  <- forkIO . (`evalStateT` emptyFR)
+                      . (`evalStateT` 0)
                       . (`evalStateT` input_clauses)
                       . (`runReaderT` DC{dtoMain     = chanToMain,
                                          toWorkers   = d2w,
