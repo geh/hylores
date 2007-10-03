@@ -34,7 +34,7 @@ module HyLoRes.FrontEnd.CommandLine (
     filename,
     logState, logRules, genModel,
     complexityStr, selFuncStr,
-    maxtimeout, configureStats
+    maxtimeout, configureStats, workerCount
 )
 
 where
@@ -71,6 +71,7 @@ data CmdLineParams = CLP {
            complexityStr :: ComplexityParamStr,
            selFuncStr    :: SelFuncString,
            maxtimeout    :: Int,
+           workerCount   :: Int,
            statsStr      :: String
          } deriving (Show)
 
@@ -102,6 +103,10 @@ options =
           ["timeout"]
           (ReqArg setTimeout "T")
           "run for at most T seconds",
+   Option ['n']
+          ["worker-count"]
+          (ReqArg setWorkerCount "N")
+          "create N workers",
    Option ['m']
           ["save-model"]
           (ReqArg ((not . null) ?-> \s c -> return c{genModel = Just s}) "FILE")
@@ -206,6 +211,9 @@ p ?-> m = \s -> if (not $ null s) && p s
 setTimeout :: String -> CLPModifier
 setTimeout = (all isDigit) ?-> \s c -> return c{maxtimeout = read s}
 
+setWorkerCount :: String -> CLPModifier
+setWorkerCount = (all isDigit) ?-> \s c -> return c{workerCount = read s}
+
 setSelectGiven :: String -> CLPModifier
 setSelectGiven = all (`elem` complexityStrVal) ?->
                    \s c -> return c{complexityStr = s}
@@ -236,6 +244,7 @@ defaultParams = CLP {showHelp      = False,
                      complexityStr = "sDMBLV",
                      selFuncStr    = "dboan",
                      maxtimeout    = 0,
+                     workerCount   = 1,
                      statsStr      = "rgG:0:ac"}
 
 
