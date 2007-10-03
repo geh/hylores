@@ -106,7 +106,8 @@ options =
    Option ['n']
           ["worker-count"]
           (ReqArg setWorkerCount "N")
-          "create N workers",
+          (unlines["create N workers",
+                   "default is " ++ (show $ workerCount defaultParams)]),
    Option ['m']
           ["save-model"]
           (ReqArg ((not . null) ?-> \s c -> return c{genModel = Just s}) "FILE")
