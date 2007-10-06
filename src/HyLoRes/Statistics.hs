@@ -33,11 +33,10 @@ module HyLoRes.Statistics(
 
     StatsValues,
 
-
     recordGivenClause, recordNewClauseRep,
     recordFiredRule, recordSubsumedPremise,
 
-    printOutAllMetrics, printOutInspectionMetrics,
+    showAllMetrics, logInspectionMetrics,
 
     mkStatsValues,
 
@@ -48,11 +47,16 @@ module HyLoRes.Statistics(
 
 ) where
 
-import Control.Monad        ( guard, unless, when, liftM, liftM2 )
+import Prelude hiding ( log )
+
+import Control.Monad        ( guard, when, liftM, liftM2 )
 import Control.Monad.Trans  ( MonadTrans(lift), MonadIO(liftIO) )
 import Control.Monad.Reader ( ReaderT, runReaderT, ask )
 
-import Data.List (intersperse, nub, (\\) )
+import Control.Applicative ( (<*>), (<$>) )
+
+import Data.List  (intersperse, nub, (\\) )
+import Data.Maybe ( mapMaybe )
 
 import Data.Unique ( Unique, newUnique )
 
@@ -67,6 +71,8 @@ import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause  ( FullClause, ClauseId )
 
 import HyLoRes.Core.Rule.Metadata ( RuleId )
+
+import HyLoRes.Logger ( MonadLogger, log, LoggerEvent (..) )
 
 
 -------------------------------------------
@@ -104,7 +110,8 @@ needsToPrintOut :: StatsValues -> IO Bool
 needsToPrintOut (Stat _ [] _      _)         = return False
 needsToPrintOut (Stat _ _  _      Nothing)   = return False
 needsToPrintOut (Stat _ _  itRef (Just toi)) = do iter <- readIORef itRef
-                                                  return $ iter `mod` toi == 0 && iter > 0
+                                                  return $ iter > 0 &&
+                                                           iter `mod` toi == 0
 
 noStats :: StatsValues -> Bool
 noStats (Stat [] [] _ _) = True
@@ -126,7 +133,6 @@ mkStatsValues ms iims =
                    count             = countRef,
                    step              = guard (maybe False (> 0) toi) >> toi}
 
---------------------------- Monadic Statistics functions follow ------------------------------
 
 updateMetrics :: MonadStatistics m => (Metric -> IO ()) -> m ()
 updateMetrics f  = do stat <- getStatsValues
@@ -139,7 +145,9 @@ updateStep = performIO . updateStep' =<< getStatsValues
           updateStep' (Stat _ _  _ Nothing) = return ()
           updateStep' (Stat _ _  r _)       = modifyIORef' r (1 +)
 
-recordGivenClause :: (MonadStatistics m, IsOrdering cmp) => FullClause cmp f -> m ()
+recordGivenClause :: (MonadStatistics m, IsOrdering cmp)
+                  => FullClause cmp f
+                  -> m ()
 recordGivenClause cl  = do updateMetrics (recordGivenClauseM cl)
                            updateStep
 
@@ -152,60 +160,82 @@ recordSubsumedPremise = updateMetrics recordSubsumedPremiseM
 recordNewClauseRep :: MonadStatistics m => ClauseId -> m ()
 recordNewClauseRep nextId  = updateMetrics (recordNewClauseRepM nextId)
 
-printOutAllMetrics :: StatsValues -> IO ()
-printOutAllMetrics stats =
-    do
-        unless (noStats stats) $ do
-            putStrLn "(final statistics)"
-            printMetricList (inspectionMetrics stats ++ metrics stats)
+showAllMetrics :: StatsValues -> IO String
+showAllMetrics stats = if noStats stats
+                         then return []
+                         else do sms <- showMetricList $ inspectionMetrics stats
+                                                      ++ metrics stats
+                                 return $ "(final statistics)\n" ++ sms
 
-printOutInspectionMetrics :: MonadStatistics m => m ()
-printOutInspectionMetrics =
-    do stats <- getStatsValues
-       shouldPrint <- performIO $ needsToPrintOut stats
+logInspectionMetrics :: (MonadStatistics m, MonadLogger m) => m ()
+logInspectionMetrics =
+    do s <- getStatsValues
+       shouldPrint <- performIO $ needsToPrintOut s
        when shouldPrint $ do
-           performIO $ putStr "(partial statistics: iteration"
-           iter <- performIO $ readIORef (count stats)
-           performIO . putStr . show $ iter
-           performIO $ putStrLn ")"
-           let ims = inspectionMetrics stats
-           performIO$ printMetricList ims
+           iter <- performIO $ readIORef (count s)
+           log L_Metric $ concat ["(partial statistics: iteration",
+                                  show iter, ")"]
+           log L_Metric =<< (performIO $ showMetricList (inspectionMetrics s))
 
 
-printMetricList :: [Metric] -> IO ()
-printMetricList ms = unless ( null ms ) $ do
-                          let separator = "----------------------------------"
-                          putStrLn "begin"
-                          putStrLn separator
-                          let printMs = map printMetric ms
-                          let printMsSep = intersperse (putStrLn separator) printMs
-                          sequence_ printMsSep
-                          putStrLn separator
-                          putStrLn "end"
+showMetricList :: [Metric] -> IO String
+showMetricList [] = return []
+showMetricList ms = do sms <- mapM showMetric ms
+                       return . unlines . intersperse separator $ "begin" :
+                                                                  sms    ++
+                                                                  ["end"]
+    where separator = "---------------------"
 
 --------------------------------------------
 -- Metrics
 --------------------------------------------
-data Metric = CG  (IORef Int)             -- Raw clauses generated (sum of the clauses generated by each rule)
-            | CG' (IORef Int)             -- Non fw-subsumed clauses generated
-            | SP  (IORef Int)             -- Number of premises that were subsumed by their consequents
-            | RC  (IOUArray RuleId Int)   -- Rule application count
-            | GS  (IORef Int) (IORef Int) -- Avg size of the given clause
---            deriving(Eq) -- uses ioref equality (pointer equality)
-                           -- IOUArray lacks an Eq instance (grrrr). Thus, we use a Unique
+data Metric = CG  (IORef Int)
+                  -- Raw clauses generated
+                  -- (sum of the clauses generated by each rule)
+                  --
+            | CG' (IORef Int)
+                  -- Non fw-subsumed clauses generated
+                  --
+            | SP  (IORef Int)
+                  -- Number of premises that were subsumed by their consequents
+                  --
+            | RC  (IOUArray RuleId Int)
+                  -- Rule application count
+                  --
+            | GS  (IORef Int) (IORef Int)
+                  -- Avg size of the given clause
+--            deriving(Eq) -- this uses ioref equality (pointer equality)
+                           -- but IOUArray lacks an Eq instance (grrrr).
+                           -- until fixed, we use a Unique
 
 data UniqueMetric = UM{unique :: Unique, unUnique :: Metric}
 
 instance Eq UniqueMetric where
     a == b = unique a == unique b
 
-printMetric :: Metric -> IO ()
-printMetric (CG  x)   = do putStr "Clauses generated (raw): "; print =<< readIORef x
-printMetric (CG' x)   = do putStr "Clauses generated (non forward-subsumed): "; print =<< readIORef x
-printMetric (SP  x)   = do putStr "Premises subsumed by their consequents: "; print =<< readIORef x
-printMetric (GS  s c) = do putStr "Avg. given clause size: "; print =<< liftM2 ratio (readIORef s) (readIORef c)
-printMetric (RC  x)   = do putStr "Rule applications:\n"; mapM_ printRule =<< getAssocs x
-      where printRule (i,c) = when (c > 0) $ putStrLn $ "  " ++ (show i) ++ " rule: " ++ (show c)
+showMetric :: Metric -> IO String
+showMetric (CG  x) =
+    do n <- readIORef x
+       return $ concat ["Clauses generated (raw): ", show n]
+
+showMetric (CG' x) =
+    do n <- readIORef x
+       return $ concat ["Clauses generated (non forward-subsumed): ", show n]
+
+showMetric (SP  x) =
+    do n <- readIORef x
+       return $ concat ["Premises subsumed by their consequents: ", show n]
+
+showMetric (GS  s c) =
+    do (a,b) <- (,) <$> (readIORef s) <*> (readIORef c)
+       return $ concat ["Avg. given clause size: ", show (ratio a b)]
+
+showMetric (RC  x) =
+    do as <- getAssocs x
+       let rs = "Rule applications:": mapMaybe showRule as
+       return . concat . intersperse "\n" $ rs
+    where  showRule (i,c) = do guard (c > 0)
+                               return $ concat ["  ",show i, " rule: ", show c]
 
 modifyIORef' :: IORef a -> (a -> a) -> IO ()
 modifyIORef' r f = do new <- liftM f (readIORef r)
@@ -216,7 +246,8 @@ modifyArray a i f = do new <- liftM f (readArray a i)
                        writeArray a i $! new
 
 recordGivenClauseM :: IsOrdering cmp => FullClause cmp f -> Metric -> IO ()
-recordGivenClauseM cl (GS s c) = modifyIORef' s (size cl +) >> modifyIORef' c (1 +)
+recordGivenClauseM cl (GS s c) = do modifyIORef' s (size cl +)
+                                    modifyIORef' c (1 +)
 recordGivenClauseM _   _       = return ()
 
 recordNewClauseRepM :: ClauseId -> Metric -> IO ()
@@ -253,4 +284,4 @@ ruleApplicationCount :: IO UniqueMetric
 ruleApplicationCount = mkUnique . liftM RC $ newArray (minBound, maxBound) 0
 
 averageGivenClauseSize :: IO UniqueMetric
-averageGivenClauseSize = mkUnique $ liftM2 GS  (newIORef 0) (newIORef 0)
+averageGivenClauseSize = mkUnique $ GS <$> (newIORef 0) <*> (newIORef 0)

@@ -31,7 +31,6 @@ where
 import Data.List(intersperse)
 import Data.Map(Map, insertWith, insertLookupWithKey)
 
-
 infixr $.
 ($.) :: (c -> c') -> (a -> b -> c) -> (a -> b -> c')
 ($.) = (.) . (.)
@@ -91,14 +90,11 @@ adjustOrInsert f = insertWith (const f)
   - a separator s
   - a list l of some instance of Show
 
-  returns a String with that "shows" all the elements of l,
+  returns a String that "shows" all the elements of l,
   separating every contiguous elements with s
 -}
 separate :: Show a => String -> [a] -> String
-separate _ []  = []
-separate _ [x] = show x
-separate s (x:xs) = (show x) ++ s ++ (separate s xs)
-
+separate s = concat . intersperse s . map show
 
 {- commaSeparate: Given
 

@@ -66,7 +66,7 @@ import HyLoRes.Util ( atLeastOne, sequenceUntil )
 import HyLoRes.Core.Worker ( Worker, liftClauseSet,
                             cycleCount, incCycleCount,
                             param, Result (..), readFromDispatcher,
-                            sendToDispatcher, sendToMain, mOut)
+                            sendToDispatcher, sendToMain )
 
 import HyLoRes.Config ( actHybr, actModal )
 
@@ -294,8 +294,8 @@ solve =
               --
               (True,_,_) -> do liftClauseSet (CS.addToInUse givenClause)
                                new <- liftClauseSet CS.getNew
-                               sendToDispatcher new 
-                               liftClauseSet CS.emptyNew                              
+                               sendToDispatcher new
+                               liftClauseSet CS.emptyNew
                                tryNext
               --
               (_,True,_) -> sendToMain UNSAT

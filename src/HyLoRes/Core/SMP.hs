@@ -22,7 +22,7 @@ import HyLoRes.Statistics ( StatsValues )
 
 import HyLoRes.Core.Worker     ( MsgsToMain, WorkerChans(..), Result(..),
                                  runWorker )
-import HyLoRes.Core.Dispatcher ( DispatcherChans (..), dispatcherLoop )
+import HyLoRes.Core.Dispatcher ( DispatcherChans (..), runDispatcher )
 
 import HyLoRes.Core.GivenClauseAlg ( solve )
 
@@ -71,17 +71,12 @@ connectParts n sf input_clauses p build_stats =
                           toDispatcher   = w2d}
           --
           threadId <- forkIO $ runWorker p chans i sf stats solve
-                                                           
+
           return (threadId, stats)
        --
-       dId  <- forkIO . (`evalStateT` emptyFR)
-                      . (`evalStateT` 0)
-                      . (`evalStateT` input_clauses)
-                      . (`runReaderT` n)
-                      . (`runReaderT` DC{dtoMain     = chanToMain,
-                                         toWorkers   = d2w,
-                                         fromWorkers = w2d})
-
-                      $ (dispatcherLoop sf)
+       let dc = DC{dtoMain     = chanToMain,
+                   toWorkers   = d2w,
+                   fromWorkers = w2d}
+       dId  <- forkIO $ runDispatcher dc (loggerCfg p) sf input_clauses
        --
        return (wIds, dId, chanToMain)

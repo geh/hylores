@@ -1,5 +1,5 @@
 ----------------------------------------------------
---                                                --
+ --                                                --
 -- HyLoRes.FrontEnd.PrettyPrint:                  --
 --                                                --
 ----------------------------------------------------
@@ -42,7 +42,7 @@ module HyLoRes.FrontEnd.PrettyPrint (
 
 ) where
 
-import Control.Monad ( when )
+import Prelude hiding ( log )
 
 import HyLoRes.Formula ( IsOrdering, At, Nom )
 
@@ -50,82 +50,67 @@ import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause ( FullClause, ClauseId,
                                    clauseId, showPretty )
 
-import HyLoRes.ClauseSet ( printClauseSet,
+import HyLoRes.ClauseSet ( showClauseSet,
                            SubsumptionInfo, SubsumptionType(..),
                            subsumptionType,
                            fwSubsumedClause, subsumerId, subsumedClauses)
 
 
 import HyLoRes.Statistics ( StatsValues,
-                            printOutAllMetrics, printOutInspectionMetrics )
+                            showAllMetrics, logInspectionMetrics )
 
 import HyLoRes.Core.Rule.Metadata ( RuleId )
 
-import HyLoRes.Core.Worker ( Worker, param, mOut, liftClauseSet )
-import HyLoRes.Config ( Params (..) )
+import HyLoRes.Core.Worker ( Worker, liftClauseSet )
+import HyLoRes.Logger ( log, LoggerEvent(..) )
+
+import HyLoRes.Util ( separate )
 
 logGivenClause :: IsOrdering cmp => FullClause cmp (At Nom f) -> Worker cmp ()
-logGivenClause cl =
-    do
-        logRules <- param mustLogRules
-        when logRules $ do
-            mOut "Given: "
-            mOut . showPretty $ cl
-            mOut "\n\n"
+logGivenClause cl = log L_Rules $ concat ["Given: ", showPretty cl, "\n"]
 
 
 -- Subsumption logging
 
 logPremiseSubsumption :: FullClause cmp f -> Worker cmp ()
-logPremiseSubsumption cl =
-    do
-        shouldLogState <- param mustLogState
-        when shouldLogState $ do
-            mOut "Premise "
-            mOut . show . clauseId $ cl
-            mOut " was subsumed!\n\n"
+logPremiseSubsumption cl = log L_State $ concat ["Premise ",
+                                                 show (clauseId cl),
+                                                 " was subsumed!\n"]
 
 logSubsumptions :: IsOrdering cmp => [SubsumptionInfo cmp] -> Worker cmp ()
-logSubsumptions sil =
-    do
-        shouldLogState <- param mustLogState
-        when shouldLogState $ do
-            mapM_ printSubsumption sil
+logSubsumptions sil = log L_State $ concatMap showSubsumption sil
 
-printSubsumption :: IsOrdering cmp => SubsumptionInfo cmp -> Worker cmp ()
-printSubsumption si =
+showSubsumption :: IsOrdering cmp => SubsumptionInfo cmp -> String
+showSubsumption si =
     case subsumptionType si of
-        ForwardSubsumption   -> do
-                                   mOut "Clause "
-                                   mOut . show . fwSubsumedClause $ si
-                                   mOut " was subsumed by the clause set!\n\n"
-        BackwardSubsumption -> do
-                                   mOut "New clause with id "
-                                   mOut . show . subsumerId $ si
-                                   mOut " subsumed old clause/s with id/s "
-                                   mOut . show . subsumedClauses $ si
-                                   mOut "\n\n"
+        ForwardSubsumption   ->
+            concat ["Clause ",
+                    show . fwSubsumedClause $ si,
+                    " was subsumed by the clause set!\n"]
+        BackwardSubsumption ->
+            concat ["New clause with id ",
+                    show (subsumerId si),
+                    " subsumed old clause/s with id/s ",
+                    show (subsumedClauses si),
+                    "\n"]
 
 -- Rule logging
 
-printBinaryRuleHeader :: RuleId -> ClauseId -> ClauseId -> Worker cmp ()
-printBinaryRuleHeader ruleId mainPremiseId sidePremiseId =
-    do
-        mOut . show $ ruleId
-        mOut " (by "
-        mOut . show $ mainPremiseId
-        mOut " and "
-        mOut . show $ sidePremiseId
-        mOut ") :"
+binaryRuleHeader :: RuleId -> ClauseId -> ClauseId -> String
+binaryRuleHeader ruleId mainPId sidePId =
+    concat [show ruleId, " (by ", show mainPId, " and ", show sidePId, ") :"]
 
-printUnaryRuleHeader :: RuleId -> ClauseId -> Worker cmp ()
-printUnaryRuleHeader ruleId mainPremiseId =
-    do
-        mOut .show $ ruleId
-        mOut " (by "
-        mOut . show $ mainPremiseId
-        mOut ") :"
+unaryRuleHeader :: RuleId -> ClauseId -> String
+unaryRuleHeader ruleId mainPId =
+    concat [show ruleId, " (by ", show mainPId, ") :"]
 
+showConsequents :: IsOrdering cmp => [BasicClause cmp] -> String
+showConsequents [c] = show c
+showConsequents cs  = concat ["{", lf_indent,
+                              separate (',':lf_indent) $ map show cs,
+                              lf_indent,
+                              "}\n"]
+    where lf_indent = "\n        "
 
 logConsequentsForBinaryRule :: IsOrdering cmp
                             => RuleId
@@ -133,16 +118,9 @@ logConsequentsForBinaryRule :: IsOrdering cmp
                             -> ClauseId
                             -> [BasicClause cmp]
                             -> Worker cmp ()
-logConsequentsForBinaryRule ruleId mainPremiseId sidePremiseId consequents =
-    do
-        logRules <- param mustLogRules;
-        when logRules $ do
-            printBinaryRuleHeader ruleId mainPremiseId sidePremiseId
-            case consequents of
-              [consequent] -> mOut . show $ consequent
-              _            -> printNonEmptyClauseList consequents
-            --
-            mOut "\n\n"
+logConsequentsForBinaryRule ruleId mainPId sidePId cs =
+    log L_Rules $ concat [binaryRuleHeader ruleId mainPId sidePId,
+                          showConsequents cs]
 
 
 logConsequentsForUnaryRule :: IsOrdering cmp
@@ -150,25 +128,9 @@ logConsequentsForUnaryRule :: IsOrdering cmp
                            -> ClauseId
                            -> [BasicClause cmp]
                            -> Worker cmp ()
-logConsequentsForUnaryRule ruleId mainPremiseId consequents  =
-    do
-        logRules <- param mustLogRules
-        when logRules $ do
-            printUnaryRuleHeader ruleId mainPremiseId
-            case consequents of
-              [consequent] -> mOut . show $ consequent
-              _            -> printNonEmptyClauseList consequents
-            --
-            mOut "\n\n"
-
-printNonEmptyClauseList :: IsOrdering cmp
-                        => [BasicClause cmp] -> Worker cmp ()
-printNonEmptyClauseList clauses =
-    do
-        mOut "{\n        "
-        mOut . show . head $ clauses
-        mapM_ (\c -> mOut ",\n        " >> mOut (show c)) (tail clauses)
-        mOut "\n        }"
+logConsequentsForUnaryRule ruleId mainPId cs  =
+    log L_Rules $ concat [unaryRuleHeader ruleId mainPId,
+                          showConsequents cs]
 
 
 {- Printing Sat/Unsat ---------------------------------}
@@ -183,17 +145,14 @@ printTimeout :: IO ()
 printTimeout = putStrLn "Timeout reached."
 
 printFinalStats :: [StatsValues] -> IO ()
-printFinalStats =  mapM_ printOutAllMetrics
+printFinalStats =  mapM_ (\s -> showAllMetrics s >>= putStrLn)
 
 
 {- Printing Functions ---------------------------------}
 
 logState :: IsOrdering cmp => Worker cmp ()
-logState =
-    do
-        haveToLog <- param mustLogState
-        when haveToLog $ do
-            mOut "---------------\n"
-            liftClauseSet printClauseSet
-            mOut "---------------\n"
-        printOutInspectionMetrics
+logState = do showCS <- liftClauseSet showClauseSet
+              log L_State $ unlines ["---------------",
+                                     showCS,
+                                     "---------------"]
+              logInspectionMetrics

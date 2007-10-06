@@ -51,16 +51,17 @@ import Data.Maybe ( fromMaybe )
 import Data.Map ( Map )
 import qualified Data.Map as Map
 
-import HyLoRes.Util(filterFirst)
+import Data.Foldable ( foldMap )
 
 import HyLoRes.Formula ( IsOrdering, NomSymbol, PropSymbol, RelSymbol,
                          At, Nom, Prop, Neg, Box, Diam, Opaque,
                          label, symbol, relSym, flatten, subf )
 
+import HyLoRes.Util          ( filterFirst, ShowRight(..) )
 import HyLoRes.Util.Classify ( classifyBy )
 
 import HyLoRes.Clause.FullClause ( FullClause, clauseId, distFormula,
-                                   opaqueClause,
+                                   opaqueClause, showPretty,
                                    doCase, defaultIs, AtFormulaCases(..) )
 
 
@@ -97,7 +98,10 @@ newSet =
           thd3 (_,_,x) = x
           distF        = distFormula
 
-addI :: (Ord k, IsOrdering cmp) => FullClause cmp f -> InUseIdx cmp f k -> InUseIdx cmp f k
+addI :: (Ord k, IsOrdering cmp)
+     => FullClause cmp f
+     -> InUseIdx cmp f k
+     -> InUseIdx cmp f k
 addI cl idx = idx{asMap = addToMap (nomPicker idx cl)
                                    (keyPicker idx)
                                    (asMap idx)}
@@ -178,3 +182,20 @@ allClausesByFamily iu = [("AtN"   , allClausesOpaquedIdx . atNomIdx     $ iu),
 
 keys :: InUseIdx cmp f k -> [(NomSymbol cmp, k)]
 keys  idx = [(i,k) | (i,m) <- Map.toList (asMap idx), k <- Map.keys m]
+
+instance IsOrdering cmp => Show (InUseClauseSet cmp) where
+    showsPrec _ iu = showString "InUse: {\n" .
+                     foldMap (uncurry showsFamily) (allClausesByFamily iu) .
+                     showChar '}'
+
+showsFamily :: IsOrdering cmp
+            => String
+            -> [FullClause cmp (At Nom f)]
+            -> ShowS
+showsFamily _   [] = id
+showsFamily fam cs = showString "    "
+                   . shows (ShowRight fam)
+                   . showString ": { "
+                   . foldMap (\cl -> showString $ showPretty cl ++ lf_indent) cs
+                   . showString "}\n"
+    where lf_indent = "\n            "

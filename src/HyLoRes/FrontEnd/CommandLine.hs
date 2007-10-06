@@ -32,7 +32,7 @@ module HyLoRes.FrontEnd.CommandLine (
 
     showHelp,
     filename,
-    logState, logRules, genModel,
+    mustLogState, mustLogRules, mustLogComm, genModel,
     complexityStr, selFuncStr,
     maxtimeout, configureStats, workerCount
 )
@@ -65,8 +65,9 @@ import HyLoRes.Statistics ( StatsValues, mkStatsValues,
 data CmdLineParams = CLP {
            showHelp      :: Bool,
            filename      :: Maybe FilePath,
-           logState      :: Bool,
-           logRules      :: Bool,
+           mustLogState  :: Bool,
+           mustLogRules  :: Bool,
+           mustLogComm   :: Bool,
            genModel      :: Maybe FilePath,
            complexityStr :: ComplexityParamStr,
            selFuncStr    :: SelFuncString,
@@ -116,12 +117,16 @@ options =
           "to FILE"]),
    Option ['s']
           ["log-state"]
-          (NoArg $ \c -> return c{logState = True})
+          (NoArg $ \c -> return c{mustLogState = True})
           "log the internal state (clauses, inUse and new)",
    Option ['r']
           ["log-rules"]
-          (NoArg $ \c -> return c{logRules = True})
+          (NoArg $ \c -> return c{mustLogRules = True})
           "log rule applications",
+   Option []
+          ["log-comm"]
+          (NoArg $ \c -> return c{mustLogComm = True})
+          "log communication between execution units",
    Option ['S']
           ["statistics"]
           (ReqArg setStats "PAT")
@@ -239,8 +244,9 @@ setStats = (isJust . parseStats) ?->
 defaultParams :: CmdLineParams
 defaultParams = CLP {showHelp      = False,
                      filename      = Nothing,
-                     logState      = False,
-                     logRules      = False,
+                     mustLogState  = False,
+                     mustLogRules  = False,
+                     mustLogComm   = False,
                      genModel      = Nothing,
                      complexityStr = "sDMBLV",
                      selFuncStr    = "dboan",

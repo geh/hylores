@@ -49,23 +49,20 @@ module HyLoRes.ClauseSet(
 
     getNew,
 
-    -- other
-    printClauseSet
+    showClauseSet
 )
 
 where
 
-import Control.Monad ( guard, when )
-import Control.Monad.State (MonadState, MonadIO, get, gets, put, liftIO)
+import Control.Monad ( guard, liftM )
+import Control.Monad.State ( MonadState, get, gets, put )
 
-import Data.List(foldl')
+import Data.List ( foldl' )
 
 import Data.EnumMap ( EnumMap, (!) )
 import qualified Data.EnumMap as Map
 
 import qualified Data.EnumSet as Set
-
-import HyLoRes.Util ( printCommaSeparateHdr, ShowRight(..) )
 
 import HyLoRes.Formula ( IsOrdering, At, Nom, Opaque )
 import HyLoRes.Formula.NF ( fromNF )
@@ -73,8 +70,8 @@ import HyLoRes.Formula.NF ( fromNF )
 import HyLoRes.Clause             ( Clause(..) )
 import HyLoRes.Clause.BasicClause ( BasicClause, mergeAllDiamonds )
 import HyLoRes.Clause.SelFunction ( SelFunc )
-import HyLoRes.Clause.FullClause  ( FullClause, ClauseId, 
-                                    clauseId, opaqueClause, showPretty )
+import HyLoRes.Clause.FullClause  ( FullClause, ClauseId,
+                                    clauseId, opaqueClause )
 
 import HyLoRes.ClauseSet.Clauses ( ClausesClauseSet, ComplexityParamStr )
 import qualified HyLoRes.ClauseSet.Clauses as CCS
@@ -91,14 +88,11 @@ import qualified HyLoRes.ClauseSet.Subsumption.ClausesByFormulaIndex as CbFI
 import HyLoRes.Formula.Rep ( FormRep )
 import qualified HyLoRes.Formula.Rep as FR
 
-
 type New     cmp = [BasicClause cmp]
 type Clauses cmp = ClausesClauseSet cmp
 type InUse   cmp = InUseClauseSet cmp
 
-type ClauseSet   cmp a = forall m. (MonadState (CSRecord cmp) m) => m a
-type ClauseSetIO cmp a = forall m. (MonadIO m, MonadState (CSRecord cmp) m)
-                       => m a
+type ClauseSet    cmp a = forall m. (MonadState (CSRecord cmp) m) => m a
 
 data ClauseLocation = Clauses | InUse
 
@@ -237,7 +231,7 @@ addAllToClauses cls = do mapM_ addToClauses cls
 addToClauses :: IsOrdering cmp
              => FullClause cmp (At Nom Opaque)
              -> ClauseSet cmp (Maybe (SubsumptionInfo cmp))
-addToClauses fullCl = 
+addToClauses fullCl =
     do
         cs             <- get
         -- is the new clause redundant?
@@ -394,40 +388,7 @@ removeFromIndexes cl =
 -- Show                                                                      --
 -------------------------------------------------------------------------------
 
-printClauseSet :: IsOrdering cmp => ClauseSetIO cmp ()
-printClauseSet  =
-    do
-        printNew
-        liftIO $ putStrLn ""
-        printClauses
-        liftIO $ putStrLn ""
-        printInUse
-        liftIO $ putStrLn ""
-
-printNew :: IsOrdering cmp => ClauseSetIO cmp ()
-printNew =
-    do
-        cs <- get
-        liftIO $ printCommaSeparateHdr "New: { " (new cs)
-        liftIO $ putStr " }"
-
-printClauses :: IsOrdering cmp => ClauseSetIO cmp ()
-printClauses = get >>= liftIO . print . clauses
-
-
-printFamily :: IsOrdering cmp => String -> [FullClause cmp (At Nom f)] -> IO ()
-printFamily fam cs =
-    when ( not . null $ cs ) $ do
-        putStr "    "
-        putStr . show . ShowRight $ fam
-        putStr ": { "
-        mapM_ (\cl -> print (showPretty cl) >> putStr "\n            ") cs
-        putStr "}\n"
-
-printInUse :: IsOrdering cmp => ClauseSetIO cmp ()
-printInUse =
-    do
-       clsByFamily <- gets $ IU.allClausesByFamily . inUse
-       liftIO $ putStr "InUse: {\n"
-       liftIO $ mapM_ (uncurry printFamily) clsByFamily
-       liftIO $ putStr "}"
+showClauseSet :: IsOrdering cmp => ClauseSet cmp String
+showClauseSet  = do clausesAsStr <- (show . clauses) `liftM` get
+                    inUseAsStr   <- (show . inUse)   `liftM` get
+                    return $ unlines [clausesAsStr, "", inUseAsStr]

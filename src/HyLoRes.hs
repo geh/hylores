@@ -72,6 +72,7 @@ import HyLoRes.FrontEnd.CommandLine ( CmdLineParams(..), usage,
 
 import HyLoRes.Util.Timeout ( timeout )
 
+import HyLoRes.Logger ( LoggerCfg(..) )
 
 {------------------------------------------------------}
 {- Main Module ----------------------------------------}
@@ -132,12 +133,15 @@ runWithParams clp =
        --
        if any isEmpty inputClauses
          then putStrLn "The formula is unsatisfiable\nClauses generated: 0"
-         else do let params  = P{mustLogState  = logState clp,
-                                 mustLogRules  = logRules clp,
-                                 clausesOrd    = complexityStr clp,
-                                 timeoutVal    = maxtimeout clp,
-                                 actModal      = True, -- FIXME
-                                 actHybr       = any containsNoms inputClauses}
+         else do let params  = P{loggerCfg  = LoggerCfg{
+                                                logState = mustLogState clp,
+                                                logRules = mustLogRules clp,
+                                                logComm  = mustLogComm  clp
+                                              },
+                                 clausesOrd = complexityStr clp,
+                                 timeoutVal = maxtimeout clp,
+                                 actModal   = True, -- TODO: FIXME
+                                 actHybr    = any containsNoms inputClauses}
                  result <- if (maxtimeout clp) /= 0
                              then timeout (maxtimeout clp)
                                           (runHyLoRes_smp inputClauses
