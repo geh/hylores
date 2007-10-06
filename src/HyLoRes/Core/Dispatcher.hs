@@ -23,7 +23,7 @@ import HyLoRes.Clause.SelFunction ( SelFunc )
 import HyLoRes.ClauseSet.InUse (newSet)
 
 import HyLoRes.Formula     ( IsOrdering, NomSymbol,
-                             At, Nom, Opaque, symbol, label )
+                             At, Nom, Opaque, symbol, label, level, nomId )
 import HyLoRes.Formula.Rep ( insertInRep , FormRep)
 import HyLoRes.Formula.NF  ( fromNF )
 import qualified HyLoRes.Formula.Rep as FR
@@ -36,37 +36,36 @@ import HyLoRes.ModelGen ( buildHerbrandModel )
 type MsgsToMain         cmp = Chan (Result cmp)
 type MsgsToWorker       cmp = Chan ([FullClause cmp (At Nom Opaque)], [FullClause cmp (At Nom Opaque)])
 type MsgsFromWorker     cmp = Chan (Int, [BasicClause cmp])
+type WorkerCount            = Int
 
 data DispatcherChans cmp = DC{dtoMain     :: MsgsToMain cmp,
                               toWorkers   :: Array Int (MsgsToWorker cmp),
                               fromWorkers :: MsgsFromWorker cmp}
 
 type Dispatcher cmp = ReaderT (DispatcherChans cmp) (
+                      ReaderT WorkerCount (
                       StateT  [BasicClause cmp] (
                       StateT  ClauseId (
                       StateT  (FormRep  cmp)
-                      IO)))
+                      IO))))
 
 
 hash :: NomSymbol cmp -> Int
-hash _  = 0
+hash nom  = maybe (level nom) fromIntegral (nomId nom)
 
 
 dispatcherLoop :: IsOrdering cmp => SelFunc cmp -> Dispatcher cmp ()
-dispatcherLoop sf = do (lift . lift) $ put 0
-                       loopAux sf 0
+dispatcherLoop sf = do loopAux sf 0
                        mch <- asks dtoMain;                       
                        liftIO $ writeChan mch (SAT (buildHerbrandModel [] newSet ));
 
 loopAux :: IsOrdering cmp => SelFunc cmp -> Int -> Dispatcher cmp ()
 loopAux sf counter = do distribuirClausulas sf
-                        new <- get
+                        new <- newClauses
                         counter' <- return (counter + (length $ new));
-                        liftIO $ print counter';
                         (processed, new') <- leerMensajesWorkers;
-                        put new';
+                        putNew new';
                         counter'' <- return (counter' - processed);
-                        liftIO $ print counter'';
                         if ((counter'' == 0)  && (null new'))
                          then return ()
                          else loopAux sf counter''
@@ -75,24 +74,22 @@ loopAux sf counter = do distribuirClausulas sf
 distribuirClausulas :: IsOrdering cmp => SelFunc cmp -> Dispatcher cmp ()
 distribuirClausulas sf =
     do
-        liftIO $ print " Antes de distribuir "
-        new <- get
-        liftIO $ print new
+        new <- newClauses
         fullCls <- mapM (mkFullClause sf) new
-        cf <- return (classifyListBy (hash . symbol . label . distFormula)
-                                     fullCls)
-        mapM_ (w []) (Map.elems cf)
+        n <- workerCount
+        let cf = classifyListBy ((`mod` n) . hash . symbol . label .
+                                 distFormula) fullCls
+        mapM_ (w []) (Map.toList cf)
 
 
-w ::  IsOrdering cmp => [FullClause cmp (At Nom Opaque)] -> [FullClause cmp (At Nom Opaque)] -> Dispatcher cmp ()
-w subsumed clauses  =
+w ::  IsOrdering cmp => [FullClause cmp (At Nom Opaque)]
+                        -> (Int , [FullClause cmp (At Nom Opaque)])
+                        -> Dispatcher cmp ()
+w subsumed (n,clauses)  =
     do {
         workers <- asks toWorkers;
-        liftIO $ print "clauses ----------";
-        liftIO $ print clauses;
         liftIO $ writeChan
-                  (workers ! ((hash . symbol . label . distFormula) . head $
-                    clauses)) (subsumed,clauses);
+                  (workers ! n) (subsumed, clauses);
        }
 
 
@@ -105,13 +102,13 @@ w subsumed clauses  =
 
 mkFullClause :: IsOrdering cmp => SelFunc cmp -> BasicClause cmp -> Dispatcher cmp (FullClause cmp (At Nom Opaque))
 mkFullClause sf cl = do 
+                          incClauseId
                           newClauseId <- nextClauseId
-                          (lift . lift) $ put (newClauseId + 1)
                           let cl' = mergeAllDiamonds cl
                           let fs =  map fromNF (toAscFormulaList cl')
-                          fr <- (lift . lift . lift) $ get
-                          fr' <- return $ foldl' FR.insertInRep fr fs
-                          (lift . lift . lift) $ put fr'
+                          fr <- formRep
+                          let fr' = foldl' FR.insertInRep fr fs
+                          putFormRep fr'
                           return (makeFullClause fr' sf newClauseId cl)
 
 leerMensajesWorkers ::  IsOrdering cmp => Dispatcher cmp (Int, [BasicClause cmp])
@@ -122,15 +119,28 @@ leerMensajesWorkers = do
 
 leerWorker :: MsgsFromWorker cmp -> Dispatcher cmp (Int, [BasicClause cmp])
 leerWorker chan = do {
-                      liftIO $ print "Antes de leer from worker";
---                      emptyChan <- liftIO $ isEmptyChan chan;
-                      --if emptyChan then return (0,[]) else
                       liftIO $ readChan chan
                     }
 
 {- nextClauseId:
   returns the next clause Id from the Dispatcher -}
 nextClauseId :: Dispatcher cmp ClauseId
-nextClauseId =  (lift . lift) $ get
+nextClauseId =  (lift. lift . lift) $ get
 
+incClauseId :: Dispatcher cmp ()
+incClauseId = (lift . lift . lift) $ modify (+ 1)
 
+workerCount :: Dispatcher cmp WorkerCount
+workerCount =  lift ask
+
+formRep :: Dispatcher cmp (FormRep cmp)
+formRep =  (lift . lift . lift . lift) $ get
+
+putFormRep :: FormRep cmp -> Dispatcher cmp ()
+putFormRep = lift . lift . lift . lift . put
+
+newClauses :: Dispatcher cmp [BasicClause cmp]
+newClauses = (lift . lift) $ get
+
+putNew :: [BasicClause cmp] -> Dispatcher cmp ()
+putNew = lift . lift . put

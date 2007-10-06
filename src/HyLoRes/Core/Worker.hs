@@ -46,6 +46,8 @@ type MsgsToDispatcher   cmp = Chan (Int, [BasicClause cmp])
 
 type CycleCount = Int -- Used for picking the oldest clause as given
 
+type WorkerId   = Int
+
 data Result cmp = SAT (HerbrandModel cmp) | UNSAT | TIMEOUT
 
 data WorkerChans cmp = WC {toMain         :: MsgsToMain cmp,
@@ -54,28 +56,26 @@ data WorkerChans cmp = WC {toMain         :: MsgsToMain cmp,
 
 newtype Worker cmp a = WR {unWR :: ReaderT Params             (
                                    ReaderT (WorkerChans cmp ) (
+                                   ReaderT WorkerId           (
                                    StatisticsT                (
                                    StateT  CycleCount         (
                                    StateT (CSRecord cmp)
-                                   IO)))) a}
+                                   IO))))) a}
                          deriving (Functor, Monad, MonadIO, MonadStatistics)
 
 readFromDispatcher :: IsOrdering cmp => Bool -> Worker cmp ([FullClause cmp (At Nom Opaque)], [FullClause cmp (At Nom Opaque)])
 readFromDispatcher block =  do chans <- channels
-                               liftIO $ print block
-                               emptyChan <- liftIO $ isEmptyChan (fromDispatcher chans)
+                               emptyChan <- liftIO $ isEmptyChan (fromDispatcher
+                                                                  chans)
                                if (block || not emptyChan)
                                  then do cls <- liftIO $ readChan (fromDispatcher chans)
-                                         liftIO $ print cls
-                                         return cls 
+                                         return cls
                                  else return ([],[]);
 
 sendToDispatcher :: IsOrdering cmp => [BasicClause cmp] -> Worker cmp ()
 sendToDispatcher new = do chans <- channels
-                          liftIO $ print  "new: "
-                          liftIO $ print  new
                           liftIO $ writeChan (toDispatcher chans) (1, new)
-                                                                            
+
 sendToMain :: Result cmp -> Worker cmp ()
 sendToMain result = do liftIO $ print "------------------- sendToMain ---------------"
                        chans <- channels
@@ -84,13 +84,15 @@ sendToMain result = do liftIO $ print "------------------- sendToMain ----------
 runWorker :: IsOrdering cmp
           => Params
           -> WorkerChans cmp
+          -> WorkerId
           -> SelFunc cmp
           -> StatsValues
           -> Worker cmp a
           -> IO a
-runWorker p wc sf s =  evalClauseSetT
+runWorker p wc wId sf s =  evalClauseSetT
                      . (`evalStateT`     0)
                      . (`runStatisticsT` s)
+                     . (`runReaderT`    wId)
                      . (`runReaderT`    wc)
                      . (`runReaderT`     p)
                      . unWR
@@ -98,14 +100,14 @@ runWorker p wc sf s =  evalClauseSetT
 
 
 liftClauseSet :: StateT (CSRecord cmp) IO a  -> Worker cmp a
-liftClauseSet = WR . lift . lift . lift . lift
+liftClauseSet = WR . lift . lift . lift . lift . lift
 
 
 cycleCount :: Worker cmp CycleCount
-cycleCount = WR  (lift . lift . lift $ get)
+cycleCount = WR  (lift . lift . lift . lift $ get)
 
 incCycleCount :: Worker cmp ()
-incCycleCount = WR (lift . lift . lift $ modify (1 +))
+incCycleCount = WR (lift . lift . lift . lift $ modify (1 +))
 
 
 params :: Worker cmp Params
@@ -121,6 +123,14 @@ channels = WR (lift ask)
 channel :: (WorkerChans cmp -> a) -> Worker cmp a
 channel f = f `liftM` channels
 
+workerId :: Worker cmp WorkerId
+workerId = WR $ (lift . lift) ask
 
 mOut :: String -> Worker cmp ()
-mOut = WR . liftIO . putStr
+mOut msg = do
+             wId <- workerId
+             liftIO $ putStr "["
+             liftIO $ putStr (show wId)
+             liftIO $ putStr "] "
+             liftIO $ putStr msg
+

@@ -152,7 +152,8 @@ instance Read (RelSymbol cmp) where
 {- Nominals are split in "Input-Nominals" (N_i) and "Calculus-Nominals" (N_c) -}
 
 type    Level  = Int
-newtype NomId  = NomId Int deriving(Eq, Ord, Show, Num, Arbitrary)
+newtype NomId  = NomId Int deriving(Eq, Ord, Show, Num, Enum, Real, Integral,
+                                    Arbitrary)
 
 data NomSymbol cmp where
     Ni :: NomId -> NomSymbol cmp

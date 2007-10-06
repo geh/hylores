@@ -35,9 +35,7 @@ runHyLoRes_smp :: [BasicClause AdmLPO]
            -> CmdLineParams
            -> IO (Result AdmLPO, Maybe [StatsValues])
 runHyLoRes_smp input_clauses params clp =
-    do let workerCount = 1
-       --
-       (wIds, dId, c) <- connectParts workerCount
+    do (wIds, dId, c) <- connectParts (workerCount clp)
                                       (fromSelFuncString $ selFuncStr clp)
                                       input_clauses
                                       params
@@ -72,16 +70,18 @@ connectParts n sf input_clauses p build_stats =
                           fromDispatcher = d2w ! i,
                           toDispatcher   = w2d}
           --
-          threadId <- forkIO $ runWorker p chans sf stats solve
+          threadId <- forkIO $ runWorker p chans i sf stats solve
                                                            
           return (threadId, stats)
        --
        dId  <- forkIO . (`evalStateT` emptyFR)
                       . (`evalStateT` 0)
                       . (`evalStateT` input_clauses)
+                      . (`runReaderT` n)
                       . (`runReaderT` DC{dtoMain     = chanToMain,
                                          toWorkers   = d2w,
                                          fromWorkers = w2d})
+
                       $ (dispatcherLoop sf)
        --
        return (wIds, dId, chanToMain)

@@ -66,7 +66,7 @@ import HyLoRes.Util ( atLeastOne, sequenceUntil )
 import HyLoRes.Core.Worker ( Worker, liftClauseSet,
                             cycleCount, incCycleCount,
                             param, Result (..), readFromDispatcher,
-                            sendToDispatcher, sendToMain)
+                            sendToDispatcher, sendToMain, mOut)
 
 import HyLoRes.Config ( actHybr, actModal )
 
@@ -312,33 +312,3 @@ solve =
                                sendToDispatcher new
                                liftClauseSet CS.emptyNew
                                tryNext
-
-{-
-workerLoopAux :: IsOrdering cmp
-              => Int
-              -> [FullClause cmp (At Nom Opaque)]
-              -> Worker cmp ()
-workerLoopAux processed clauses =
-    do liftIO $ putStr "Antes leer worker";
-       fdch <- channel fromDispatcher;
-       tdch <- channel toDispatcher;
-       emptyChan <- liftIO $ isEmptyChan fdch;
-       (subsumed, newClauses) <- if (null clauses || not emptyChan)
-                                   then liftIO $ readChan fdch
-                                   else return ([],[]);
-       --
-       nclauses <- return (clauses ++ newClauses);
-       liftIO $ print "nclaues";
-       liftIO $ print nclauses;
-       -- nclauses <- eliminarSubsumed(subsumed, nclauses);
-       -- inUse    <- eliminarSubsumed(subsumed, inUse);
-       new <- return ([]);
-       (nclauses, nprocessed) <- workerInnerLoop 0 nclauses processed;
-       liftIO $ print "Processed inner:";
-       liftIO $ print (nclauses, nprocessed);
-       if not (nprocessed == 0)
-         then liftIO $ (writeChan tdch (nprocessed, []))
-         else return ()
-      --
-       workerLoopAux 0 nclauses
--}
