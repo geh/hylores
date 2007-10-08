@@ -70,8 +70,7 @@ import HyLoRes.Core.Worker ( Worker, liftClauseSet,
 
 import HyLoRes.Config ( actHybr, actModal )
 
-import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState,
-                                      logPremiseSubsumption, logSubsumptions)
+import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState, logPremiseSubsumption, logSubsumptions)
 
 
 type GivenClause cmp t = FullClause cmp t
@@ -245,6 +244,11 @@ selectGiven =
                           then CS.oldestInClauses
                           else CS.minInClauses
 
+removeSubsumed :: IsOrdering cmp => [FullClause cmp (At Nom Opaque) ] -> Worker cmp (Int)
+removeSubsumed subsumed = do 
+                            liftClauseSet $ CS.removeAllFromClauses subsumed
+                            logSubsumptions subsumed
+                            return $ length subsumed
 
 {----------------------------------------------------------------------}
 {- Here begins the main loop ------------------------------------------}
@@ -275,6 +279,7 @@ solve =
             liftClauseSet $ CS.addAllToClauses (newClauses)
 
             logState
+            eliminated <- removeSubsumed subsumed
             --
             givenClause <- selectGiven
             logGivenClause givenClause
@@ -294,7 +299,7 @@ solve =
               --
               (True,_,_) -> do liftClauseSet (CS.addToInUse givenClause)
                                new <- liftClauseSet CS.getNew
-                               sendToDispatcher new
+                               sendToDispatcher (eliminated + 1) new 
                                liftClauseSet CS.emptyNew
                                tryNext
               --
@@ -303,12 +308,12 @@ solve =
               (_,_,True) -> do logPremiseSubsumption givenClause
                                Stats.recordSubsumedPremise
                                new <- liftClauseSet CS.getNew
-                               sendToDispatcher new
+                               sendToDispatcher (eliminated + 1) new
                                liftClauseSet CS.emptyNew
                                tryNext
               --
               _          -> do liftClauseSet (CS.addToInUse givenClause)
                                new <- liftClauseSet CS.getNew
-                               sendToDispatcher new
+                               sendToDispatcher (eliminated +1) new
                                liftClauseSet CS.emptyNew
                                tryNext

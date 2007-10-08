@@ -29,16 +29,13 @@ USA.
 
 module HyLoRes.ClauseSet(
     -- types
-    CSRecord, ClauseSet, ClauseId, SetOfClauseIds,
-
-    SubsumptionType(..), SubsumptionInfo,
-    subsumptionType, fwSubsumedClause, subsumerId, subsumedClauses,
+    CSRecord, ClauseSet, ClauseId,
 
     initialClauseSetFor,
 
     -- manipulators
     addToNew, addAllToNew, addAllToClauses, minInClauses, oldestInClauses,
-    addToInUse, removeFromInUse, removeClauseById, emptyNew,
+    addToInUse, removeFromInUse, removeClauseById, emptyNew, removeAllFromClauses, 
 
     -- observers
     sizeOfNew, nothingInNew, newContainsEmptyClause,
@@ -79,11 +76,6 @@ import qualified HyLoRes.ClauseSet.Clauses as CCS
 import           HyLoRes.ClauseSet.InUse ( InUseClauseSet )
 import qualified HyLoRes.ClauseSet.InUse as IU
 
-import HyLoRes.ClauseSet.Subsumption.SubsumptionTrie ( SubsumptionTrie )
-import qualified HyLoRes.ClauseSet.Subsumption.SubsumptionTrie as ST
-
-import HyLoRes.ClauseSet.Subsumption.ClausesByFormulaIndex(ClausesByFormulaIndex, SetOfClauseIds)
-import qualified HyLoRes.ClauseSet.Subsumption.ClausesByFormulaIndex as CbFI
 
 import HyLoRes.Formula.Rep ( FormRep )
 import qualified HyLoRes.Formula.Rep as FR
@@ -103,22 +95,8 @@ data CSRecord cmp  = CR{
     allFullClauses   :: EnumMap ClauseId (ClauseLocation,
                                           FullClause cmp (At Nom Opaque)),
     formRep          :: FormRep cmp,
-    subsTrie         :: SubsumptionTrie,
-    clausesByFormula :: ClausesByFormulaIndex,
     selFunc          :: SelFunc cmp}
 
-data SubsumptionType = ForwardSubsumption
-                     | BackwardSubsumption
-                     deriving Eq
-
-data SubsumptionInfo cmp =
-    FwSubs{fwSubsumedClause :: FullClause cmp (At Nom Opaque)}
-  | BwSubs{subsumerId       :: ClauseId,
-           subsumedClauses  :: SetOfClauseIds}
-
-subsumptionType :: SubsumptionInfo cmp -> SubsumptionType
-subsumptionType (FwSubs _)   = ForwardSubsumption
-subsumptionType (BwSubs _ _) = BackwardSubsumption
 
 {- emptyClauseSet: Given
 
@@ -137,8 +115,6 @@ emptyClauseSet p s = CR{new              = [],
                         inUse            = IU.newSet,
                         allFullClauses   = Map.empty,
                         formRep          = FR.emptyFR,
-                        subsTrie         = ST.empty,
-                        clausesByFormula = CbFI.emptyIndex,
                         selFunc          = s}
 
 
@@ -230,33 +206,23 @@ addAllToClauses cls = do mapM_ addToClauses cls
 
 addToClauses :: IsOrdering cmp
              => FullClause cmp (At Nom Opaque)
-             -> ClauseSet cmp (Maybe (SubsumptionInfo cmp))
+             -> ClauseSet cmp ()
 addToClauses fullCl =
     do
         cs             <- get
-        -- is the new clause redundant?
-        wasSubsumed    <- return False --subsumes fullCl
-        if wasSubsumed
-          then return . Just $ FwSubs fullCl
-          else do let cbf = clausesByFormula cs
-                      (bwSubs,cbF') = CbFI.addToIndexLookupSubs fullCl cbf
-                  --
-                  put cs{clauses          = CCS.add fullCl (clauses cs),
-                         allFullClauses   = Map.insert (clauseId fullCl)
-                                                       (Clauses, fullCl)
-                                                       (allFullClauses cs),
-                         subsTrie         = ST.add fullCl (subsTrie cs),
-                         clausesByFormula = cbF'}
-                  mapM_ removeClauseById . Set.toList $ bwSubs
-                  return $ do guard ( not $ Set.null bwSubs )
-                              return $ BwSubs (clauseId fullCl) bwSubs
+        put cs{clauses          = CCS.add fullCl (clauses cs),
+               allFullClauses   = Map.insert (clauseId fullCl)
+                                      (Clauses, fullCl)
+                                      (allFullClauses cs)}
 
+removeAllFromClauses :: [FullClause cmp f] -> ClauseSet cmp ()
+removeAllFromClauses cls = do mapM_ removeFromClauses cls
+ 
 removeFromClauses :: FullClause cmp f -> ClauseSet cmp ()
 removeFromClauses cl =
     do
         cs <- get
         put cs{clauses = CCS.removeById (clauseId cl) (clauses cs)}
-        removeFromIndexes cl
 
 
 {- nothingInClauses: Given
@@ -282,7 +248,6 @@ minInClauses =
         cs            <- get
         Just (cl, c') <- return $! CCS.minView (clauses cs)
         put cs{clauses = c'}
-        removeFromIndexes cl
         return cl
 
 
@@ -298,7 +263,6 @@ oldestInClauses =
         cs <- get
         Just (cl, c') <- return $! CCS.oldView (clauses cs)
         put cs{clauses = c'}
-        removeFromIndexes cl
         return cl
 
 -------------------------------------------------------------------------------
@@ -321,8 +285,7 @@ addToInUse cl =
       put cs{inUse            = IU.add cl (inUse cs),
              allFullClauses   = Map.insert (clauseId cl)
                                            (InUse, opaqueClause cl)
-                                           (allFullClauses cs),
-             clausesByFormula = CbFI.addToIndex cl (clausesByFormula  cs)
+                                           (allFullClauses cs)
              }
 
 
@@ -341,24 +304,11 @@ removeFromInUse cl =
     do
         cs <- get
         put cs{inUse = IU.remove cl (inUse cs)}
-        removeFromIndexes cl
+
 
 getInUse :: ClauseSet cmp (InUseClauseSet cmp)
 getInUse = gets inUse
 
--------------------------------------------------------------------------------
--- Subsumption                                                               --
--------------------------------------------------------------------------------
-
-{- subsumes: Given
-
-  - a ClauseSet cs
-  - a FullClause cl
-
-  returns True iff cl is subsumed by a a clause in Clauses or InUse.
--}
-subsumes :: FullClause cmp f -> ClauseSet cmp Bool
-subsumes cl = gets (\cs -> ST.subsumes (subsTrie cs) cl)
 
 removeClauseById :: IsOrdering cmp => ClauseId -> ClauseSet cmp ()
 removeClauseById clId =
@@ -368,20 +318,6 @@ removeClauseById clId =
             Clauses -> removeFromClauses fullClause
             InUse   -> removeFromInUse fullClause
 
-
--------------------------------------------------------------------------------
--- Other                                                                     --
--------------------------------------------------------------------------------
-
-removeFromIndexes :: FullClause cmp f -> ClauseSet cmp ()
-removeFromIndexes cl =
-    do
-        cs <- get
-        let clId = clauseId cl
-        let atc' = Map.delete clId (allFullClauses cs)
-        let cbf' = CbFI.removeFromIndex cl (clausesByFormula cs)
-        put cs{allFullClauses   = atc',
-               clausesByFormula = cbf'}
 
 
 -------------------------------------------------------------------------------

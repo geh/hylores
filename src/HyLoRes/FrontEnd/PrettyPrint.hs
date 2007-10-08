@@ -38,22 +38,19 @@ module HyLoRes.FrontEnd.PrettyPrint (
     logGivenClause,
 
     -- Subsumption
-    logPremiseSubsumption, logSubsumptions
+    logPremiseSubsumption , logSubsumptions
 
 ) where
 
 import Prelude hiding ( log )
 
-import HyLoRes.Formula ( IsOrdering, At, Nom )
+import HyLoRes.Formula ( IsOrdering, At, Nom, Opaque )
 
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause ( FullClause, ClauseId,
                                    clauseId, showPretty )
 
-import HyLoRes.ClauseSet ( showClauseSet,
-                           SubsumptionInfo, SubsumptionType(..),
-                           subsumptionType,
-                           fwSubsumedClause, subsumerId, subsumedClauses)
+import HyLoRes.ClauseSet ( showClauseSet )
 
 
 import HyLoRes.Statistics ( StatsValues,
@@ -77,23 +74,14 @@ logPremiseSubsumption cl = log L_State $ concat ["Premise ",
                                                  show (clauseId cl),
                                                  " was subsumed!\n"]
 
-logSubsumptions :: IsOrdering cmp => [SubsumptionInfo cmp] -> Worker cmp ()
-logSubsumptions sil = log L_State $ concatMap showSubsumption sil
+logSubsumptions :: IsOrdering cmp => [FullClause cmp (At Nom Opaque)] -> Worker cmp ()
+logSubsumptions fcls = log L_State $ concatMap showSubsumption fcls
 
-showSubsumption :: IsOrdering cmp => SubsumptionInfo cmp -> String
-showSubsumption si =
-    case subsumptionType si of
-        ForwardSubsumption   ->
+showSubsumption :: IsOrdering cmp => FullClause cmp (At Nom Opaque) -> String
+showSubsumption fcl =
             concat ["Clause ",
-                    show . fwSubsumedClause $ si,
+                    showPretty fcl,
                     " was subsumed by the clause set!\n"]
-        BackwardSubsumption ->
-            concat ["New clause with id ",
-                    show (subsumerId si),
-                    " subsumed old clause/s with id/s ",
-                    show (subsumedClauses si),
-                    "\n"]
-
 -- Rule logging
 
 binaryRuleHeader :: RuleId -> ClauseId -> ClauseId -> String

@@ -26,7 +26,7 @@ import HyLoRes.Formula.Rep ( FormRep, emptyFR, insertInRep )
 import HyLoRes.Formula.NF  ( fromNF )
 import qualified HyLoRes.Formula.Rep as FR
 
-import HyLoRes.Util.Classify ( classifyListBy )
+import HyLoRes.Util.Classify ( classifyListBy, Classification )
 
 import HyLoRes.Core.Worker ( WorkerId )
 import qualified HyLoRes.Core.Worker as Worker
@@ -39,10 +39,14 @@ type MsgsToMain         cmp = Chan (Worker.Result cmp)
 type MsgsToWorker       cmp = Worker.MsgsFromDispatcher cmp
 type MsgsFromWorker     cmp = Worker.MsgsToDispatcher cmp
 type WorkerCount            = Int
+type MsgsToSubsumer     cmp = Chan ([FullClause cmp (At Nom Opaque)])
+type MsgsFromSubsumer   cmp = Chan ([FullClause cmp (At Nom Opaque)])
 
-data DispatcherChans cmp = DC{dtoMain     :: MsgsToMain cmp,
-                              toWorkers   :: Array WorkerId (MsgsToWorker cmp),
-                              fromWorkers :: MsgsFromWorker cmp}
+data DispatcherChans cmp = DC{dtoMain      :: MsgsToMain cmp,
+                              toWorkers    :: Array WorkerId (MsgsToWorker cmp),
+                              fromWorkers  :: MsgsFromWorker  cmp,
+                              toSubsumer   :: MsgsToSubsumer  cmp,
+                              fromSubsumer :: MsgsFromSubsumer cmp}
 
 newtype Dispatcher cmp a = D{unD :: ReaderT (DispatcherChans cmp) (
                                     ReaderT WorkerCount           (
@@ -100,17 +104,26 @@ dispatchClauses sf =
         n <- workerCount
         let cf = classifyListBy ((`mod` n) . hash . symbol . label .
                                  distFormula) fullCls
-        mapM_ (w []) (Map.toList cf)
+        ts <- channel toSubsumer
+        fs <- channel fromSubsumer
+        emptyChan <- liftIO $ isEmptyChan fs
+        subsumed <- do if (not emptyChan)
+                         then do s <- liftIO $ readChan fs
+                                 return s
+                         else return ([])
+        liftIO $ writeChan ts fullCls
+        let sl = classifyListBy ((`mod` n) . hash . symbol . label . distFormula) subsumed
+        mapM_ (w sl) (Map.toList cf)
 
 
 w ::  IsOrdering cmp
-  => [FullClause cmp (At Nom Opaque)]
+  => Classification WorkerId (FullClause cmp (At Nom Opaque))
   -> (WorkerId , [FullClause cmp (At Nom Opaque)])
   -> Dispatcher cmp ()
 w subsumed (n,clauses)  =
     do workers <- channel toWorkers
-       liftIO $ writeChan (workers ! n) (subsumed, clauses)
-
+       let s = Map.findWithDefault []  n subsumed
+       liftIO $ writeChan (workers ! n) (s, clauses)
 
 mkFullClause :: IsOrdering cmp
              => SelFunc cmp

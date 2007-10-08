@@ -77,9 +77,9 @@ readFromDispatcher block =
                    return cls
            else return ([],[])
 
-sendToDispatcher :: IsOrdering cmp => [BasicClause cmp] -> Worker cmp ()
-sendToDispatcher new = do chans <- channels
-                          liftIO $ writeChan (toDispatcher chans) (1, new)
+sendToDispatcher :: IsOrdering cmp => Int -> [BasicClause cmp] -> Worker cmp ()
+sendToDispatcher processed new = do chans <- channels
+                                    liftIO $ writeChan (toDispatcher chans) (processed, new)
 
 sendToMain :: Result cmp -> Worker cmp ()
 sendToMain result = do chans <- channels
