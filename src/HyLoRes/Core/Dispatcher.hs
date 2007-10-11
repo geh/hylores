@@ -108,8 +108,7 @@ dispatchClauses sf =
         fs <- channel fromSubsumer
         emptyChan <- liftIO $ isEmptyChan fs
         subsumed <- do if (not emptyChan)
-                         then do s <- liftIO $ readChan fs
-                                 return s
+                         then do liftIO $ readChan fs
                          else return ([])
         liftIO $ writeChan ts fullCls
         let sl = classifyListBy ((`mod` n) . hash . symbol . label . distFormula) subsumed
