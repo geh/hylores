@@ -38,7 +38,7 @@ module HyLoRes.FrontEnd.PrettyPrint (
     logGivenClause,
 
     -- Subsumption
-    logPremiseSubsumption , logSubsumptions
+    logPremiseSubsumption , logSubsumptions, logDuplicated
 
 ) where
 
@@ -82,6 +82,9 @@ showSubsumption fcl =
             concat ["Clause ",
                     showPretty fcl,
                     " was subsumed by the clause set!\n"]
+
+logDuplicated :: Int -> Int -> Worker cmp ()
+logDuplicated n elim = log L_State $ concat ["New: ", show n, " Eliminated: ", show  elim , " duplicated clauses"] 
 -- Rule logging
 
 binaryRuleHeader :: RuleId -> ClauseId -> ClauseId -> String

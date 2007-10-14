@@ -27,6 +27,8 @@ USA.
 
 module HyLoRes.Core.GivenClauseAlg(solve) where
 
+import Prelude hiding ( log )
+
 import Control.Monad     ( when, liftM )
 import Control.Monad.Fix ( fix )
 
@@ -41,6 +43,7 @@ import HyLoRes.Clause.FullClause  ( FullClause,
                                     doCase, AtFormulaCases(..) )
 
 import qualified HyLoRes.ClauseSet as CS
+import qualified HyLoRes.ClauseSet.Clauses as CSS
 
 import HyLoRes.Core.Rule.Base ( Rule, Binary, Unary,
                                 UnaRuleResult(..), BinRuleResult(..),
@@ -57,7 +60,6 @@ import HyLoRes.Core.Rule.Definitions ( resPropRule, resBoxRule,
 
 import HyLoRes.AdmOrdering ( IsAdmOrdering )
 
-import HyLoRes.ModelGen ( buildHerbrandModel )
 
 import qualified HyLoRes.Statistics as Stats
 
@@ -70,8 +72,9 @@ import HyLoRes.Core.Worker ( Worker, liftClauseSet,
 
 import HyLoRes.Config ( actHybr, actModal )
 
-import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState, logPremiseSubsumption, logSubsumptions)
+import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState, logPremiseSubsumption, logSubsumptions, logDuplicated)
 
+import HyLoRes.Logger ( log, LoggerEvent(..) )
 
 type GivenClause cmp t = FullClause cmp t
 
@@ -246,9 +249,11 @@ selectGiven =
 
 removeSubsumed :: IsOrdering cmp => [FullClause cmp (At Nom Opaque) ] -> Worker cmp (Int)
 removeSubsumed subsumed = do 
-                            liftClauseSet $ CS.removeAllFromClauses subsumed
+                            count <- liftClauseSet $ CS.removeAllFromClauses subsumed
+                            liftClauseSet $ CS.removeAllFromInUse subsumed
+                            log L_State $ concat ["Subsumed from Clauses: ", show count]
                             logSubsumptions subsumed
-                            return $ length subsumed
+                            return count
 
 {----------------------------------------------------------------------}
 {- Here begins the main loop ------------------------------------------}
@@ -261,10 +266,7 @@ removeSubsumed subsumed = do
 -}
 solve :: IsAdmOrdering cmp => Worker cmp ()
 solve =
-    do modal <- param actModal
-       hybr  <- param actHybr
-       let ruleAppsFor = mkRuleMatcher modal hybr
-       --
+    do --
        --
        fix $ \tryNext ->
          -- TODO: Tratar UnitParamodulation como un caso particular
@@ -276,44 +278,59 @@ solve =
             --
             block <- liftClauseSet CS.nothingInClauses
             (subsumed, newClauses) <- readFromDispatcher block
-            liftClauseSet $ CS.addAllToClauses (newClauses)
+            duplicated <- liftClauseSet $ CS.addAllToClauses (newClauses)
+            logDuplicated  (length newClauses) duplicated
+            
+            removeSubsumed subsumed
+            cs <- liftClauseSet CS.getClauses
+            let oldSize = CSS.size cs          
+            --
+            unsat <- workerInnerLoop 0
+            if unsat then
+                sendToMain UNSAT
+                else do
+                        new <- liftClauseSet CS.getNew
+                        cs' <- liftClauseSet CS.getClauses
+                        let newSize = CSS.size cs'  
+                        let processed = (duplicated + (oldSize - newSize))        
+                        sendToDispatcher processed new
+                        log L_Comm $ concat ["Processed : ", show processed]
+                        liftClauseSet CS.emptyNew
+                        tryNext
 
-            logState
-            eliminated <- removeSubsumed subsumed
-            --
-            givenClause <- selectGiven
-            logGivenClause givenClause
-            --
--- Todo: ver esto                nextId      <- liftClauseSet CS.nextClauseId
-            Stats.recordGivenClause givenClause
---                Stats.recordNewClauseRep nextId
-            --
-            rule_apps <- ruleAppsFor givenClause
-            --
-            rs <- sequenceUntil noNeedToContinue rule_apps
-            let last_res = last rs
-            --
-            case (null rs,
-                  emptyClauseWasDerived  last_res,
-                  givenClauseWasSubsumed last_res) of
-              --
-              (True,_,_) -> do liftClauseSet (CS.addToInUse givenClause)
-                               new <- liftClauseSet CS.getNew
-                               sendToDispatcher (eliminated + 1) new 
-                               liftClauseSet CS.emptyNew
-                               tryNext
-              --
-              (_,True,_) -> sendToMain UNSAT
-              --
-              (_,_,True) -> do logPremiseSubsumption givenClause
-                               Stats.recordSubsumedPremise
-                               new <- liftClauseSet CS.getNew
-                               sendToDispatcher (eliminated + 1) new
-                               liftClauseSet CS.emptyNew
-                               tryNext
-              --
-              _          -> do liftClauseSet (CS.addToInUse givenClause)
-                               new <- liftClauseSet CS.getNew
-                               sendToDispatcher (eliminated +1) new
-                               liftClauseSet CS.emptyNew
-                               tryNext
+
+workerInnerLoop :: IsAdmOrdering cmp => Int -> Worker cmp (Bool)
+workerInnerLoop iter = do 
+                          modal <- param actModal
+                          hybr  <- param actHybr
+                          let ruleAppsFor = mkRuleMatcher modal hybr
+                          emptyCS <- liftClauseSet CS.nothingInClauses 
+                          if (not emptyCS && iter < 4)
+                            then do
+                                   logState
+                                   givenClause <- selectGiven
+                                   logGivenClause givenClause   
+                                   Stats.recordGivenClause givenClause
+                                   rule_apps <- ruleAppsFor givenClause
+            
+                                   rs <- sequenceUntil noNeedToContinue rule_apps
+                                   let last_res = last rs
+            
+                                   case (null rs,
+                                         emptyClauseWasDerived  last_res,
+                                         givenClauseWasSubsumed last_res) of
+              
+                                        (True,_,_) -> do liftClauseSet (CS.addToInUse givenClause)
+                                                         workerInnerLoop (iter + 1)
+                                                                   
+                                        --
+                                        (_,True,_) -> return True
+                                        --
+                                        (_,_,True) -> do logPremiseSubsumption givenClause
+                                                         Stats.recordSubsumedPremise
+                                                         workerInnerLoop (iter + 1)
+                                        --
+                                        _          -> do liftClauseSet (CS.addToInUse givenClause)
+                                                         workerInnerLoop (iter + 1)
+                            else
+                                 return False      

@@ -134,7 +134,7 @@ removeI cl idx = idx{asMap = removeFromMap (nomPicker idx cl)
 remove :: IsOrdering cmp
        => FullClause cmp (At Nom f) -> InUseClauseSet cmp -> InUseClauseSet cmp
 remove cl iu =
-    doCase cl (defaultIs errMsg){
+    doCase cl (defaultIs (\_ -> iu)){
            atNom     = \c -> iu{atNomIdx       = removeI c (atNomIdx       iu)},
            atNegNom  = \c -> iu{atNegNomIdx    = removeI c (atNegNomIdx    iu)},
            atProp    = \c -> iu{atPropIdx      = removeI c (atPropIdx      iu)},
@@ -143,7 +143,7 @@ remove cl iu =
                                 atDiaNomRevIdx = removeI c (atDiaNomRevIdx iu)},
            atBoxF    = \c -> iu{atBoxFIdx      = removeI c (atBoxFIdx      iu)}
            }
-    where errMsg c = error $ "InUse.remove: Can't remove " ++ show c
+--    where errMsg c = error $ "InUse.remove: Can't remove " ++ show c
 
 allClauses :: InUseClauseSet cmp -> [FullClause cmp (At Nom Opaque)]
 allClauses iu =  concat [allClausesOpaquedIdx . atPropIdx    $ iu,

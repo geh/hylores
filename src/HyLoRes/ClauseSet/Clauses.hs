@@ -27,7 +27,7 @@ USA.
 
 module HyLoRes.ClauseSet.Clauses(
     -- types
-    ClausesClauseSet, ComplexityParamStr,
+    ClausesClauseSet (..), ComplexityParamStr,
 
     -- constructors
     newSet,

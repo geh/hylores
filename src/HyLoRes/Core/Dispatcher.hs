@@ -87,10 +87,10 @@ loopAux :: IsOrdering cmp => SelFunc cmp -> Int -> Dispatcher cmp ()
 loopAux sf counter =
     do dispatchClauses sf
        new      <- newClauses
-       counter' <- return (counter + (length $ new))
+       let counter' =  counter + (length $ new)
        (processed, new') <- readWorkerMsgs
        putNew new'
-       counter'' <- return (counter' - processed)
+       let counter'' = counter' - processed
        if ((counter'' == 0)  && (null new'))
          then return ()
          else loopAux sf counter''
@@ -105,12 +105,13 @@ dispatchClauses sf =
         let cf = classifyListBy ((`mod` n) . hash . symbol . label .
                                  distFormula) fullCls
         ts <- channel toSubsumer
+        liftIO $ writeChan ts fullCls
         fs <- channel fromSubsumer
         emptyChan <- liftIO $ isEmptyChan fs
         subsumed <- do if (not emptyChan)
                          then do liftIO $ readChan fs
                          else return ([])
-        liftIO $ writeChan ts fullCls
+
         let sl = classifyListBy ((`mod` n) . hash . symbol . label . distFormula) subsumed
         mapM_ (w sl) (Map.toList cf)
 
@@ -128,8 +129,8 @@ mkFullClause :: IsOrdering cmp
              => SelFunc cmp
              -> BasicClause cmp
              -> Dispatcher cmp (FullClause cmp (At Nom Opaque))
-mkFullClause sf cl = do incClauseId
-                        newClauseId <- nextClauseId
+mkFullClause sf cl = do newClauseId <- nextClauseId
+                        incClauseId
                         let cl' = mergeAllDiamonds cl
                         let fs =  map fromNF (toAscFormulaList cl')
                         fr <- formRep
