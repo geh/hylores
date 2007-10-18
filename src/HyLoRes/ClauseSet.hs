@@ -36,10 +36,11 @@ module HyLoRes.ClauseSet(
     -- manipulators
     addToNew, addAllToNew, addAllToClauses, minInClauses, oldestInClauses,
     addToInUse, removeAllFromInUse, removeFromInUse, removeClauseById, emptyNew, removeAllFromClauses, 
+    moveAllToCheckedClauses,
 
     -- observers
     sizeOfNew, nothingInNew, newContainsEmptyClause,
-    nothingInClauses, getAllFullClauses, getClauses,
+    nothingInClauses, getAllFullClauses, getClausesSize,
 
     -- in-use
     getInUse,
@@ -93,6 +94,7 @@ data ClauseLocation = Clauses | InUse
 data CSRecord cmp  = CR{
     new              :: New cmp,
     clauses          :: Clauses cmp,
+    checkedClauses   :: Clauses cmp,
     inUse            :: InUse cmp,
     allFullClauses   :: EnumMap ClauseId (ClauseLocation,
                                           FullClause cmp (At Nom Opaque)),
@@ -113,6 +115,7 @@ emptyClauseSet :: IsOrdering cmp
               -> SelFunc cmp
               -> CSRecord cmp
 emptyClauseSet p s = CR{new              = [],
+                        checkedClauses   = CCS.newSet p,
                         clauses          = CCS.newSet p,
                         inUse            = IU.newSet,
                         allFullClauses   = EMap.empty,
@@ -197,7 +200,7 @@ getNew = gets new
 
 emptyNew :: ClauseSet cmp ()
 emptyNew = do cs <- get
-              put cs {new =[]}
+              put cs {new =[], formRep = FR.emptyFR}
 
 -------------------------------------------------------------------------------
 -- Clauses set                                                               --
@@ -236,21 +239,24 @@ addToClauses fullCl =
 
 removeAllFromClauses :: [FullClause cmp (At Nom Opaque)] -> ClauseSet cmp (Int)
 removeAllFromClauses cls = do cs <- get
-                              let oldSize = CCS.size (clauses cs) 
+                              let oldSize = CCS.size (clauses cs) + CCS.size (checkedClauses cs) 
                               mapM_ removeFromClauses cls
                               cs' <- get
-                              let newSize = CCS.size (clauses cs')
+                              let newSize = CCS.size (clauses cs') + CCS.size (checkedClauses cs')
                               return $ oldSize - newSize
  
 removeFromClauses :: FullClause cmp (At Nom Opaque) -> ClauseSet cmp ()
 removeFromClauses cl =
     do
         cs <- get
-        put cs{clauses = CCS.removeById (clauseId cl) (clauses cs)}
+        put cs{clauses = CCS.removeById (clauseId cl) (clauses cs),
+                checkedClauses = CCS.removeById (clauseId cl) (checkedClauses cs)}
 
 
-getClauses :: ClauseSet cmp (Clauses cmp)
-getClauses = gets clauses
+getClausesSize :: ClauseSet cmp (Int)
+getClausesSize = do cls <- gets clauses
+                    cls2 <- gets checkedClauses
+                    return $ (CCS.size cls) + (CCS.size cls2)
 
 {- nothingInClauses: Given
 
@@ -259,8 +265,26 @@ getClauses = gets clauses
   returns True iff the Clauses set is empty
 -}
 nothingInClauses :: ClauseSet cmp Bool
-nothingInClauses = gets (CCS.isEmpty . clauses)
+nothingInClauses = do b <- gets (CCS.isEmpty . clauses)
+                      b2 <- nothingInCheckedClauses
+                      return $ b && b2
 
+nothingInCheckedClauses :: ClauseSet cmp Bool
+nothingInCheckedClauses = gets (CCS.isEmpty . checkedClauses)
+
+moveAllToCheckedClauses :: [FullClause cmp (At Nom Opaque)] -> ClauseSet cmp ()
+moveAllToCheckedClauses cls = do mapM_ moveToCheckedClauses cls
+
+moveToCheckedClauses :: FullClause cmp (At Nom Opaque) -> ClauseSet cmp ()
+moveToCheckedClauses cl = do 
+                             cs <- get
+                             let exists = CCS.containsClause (clauseId cl) (clauses cs)
+                             if exists then
+                                do put cs{clauses = CCS.removeById (clauseId cl) (clauses cs),
+                                          checkedClauses = CCS.add cl (checkedClauses cs)}
+                                else return ()
+                                    
+                             
 
 {- minInClauses: Given
 
@@ -273,9 +297,14 @@ minInClauses :: ClauseSet cmp (FullClause cmp (At Nom Opaque))
 minInClauses =
     do
         cs            <- get
-        Just (cl, c') <- return $! CCS.minView (clauses cs)
-        put cs{clauses = c'}
-        return cl
+        emptyChecked  <- nothingInCheckedClauses
+        if emptyChecked
+         then do Just (cl, c') <- return $! CCS.minView (clauses cs)
+                 put cs{clauses = c'}
+                 return cl
+         else do Just (cl, c') <- return $! CCS.minView (checkedClauses cs)
+                 put cs{checkedClauses = c'}
+                 return cl
 
 
 {- oldestInClauses: Given
@@ -287,10 +316,15 @@ minInClauses =
 oldestInClauses :: ClauseSet cmp (FullClause cmp (At Nom Opaque))
 oldestInClauses =
     do
-        cs <- get
-        Just (cl, c') <- return $! CCS.oldView (clauses cs)
-        put cs{clauses = c'}
-        return cl
+        cs            <- get
+        emptyChecked  <- nothingInCheckedClauses
+        if emptyChecked
+         then do Just (cl, c') <- return $! CCS.oldView (clauses cs)
+                 put cs{clauses = c'}
+                 return cl
+         else do Just (cl, c') <- return $! CCS.oldView (checkedClauses cs)
+                 put cs{clauses = c'}
+                 return cl
 
 -------------------------------------------------------------------------------
 -- InUse clauses set                                                         --
@@ -357,6 +391,7 @@ removeClauseById clId =
 -------------------------------------------------------------------------------
 
 showClauseSet :: IsOrdering cmp => ClauseSet cmp String
-showClauseSet  = do clausesAsStr <- (show . clauses) `liftM` get
+showClauseSet  = do checkedClausesAsStr <- (show . checkedClauses) `liftM` get
+                    clausesAsStr <- (show . clauses) `liftM` get
                     inUseAsStr   <- (show . inUse)   `liftM` get
-                    return $ unlines [clausesAsStr, "", inUseAsStr]
+                    return $ unlines ["Checked ",checkedClausesAsStr, "",clausesAsStr, "", inUseAsStr]

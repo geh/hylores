@@ -87,6 +87,6 @@ connectParts n sf input_clauses p build_stats =
        let sch = CH{SS.fromDispatcher = d2s,
                     SS.toDispatcher   = s2d}
        dId  <- forkIO $ runDispatcher dc (loggerCfg p) sf input_clauses
-       sId  <- forkIO $ runSubsumer sch ST.empty
+       sId  <- forkIO $ runSubsumer sch (loggerCfg p) ST.empty
        --
        return (wIds, dId, sId, chanToMain)

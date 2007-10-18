@@ -255,6 +255,11 @@ removeSubsumed subsumed = do
                             logSubsumptions subsumed
                             return count
 
+moveChecked :: IsOrdering cmp => [FullClause cmp (At Nom Opaque) ] -> Worker cmp ()
+moveChecked checked = do 
+                --        liftClauseSet $ CS.moveAllToCheckedClauses checked
+                        log L_State $ concat ["Moved: ", show checked]    
+    
 {----------------------------------------------------------------------}
 {- Here begins the main loop ------------------------------------------}
 {----------------------------------------------------------------------}
@@ -277,21 +282,24 @@ solve =
             --logSubsumptions subsInfo
             --
             block <- liftClauseSet CS.nothingInClauses
-            (subsumed, newClauses) <- readFromDispatcher block
+            (checked, subsumed, newClauses) <- readFromDispatcher block
+            log L_Comm $ concat ["Checked : ", show checked]
             duplicated <- liftClauseSet $ CS.addAllToClauses (newClauses)
             logDuplicated  (length newClauses) duplicated
-            
+            oldSize <- liftClauseSet CS.getClausesSize
+            log L_Comm $ concat ["Old Size : ", show oldSize] 
             removeSubsumed subsumed
-            cs <- liftClauseSet CS.getClauses
-            let oldSize = CSS.size cs          
+            moveChecked checked
+            
             --
             unsat <- workerInnerLoop 0
             if unsat then
                 sendToMain UNSAT
                 else do
                         new <- liftClauseSet CS.getNew
-                        cs' <- liftClauseSet CS.getClauses
-                        let newSize = CSS.size cs'  
+                        log L_Comm $ concat ["New : ", show new]                       
+                        newSize <- liftClauseSet CS.getClausesSize  
+                        log L_Comm $ concat ["New Size : ", show newSize]
                         let processed = (duplicated + (oldSize - newSize))        
                         sendToDispatcher processed new
                         log L_Comm $ concat ["Processed : ", show processed]
@@ -305,7 +313,7 @@ workerInnerLoop iter = do
                           hybr  <- param actHybr
                           let ruleAppsFor = mkRuleMatcher modal hybr
                           emptyCS <- liftClauseSet CS.nothingInClauses 
-                          if (not emptyCS && iter < 4)
+                          if (not emptyCS && iter < 1)
                             then do
                                    logState
                                    givenClause <- selectGiven

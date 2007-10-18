@@ -3,6 +3,8 @@ module HyLoRes.Core.Dispatcher( DispatcherChans(..), runDispatcher )
 
 where
 
+import Prelude hiding ( log )
+
 import Control.Monad.State
 import Control.Monad.Reader
 
@@ -31,7 +33,7 @@ import HyLoRes.Util.Classify ( classifyListBy, Classification )
 import HyLoRes.Core.Worker ( WorkerId )
 import qualified HyLoRes.Core.Worker as Worker
 
-import HyLoRes.Logger ( MonadLogger, LoggerT, runLoggerT, LoggerCfg )
+import HyLoRes.Logger ( MonadLogger, LoggerT, runLoggerT, LoggerCfg, log, LoggerEvent(..) )
 
 import HyLoRes.ModelGen ( buildHerbrandModel )
 
@@ -40,7 +42,7 @@ type MsgsToWorker       cmp = Worker.MsgsFromDispatcher cmp
 type MsgsFromWorker     cmp = Worker.MsgsToDispatcher cmp
 type WorkerCount            = Int
 type MsgsToSubsumer     cmp = Chan ([FullClause cmp (At Nom Opaque)])
-type MsgsFromSubsumer   cmp = Chan ([FullClause cmp (At Nom Opaque)])
+type MsgsFromSubsumer   cmp = Chan ([FullClause cmp (At Nom Opaque)], [FullClause cmp (At Nom Opaque)])
 
 data DispatcherChans cmp = DC{dtoMain      :: MsgsToMain cmp,
                               toWorkers    :: Array WorkerId (MsgsToWorker cmp),
@@ -85,13 +87,16 @@ dispatcherLoop sf =
 
 loopAux :: IsOrdering cmp => SelFunc cmp -> Int -> Dispatcher cmp ()
 loopAux sf counter =
-    do dispatchClauses sf
+    do log L_Comm $ concat [" Counter: ",show counter]
+       dispatchClauses sf
        new      <- newClauses
        let counter' =  counter + (length $ new)
+       log L_Comm $ concat [" Counter': ",show counter']
        (processed, new') <- readWorkerMsgs
        putNew new'
        let counter'' = counter' - processed
-       if ((counter'' == 0)  && (null new'))
+       log L_Comm $ concat [" Counter'': ",show counter'']
+       if ((counter'' == 0)  && ((length new') == 0))
          then return ()
          else loopAux sf counter''
 
@@ -102,28 +107,32 @@ dispatchClauses sf =
         new <- newClauses
         fullCls <- mapM (mkFullClause sf) new
         n <- workerCount
-        let cf = classifyListBy ((`mod` n) . hash . symbol . label .
-                                 distFormula) fullCls
         ts <- channel toSubsumer
         liftIO $ writeChan ts fullCls
+        let cf = classifyListBy ((`mod` n) . hash . symbol . label .
+                                 distFormula) fullCls
         fs <- channel fromSubsumer
         emptyChan <- liftIO $ isEmptyChan fs
         subsumed <- do if (not emptyChan)
-                         then do liftIO $ readChan fs
+                         then do s <- liftIO $ readChan fs
+                                 return s
                          else return ([])
 
         let sl = classifyListBy ((`mod` n) . hash . symbol . label . distFormula) subsumed
-        mapM_ (w sl) (Map.toList cf)
+        let cl = classifyListBy ((`mod` n) . hash . symbol . label . distFormula) checked
+        mapM_ (w cl sl) (Map.toList cf)
 
 
 w ::  IsOrdering cmp
   => Classification WorkerId (FullClause cmp (At Nom Opaque))
+  -> Classification WorkerId (FullClause cmp (At Nom Opaque))
   -> (WorkerId , [FullClause cmp (At Nom Opaque)])
   -> Dispatcher cmp ()
-w subsumed (n,clauses)  =
+w checked subsumed (n,clauses)  =
     do workers <- channel toWorkers
        let s = Map.findWithDefault []  n subsumed
-       liftIO $ writeChan (workers ! n) (s, clauses)
+       let c = Map.findWithDefault []  n checked
+       liftIO $ writeChan (workers ! n) (c, s, clauses)
 
 mkFullClause :: IsOrdering cmp
              => SelFunc cmp

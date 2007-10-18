@@ -41,6 +41,7 @@ import HyLoRes.Statistics ( StatisticsT, runStatisticsT,
 
 type MsgsToMain         cmp = Chan (Result cmp)
 type MsgsFromDispatcher cmp = Chan ([FullClause cmp (At Nom Opaque)],
+                                    [FullClause cmp (At Nom Opaque)],
                                     [FullClause cmp (At Nom Opaque)])
 type MsgsToDispatcher   cmp = Chan (Int, [BasicClause cmp])
 
@@ -68,6 +69,7 @@ newtype Worker cmp a = WR {unWR :: ReaderT Params             (
 readFromDispatcher :: IsOrdering cmp
                    => Bool
                    -> Worker cmp ([FullClause cmp (At Nom Opaque)],
+                                  [FullClause cmp (At Nom Opaque)],
                                   [FullClause cmp (At Nom Opaque)])
 readFromDispatcher block =
     do chans     <- channels
@@ -75,7 +77,7 @@ readFromDispatcher block =
        if (block || not emptyChan)
            then do cls <- liftIO $ readChan (fromDispatcher chans)
                    return cls
-           else return ([],[])
+           else return ([],[],[])
 
 sendToDispatcher :: IsOrdering cmp => Int -> [BasicClause cmp] -> Worker cmp ()
 sendToDispatcher processed new = do chans <- channels
