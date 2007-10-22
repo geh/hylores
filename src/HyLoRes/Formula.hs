@@ -66,18 +66,28 @@ module HyLoRes.Formula(
   prop_read_RelSymbol,
   prop_read_VarSymbol,
   prop_read_Opaque,
-  prop_read_AtNomOpaque
+  prop_read_AtNomOpaque,
+  --
+  prop_ord_trichotomy_NomSymbol,
+  prop_ord_irreflexive_NomSymbol,
+  prop_ord_antisymmetric_NomSymbol,
+  prop_ord_transitive_NomSymbol
 )
 
 where
 
-import Test.QuickCheck(Arbitrary(..), Gen, oneof, variant, sized, resize)
+import Test.QuickCheck ( Arbitrary(..), Gen, Property,
+                         oneof, variant, sized, resize )
 
 import Control.Monad(liftM)
 
 import Data.List ( sort )
 
 import HyLoRes.Util.Term ( Term(..), TermStruct(..) )
+import HyLoRes.Util.Ordering ( metap_trichotomy,
+                               metap_irreflexive,
+                               metap_antisymmetric,
+                               metap_transitive )
 
 import qualified HyLo.Formula as F
 import qualified HyLo.Signature.Simple as S
@@ -599,3 +609,19 @@ prop_read_Opaque f = f == (read . show $ f)
 
 prop_read_AtNomOpaque :: Formula HsOrd (At Nom Opaque) -> Bool
 prop_read_AtNomOpaque f = f == (read . show $ f)
+
+
+prop_ord_trichotomy_NomSymbol :: NomSymbol HsOrd -> NomSymbol HsOrd -> Bool
+prop_ord_trichotomy_NomSymbol = metap_trichotomy compare
+
+prop_ord_irreflexive_NomSymbol :: NomSymbol HsOrd ->  Bool
+prop_ord_irreflexive_NomSymbol = metap_irreflexive compare
+
+prop_ord_antisymmetric_NomSymbol :: NomSymbol HsOrd -> NomSymbol HsOrd -> Bool
+prop_ord_antisymmetric_NomSymbol = metap_antisymmetric compare
+
+prop_ord_transitive_NomSymbol :: NomSymbol HsOrd
+                              -> NomSymbol HsOrd
+                              -> NomSymbol HsOrd
+                              -> Property
+prop_ord_transitive_NomSymbol = metap_transitive compare
