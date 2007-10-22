@@ -257,7 +257,7 @@ removeSubsumed subsumed = do
 
 moveChecked :: IsOrdering cmp => [FullClause cmp (At Nom Opaque) ] -> Worker cmp ()
 moveChecked checked = do 
-                --        liftClauseSet $ CS.moveAllToCheckedClauses checked
+                   --     liftClauseSet $ CS.moveAllToCheckedClauses checked
                         log L_State $ concat ["Moved: ", show checked]    
     
 {----------------------------------------------------------------------}

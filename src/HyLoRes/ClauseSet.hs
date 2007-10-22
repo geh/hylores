@@ -323,7 +323,7 @@ oldestInClauses =
                  put cs{clauses = c'}
                  return cl
          else do Just (cl, c') <- return $! CCS.oldView (checkedClauses cs)
-                 put cs{clauses = c'}
+                 put cs{checkedClauses = c'}
                  return cl
 
 -------------------------------------------------------------------------------
