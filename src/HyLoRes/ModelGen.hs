@@ -28,7 +28,7 @@ import HyLoRes.Clause.FullClause  ( distFormula )
 import HyLoRes.Formula ( IsOrdering, Formula,
                          NomSymbol, RelSymbol, PropSymbol, NomId,
                          at, nom, prop, unHLR,
-                         replaceNom, isInputNom, inputNom, nomId )
+                         replaceNom, isSkolemNom, inputNom, nomId )
 
 type HerbrandModel cmp = H.HerbrandModel (NomSymbol  cmp)
                                          (PropSymbol cmp)
@@ -67,11 +67,11 @@ useInputNomFor :: IsOrdering cmp
                -> NomSymbol cmp
                -> NomCleaner cmp (Formula cmp f)
 useInputNomFor f i
-    | isInputNom i = return f
-    | otherwise    = do (next, m) <- get
-                        case Map.lookup i m of
-                          Nothing -> do let j = inputNom next
-                                        put (next+1, Map.insert i j m)
-                                        return $ replaceNom i j f
-                          --
-                          Just j  -> do return $ replaceNom i j f
+    | not $ isSkolemNom i = return f
+    | otherwise     = do (next, m) <- get
+                         case Map.lookup i m of
+                           Nothing -> do let j = inputNom next
+                                         put (next+1, Map.insert i j m)
+                                         return $ replaceNom i j f
+                           --
+                           Just j  -> do return $ replaceNom i j f

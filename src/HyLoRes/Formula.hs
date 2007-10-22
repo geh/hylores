@@ -30,7 +30,8 @@ module HyLoRes.Formula(
   NomSymbol, RelSymbol(..), PropSymbol(..), VarSymbol(..),
 
   -- nominals
-  NomId, inputNom, level, isInputNom, toNom, onInvToNom, nomId,
+  NomId, spyU, evalPoint, inputNom, toNom,
+  level, isSkolemNom, onInvToNom, nomId,
 
   -- relation symbols
   inv,
@@ -110,7 +111,7 @@ import HyLo.Signature ( HasSignature(..) )
 
 import Text.Read ( Read(..) )
 import qualified Text.ParserCombinators.ReadPrec as P ( lift )
-import           Text.ParserCombinators.ReadPrec      ( get, (+++) )
+import           Text.ParserCombinators.ReadPrec      ( get, choice, (+++) )
 import           Text.ParserCombinators.ReadP         ( string )
 
 -- =============================== Signature ============================ --
@@ -166,8 +167,10 @@ newtype NomId  = NomId Int deriving(Eq, Ord, Show, Num, Enum, Real, Integral,
                                     Arbitrary)
 
 data NomSymbol cmp where
-    Ni :: NomId -> NomSymbol cmp
-    Nc :: Level -> Formula cmp (At Nom (Diam f)) -> NomSymbol cmp
+    NspyU :: NomSymbol cmp
+    Neval :: NomSymbol cmp
+    Ni    :: NomId -> NomSymbol cmp
+    Nc    :: Level -> Formula cmp (At Nom (Diam f)) -> NomSymbol cmp
 
 instance IsOrdering cmp => Eq (NomSymbol cmp) where
     i == j = EQ == compare i j
@@ -178,25 +181,44 @@ instance IsOrdering cmp => Ord (NomSymbol cmp) where
     -- two nominals on the same level, the greatest must be the one whose
     -- associated formula is the greatest (this is to guarantee i > j iff
     -- tonom(@_i<r>A) > tonom(@_j<r>A))
+    -- NspyU and Neval are given a low precedence with no real good reason
+    compare  NspyU      NspyU     = EQ
+    compare  NspyU      _         = LT
+    --
+    compare  Neval      Neval     = EQ
+    compare  Neval      NspyU     = GT
+    compare  Neval      _         = LT
+    --
     compare (Ni id1)   (Ni id2)   = compare id1 id2
     compare (Ni _)     (Nc _ _)   = LT
-    compare (Nc _ _)   (Ni _)     = GT
+    compare (Ni _)      _         = GT
+    --
     compare (Nc l1 f1) (Nc l2 f2) = case compare l1 l2 of
                                         EQ  -> compareF f1 f2
                                         neq -> neq
+    compare (Nc _ _)    _         = GT
 
 instance Show (NomSymbol cmp) where
+    showsPrec _  NspyU          = showString "N_spy"
+    showsPrec _  Neval          = showString "N_eval"
     showsPrec _ (Ni (NomId i))  = showChar 'N' . shows i
     showsPrec _ (Nc l f)        = showString "N_{" . shows l . showString ", " .
                                   shows f . showChar '}'
 
 instance Read (NomSymbol cmp) where
-    readPrec = (do 'N' <- get; (Ni . NomId) `liftM` readPrec) +++
-               (do P.lift (string "N_{")
-                   l   <- readPrec; P.lift (string ", ")
-                   f   <- asAtDiamF =<< readPrec
-                   '}' <- get
-                   return $ Nc l f)
+    readPrec = choice [
+                   do P.lift (string "N_spy"); return NspyU,
+                   --
+                   do P.lift (string "N_eval"); return Neval,
+                   --
+                   do 'N' <- get; (Ni . NomId) `liftM` readPrec,
+                   --
+                   do P.lift (string "N_{")
+                      l   <- readPrec; P.lift (string ", ")
+                      f   <- asAtDiamF =<< readPrec
+                      '}' <- get
+                      return $ Nc l f
+               ]
 
 asAtDiamF :: Monad m
           => Formula cmp Opaque
@@ -207,18 +229,26 @@ asAtDiamF (F (NNF.Opaque f@(NNF.At _ (NNF.Diam _ _)))) =
 asAtDiamF  _ = fail "Not an AtNomDiam formula"
 
 
+spyU :: NomSymbol cmp
+spyU = NspyU
+
+evalPoint :: NomSymbol cmp
+evalPoint = Neval
+
 inputNom :: NomId -> NomSymbol cmp
 inputNom n = Ni n
 
-isInputNom :: NomSymbol cmp -> Bool
-isInputNom (Ni _) = True
-isInputNom  _     = False
+isSkolemNom :: NomSymbol cmp -> Bool
+isSkolemNom (Nc _ _) = True
+isSkolemNom  _      = False
 
 nomId :: NomSymbol cmp -> Maybe NomId
 nomId (Ni i) = Just i
 nomId _      = Nothing
 
 level :: NomSymbol cmp -> Level
+level NspyU    = 0
+level Neval    = 0
 level (Ni _)   = 0
 level (Nc l _) = l
 
@@ -228,8 +258,8 @@ toNom f = Nc (succ . level . symbol . label $ f) f
 onInvToNom :: NomSymbol cmp
            -> (forall f . Formula cmp (At Nom (Diam f)) -> r)
            -> Maybe r
-onInvToNom (Ni _)   _ = Nothing
 onInvToNom (Nc _ f) g = Just $ g f
+onInvToNom _        _ = Nothing
 
 
 -- ============================== Formula ================================== --
@@ -239,10 +269,9 @@ newtype Formula cmp f = F{unF :: NNF.Formula (NomSymbol  cmp)
                                              (RelSymbol  cmp)
                                              (VarSymbol  cmp)
                                              f}
-nnfAtFormula :: NomSymbol cmp
-             -> F.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar
+nnfAtFormula :: F.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar
              -> Formula cmp (At Nom Opaque)
-nnfAtFormula n = F . NNF.nnfAtFormula n . fromSimpleSig
+nnfAtFormula = F . NNF.nnfAtFormula evalPoint . fromSimpleSig
 
 fromSimpleSig :: F.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar
               -> F.Formula (NomSymbol  cmp)
@@ -571,8 +600,10 @@ instance Arbitrary (RelSymbol cmp) where
 
 instance Arbitrary (NomSymbol cmp) where
     arbitrary = sized arb
-        where arb 0 = liftM Ni arbitrary
-              arb n = oneof [liftM Ni arbitrary,
+        where arb 0 = oneof [return NspyU, return Neval, liftM Ni arbitrary]
+              arb n = oneof [return NspyU,
+                             return Neval,
+                             liftM Ni arbitrary,
                              resize (n `div` 2) $ do
                                 a <- arbitrary
                                 let at_f = a :: AtFormula cmp
@@ -581,8 +612,10 @@ instance Arbitrary (NomSymbol cmp) where
                                            atNom = \f -> mkNomC $ onSubf neg  f
                                            }
                             ]
-    coarbitrary (Ni i)   = variant 0 . coarbitrary i
-    coarbitrary (Nc _ f) = variant 1 . coarbitrary (onSubf opaque f)
+    coarbitrary NspyU    = variant 0 . coarbitrary ()
+    coarbitrary Neval    = variant 1 . coarbitrary ()
+    coarbitrary (Ni i)   = variant 2 . coarbitrary i
+    coarbitrary (Nc _ f) = variant 3 . coarbitrary (onSubf opaque f)
 
 
 mkNomC ::  forall cmp .

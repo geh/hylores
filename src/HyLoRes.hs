@@ -46,9 +46,7 @@ import Paths_hylores ( version )
 import HyLo.Formula.Lexer ( lexify )
 import HyLo.Formula.Parser ( parse )
 
-import HyLo.Signature ( HasSignature(getSignature),
-                        merge, emptySignature, nomSymbols )
-import qualified HyLo.Signature.Simple as S
+import HyLo.Signature ( HasSignature(getSignature), nomSymbols )
 
 import HyLoRes.Util ( commaSeparateHdr )
 
@@ -56,6 +54,7 @@ import HyLoRes.Clause ( Clause(isEmpty) )
 import HyLoRes.Clause.BasicClause  ( BasicClause, singletonClause )
 
 import HyLoRes.Formula ( IsOrdering, NomSymbol, nnfAtFormula, inputNom )
+import HyLoRes.Formula.AdmLPO ( AdmLPO )
 
 import HyLoRes.ModelGen ( HerbrandModel, inducedModel )
 
@@ -108,14 +107,6 @@ gpl_tag = unlines [
     "MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the",
     "GNU General Public License for more details."]
 
-unusedNom :: HasSignature a S.NomSymbol S.PropSymbol S.RelSymbol
-          => [a] -> NomSymbol cmp
-unusedNom = inputNom . (1 +) . toNomId . maxNom . allNoms
-    where allNoms = nomSymbols . foldr merge emptySignature . map getSignature
-          maxNom  = maybe 0 (unNomSym . snd) . Set.maxView
-          toNomId = fromInteger . toInteger
-          unNomSym (S.NomSymbol i) = i
-
 
 runWithParams :: CmdLineParams -> IO ()
 runWithParams clp =
@@ -124,8 +115,7 @@ runWithParams clp =
        --
        let fs = parse . lexify $ fstr
        --
-       let i = unusedNom fs
-       let inputClauses = map (singletonClause . nnfAtFormula i) fs
+       let inputClauses = map (singletonClause . nnfAtFormula) fs
        --
        fs `seq` do putStrLn "\nInput:"
                    putStr   $ commaSeparateHdr " { " inputClauses

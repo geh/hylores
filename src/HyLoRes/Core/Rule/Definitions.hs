@@ -50,7 +50,7 @@ import HyLoRes.Formula ( Formula, NomSymbol,
                          instanceFreeVar, replaceNom,
                          label, boundVar, subf, subfs, flatten,
                          symbol, relSym, inv,
-                         isInputNom, toNom, onInvToNom )
+                         isSkolemNom, toNom, onInvToNom )
 
 import HyLoRes.Formula.Util ( isTrivFalse )
 
@@ -424,7 +424,7 @@ par_rel_2             (mainF, c)   (sideF, d)      =
 parRelRule :: IsAdmOrdering cmp
            => Rule cmp (Binary (At Nom (Diam Nom)) (At Nom Nom))
 parRelRule = BinRule R_ParR
-                     (\(mainF,c) -> if isInputNom . targetNomR $ mainF
+                     (\(mainF,c) -> if not . isSkolemNom . targetNomR $ mainF
                                       then par_rel_2 (mainF, c)
                                       else par_rel_1 (mainF, c))
                      (\mainF -> clausesByNom (labelNom mainF) . atNomIdx)
