@@ -46,13 +46,12 @@ module HyLoRes.Formula(
   nnfAtFormula, fromSimpleSig,
   top, prop, nom, var, at, down, diamond, box, neg, takeConj, takeDisj,
   opaque,
-  instanceFreeVar, replaceNom,
+  instanceFreeVar, replaceNom, killNom,
 
   -- formula manipulation
   label, boundVar, subf, onSubf, subfs, relSym, symbol, unNNF,
 
   flatten,
-
 
   unHLR,
 
@@ -72,7 +71,9 @@ module HyLoRes.Formula(
   prop_ord_trichotomy_NomSymbol,
   prop_ord_irreflexive_NomSymbol,
   prop_ord_antisymmetric_NomSymbol,
-  prop_ord_transitive_NomSymbol
+  prop_ord_transitive_NomSymbol,
+  --
+  prop_killNom_kills
 )
 
 where
@@ -80,9 +81,11 @@ where
 import Test.QuickCheck ( Arbitrary(..), Gen, Property,
                          oneof, variant, sized, resize )
 
-import Control.Monad(liftM)
+import Control.Monad ( liftM )
 
-import Data.List ( sort )
+import Data.List  ( sort, foldl1' )
+import Data.Maybe ( mapMaybe )
+import qualified Data.Set as Set
 
 import HyLoRes.Util.Term ( Term(..), TermStruct(..) )
 import HyLoRes.Util.Ordering ( metap_trichotomy,
@@ -107,7 +110,7 @@ import HyLo.Formula.NNF.TypeLevel ( Top, Prop, Nom, SVar,
                                     Diam, Box, At, Down,
                                     Opaque )
 
-import HyLo.Signature ( HasSignature(..) )
+import HyLo.Signature ( HasSignature(..), nomSymbols, merge )
 
 import Text.Read ( Read(..) )
 import qualified Text.ParserCombinators.ReadPrec as P ( lift )
@@ -328,8 +331,13 @@ instance Read (NNF.Formula (NomSymbol  cmp)
 instance IsOrdering cmp
       => HasSignature (Formula cmp f) (NomSymbol  cmp)
                                       (PropSymbol cmp)
-                                      (RelSymbol  cmp)
-    where getSignature (F f) = getSignature f
+                                      (RelSymbol  cmp) where
+    getSignature (F f) = foldl1' merge (sig_f:sig_sk_noms)
+        where sig_f       = getSignature f
+              sig_sk_noms = mapMaybe skNomSig . Set.toList . nomSymbols $ sig_f
+              skNomSig (Nc _ f') = Just (getSignature f')
+              skNomSig _         = Nothing
+
 
 
 data AtFormulaCases f r = Cases{
@@ -463,6 +471,16 @@ replaceNom :: IsOrdering cmp
            -> Formula cmp f
            -> Formula cmp f
 replaceNom i i' (F f) = F (NNF.replaceNom i i' f)
+
+killNom :: IsOrdering cmp
+        => NomSymbol cmp
+        -> NomSymbol cmp
+        -> Formula cmp f
+        -> Formula cmp f
+killNom i i' (F f) = F (NNF.mapSig killIt id id id f)
+    where killIt  j | j == i = i'
+          killIt (Nc _ f')   = toNom (killNom i i' f')
+          killIt  j          = j
 
 class IsOrdering cmp where
     compareV   :: VarSymbol  cmp -> VarSymbol  cmp -> Ordering
@@ -658,3 +676,15 @@ prop_ord_transitive_NomSymbol :: NomSymbol HsOrd
                               -> NomSymbol HsOrd
                               -> Property
 prop_ord_transitive_NomSymbol = metap_transitive compare
+
+prop_killNom_kills :: NomSymbol HsOrd
+                   -> NomSymbol HsOrd
+                   -> Formula HsOrd Opaque
+                   -> Bool
+prop_killNom_kills i j f =  (not $ i `Set.member` noms_f)
+                             || (j `Set.member` noms_f'
+                                 && (i `Set.member` noms_j
+                                     || (not $ i `Set.member` noms_f')))
+    where noms_f  = nomSymbols . getSignature $ f
+          noms_f' = nomSymbols . getSignature $ killNom i j f
+          noms_j  = nomSymbols . getSignature $ nom j

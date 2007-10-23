@@ -46,7 +46,7 @@ where
 
 import HyLoRes.Core.Rule.Metadata ( RuleId(..) )
 
-import HyLoRes.Formula    ( IsOrdering, Formula, At, Nom, replaceNom, flatten )
+import HyLoRes.Formula    ( IsOrdering, Formula, At, Nom, killNom, flatten )
 import HyLoRes.Formula.NF ( fromNF )
 
 import HyLoRes.AdmOrdering ( IsAdmOrdering )
@@ -196,7 +196,9 @@ par_unit          (mainF, c)   (sideF, _)   = -- ({sideF,_} is singleton,
      --
      doPar_c = fromList [doPar (fromNF f) | f <- toFormulaList c]
      --
-     doPar = uncurry replaceNom (flatten sideF)
+     -- killNom will remove all traces of the nominal
+     -- (even those inside toNom will be replaced)
+     doPar = uncurry killNom (flatten sideF)
  in
      BR{consequentsB = [consequent],
         mainPremiseWasSubsumed = True,
