@@ -1,18 +1,10 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
-module HyLoRes.Formula.AdmLPO(AdmLPO,
-                              --
-                              prop_trichotomy,
-                              prop_irreflexive,
-                              prop_antisymmetric,
-                              prop_transitive,
-                              prop_admord_A2,
-                              prop_admord_A3,
-                              prop_admord_A4,
-                              prop_admord_A5)
+module HyLoRes.Formula.AdmLPO ( AdmLPO, unit_tests )
 
 where
 
 import Test.QuickCheck ( Property )
+import HyLo.Test       ( UnitTest, runTest )
 
 import qualified HyLo.Formula as F
 
@@ -151,3 +143,15 @@ prop_admord_A4 = metap_A4
 
 prop_admord_A5 :: Formula AdmLPO (Box Nom) -> Formula AdmLPO (Diam Nom) -> Bool
 prop_admord_A5 = metap_A5
+
+unit_tests :: UnitTest
+unit_tests = [
+    ("trichotomy",    runTest prop_trichotomy),
+    ("irreflexive",   runTest prop_irreflexive),
+    ("antisymmetric", runTest prop_antisymmetric),
+    ("transitive",    runTest prop_transitive),
+    ("adm ord A2",    runTest prop_admord_A2),
+    ("adm ord A3",    runTest prop_admord_A3),
+    ("adm ord A4",    runTest prop_admord_A4),
+    ("adm ord A5",    runTest prop_admord_A5)
+  ]

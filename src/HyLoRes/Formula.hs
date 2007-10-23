@@ -60,26 +60,15 @@ module HyLoRes.Formula(
 
   doCase, AtFormulaCases(..), defaultIs,
 
-  -- QuickCheck stuff
-  prop_read_PropSymbol,
-  prop_read_NomSymbol,
-  prop_read_RelSymbol,
-  prop_read_VarSymbol,
-  prop_read_Opaque,
-  prop_read_AtNomOpaque,
-  --
-  prop_ord_trichotomy_NomSymbol,
-  prop_ord_irreflexive_NomSymbol,
-  prop_ord_antisymmetric_NomSymbol,
-  prop_ord_transitive_NomSymbol,
-  --
-  prop_killNom_kills
+  -- Unit tests
+  unit_tests
 )
 
 where
 
 import Test.QuickCheck ( Arbitrary(..), Gen, Property,
                          oneof, variant, sized, resize )
+import HyLo.Test       ( UnitTest, runTest )
 
 import Control.Monad ( liftM )
 
@@ -688,3 +677,20 @@ prop_killNom_kills i j f =  (not $ i `Set.member` noms_f)
     where noms_f  = nomSymbols . getSignature $ f
           noms_f' = nomSymbols . getSignature $ killNom i j f
           noms_j  = nomSymbols . getSignature $ nom j
+
+unit_tests :: UnitTest
+unit_tests = [
+    ("read/show - PropSymbol",        runTest prop_read_PropSymbol),
+    ("read/show - NomSymbol",         runTest prop_read_NomSymbol),
+    ("read/show - RelSymbol",         runTest prop_read_RelSymbol),
+    ("read/show - VarSymbol",         runTest prop_read_VarSymbol),
+    ("read/show - F Opaque",          runTest prop_read_Opaque),
+    ("read/show - F (At Nom Opaque)", runTest prop_read_AtNomOpaque),
+    --
+    ("ord trichotomy    - NomSymbol", runTest prop_ord_trichotomy_NomSymbol),
+    ("ord irreflexive   - NomSymbol", runTest prop_ord_irreflexive_NomSymbol),
+    ("ord antisymmetric - NomSymbol", runTest prop_ord_antisymmetric_NomSymbol),
+    ("ord transitive    - NomSymbol", runTest prop_ord_transitive_NomSymbol),
+  --
+    ("killNom removes in to_nom",     runTest prop_killNom_kills)
+  ]

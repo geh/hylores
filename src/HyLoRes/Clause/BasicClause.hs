@@ -29,21 +29,13 @@ module HyLoRes.Clause.BasicClause(BasicClause,
                                   emptyClause, singletonClause,
                                   add, delete, union,
                                   fromList, mergeAllDiamonds,
-                                  -- QuickCheck testcases
-                                  prop_singletonTautGetTaut,
-                                  prop_singletonInvalidGetEmpty,
-                                  prop_addTautGetTaut,
-                                  prop_addTrivEqGetTaut,
-                                  prop_addInvalidGetSame,
-                                  prop_addNegationOfSomeGetTaut,
-                                  prop_union,
-                                  prop_read,
-                                  prop_mergeDiamonds,
-                                  prop_mergeAllDiamonds)
+                                  --
+                                  unit_tests)
 
 where
 
 import Test.QuickCheck ( Arbitrary(..) )
+import HyLo.Test       ( UnitTest, runTest )
 
 import Control.Monad ( liftM )
 import Control.Monad.Identity ( runIdentity )
@@ -329,6 +321,22 @@ prop_mergeDiamonds x = doCase (fromNF f) (defaultIs (const False)){
           comp = (opaque (formsAsDis x) ==) . opaque . subf . subf
 
 prop_mergeAllDiamonds :: [AtDiaForms] -> Bool
-prop_mergeAllDiamonds xs =  (mergeAllDiamonds . fromList . concatMap distrAtDia $ xs') == (fromList . map asFormula $ xs')
-    where xs' = nubBy (\a b -> prefNom a == prefNom b) (filter (not . null . forms) xs)
+prop_mergeAllDiamonds xs =
+                 (fromList . map asFormula $ xs') ==
+                   (mergeAllDiamonds . fromList . concatMap distrAtDia $ xs')
+    where xs' = nubBy (\a b -> prefNom a == prefNom b)
+                      (filter (not . null . forms) xs)
 
+unit_tests :: UnitTest
+unit_tests = [
+    ("singleton taut is taut",         runTest prop_singletonTautGetTaut),
+    ("singleton invalid is taut",      runTest prop_singletonInvalidGetEmpty),
+    ("add a taut, get a taut",         runTest prop_addTautGetTaut),
+    ("add a trivial eq, get a taut",   runTest prop_addTrivEqGetTaut),
+    ("add invalid, get the same",      runTest prop_addInvalidGetSame),
+    ("add negation of prev, get taut", runTest prop_addNegationOfSomeGetTaut),
+    ("union works",                    runTest prop_union),
+    ("read/show",                      runTest prop_read),
+    ("mergeDiamonds works",            runTest prop_mergeDiamonds),
+    ("mergeAllDiamonds workds",        runTest prop_mergeAllDiamonds)
+  ]

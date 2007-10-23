@@ -36,13 +36,12 @@ module HyLoRes.Clause.FullClause(FullClause, ClauseId, IFormula,
                                  --
                                  doCase, defaultIs, AtFormulaCases(..),
                                  --
-                                 prop_read_ClauseId,
-                                 prop_read_FullClause,
-                                 prop_selIsSelectable)
+                                 unit_tests)
 
 where
 
 import Test.QuickCheck ( Arbitrary(..), sized, elements )
+import HyLo.Test       ( UnitTest, runTest )
 
 import Data.List ( foldl' )
 import Data.Maybe( fromMaybe, isJust )
@@ -274,3 +273,10 @@ prop_read_FullClause cl = cl == (read . show $ cl)
 
 prop_selIsSelectable :: FullClause Adm4Test (At Nom Opaque) -> Bool
 prop_selIsSelectable cl = fromMaybe True (isSelectable <$> selectedFormula cl)
+
+unit_tests :: UnitTest
+unit_tests = [
+    ("read/show - ClauseId",           runTest prop_read_ClauseId),
+    ("read/show - FullClause",         runTest prop_read_FullClause),
+    ("selected formula is selectable", runTest prop_selIsSelectable)
+  ]

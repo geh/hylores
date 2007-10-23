@@ -27,14 +27,15 @@ USA.
 
 module HyLoRes.ClauseSet.Subsumption.SubsumptionTrie(
     SubsumptionTrie, empty, add, subsumes,
-    prop_containedClausesAreSubsumed, prop_subsumesIffSubclause)
+    unit_tests)
 
 where
 
 import Control.Monad(liftM, liftM2)
 import Data.List(sort, nub)
 
-import Test.QuickCheck(Arbitrary(..), Property, classify)
+import Test.QuickCheck ( Arbitrary(..), Property, classify )
+import HyLo.Test       ( UnitTest, runTest )
 
 import HyLoRes.Formula.Rep ( IFormula )
 import HyLoRes.Clause.FullClause( FullClause, toIFormulaList )
@@ -128,3 +129,9 @@ isSubListOrd (IFL (x:xs)) (IFL (y:ys)) = case compare x y of
                                            EQ -> isSubListOrd (IFL xs) (IFL ys)
                                            LT -> False
                                            GT -> isSubListOrd (IFL (x:xs)) (IFL ys)
+
+unit_tests :: UnitTest
+unit_tests = [
+   ("contained clauses are subsumed", runTest prop_containedClausesAreSubsumed),
+   ("subsumes iff subclause",         runTest prop_subsumesIffSubclause)
+  ]

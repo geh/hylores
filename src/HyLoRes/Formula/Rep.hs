@@ -44,8 +44,8 @@ module HyLoRes.Formula.Rep (
     -- for debugging
     buildFromList,
 
-    -- QuickCheck testcases
-    prop_indexesDontChange, prop_negPropsAreNeg, prop_negNomsAreNeg, prop_zeroNotAllowedAsVal
+    -- unit tests
+    unit_tests
 )
 
 where
@@ -58,6 +58,7 @@ import qualified Data.Map as Map(empty, lookup, size)
 import Control.Monad.State(State(..), liftM)
 
 import Test.QuickCheck ( Arbitrary )
+import HyLo.Test       ( UnitTest, runTest )
 
 import HyLoRes.Util( ($.), insertLookup )
 
@@ -138,3 +139,11 @@ prop_zeroNotAllowedAsVal fs = all (/= 0) (iFormulasFor fs)
 
 asAtOpaque :: Formula cmp (At Nom f) -> AtFormula cmp
 asAtOpaque = onSubf opaque
+
+unit_tests :: UnitTest
+unit_tests = [
+    ("indexes don't change", runTest prop_indexesDontChange),
+    ("neg props are neg",    runTest prop_negPropsAreNeg),
+    ("neg noms are neg",     runTest prop_negNomsAreNeg),
+    ("zero not allowed",     runTest prop_zeroNotAllowedAsVal)
+  ]

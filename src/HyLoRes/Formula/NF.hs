@@ -1,11 +1,12 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
 module HyLoRes.Formula.NF( AtFormulaNF, fromNF, nf,
                            --
-                           prop_orient_eq, prop_orient_neq )
+                           unit_tests )
 
 where
 
 import Test.QuickCheck ( Arbitrary(..), Gen )
+import HyLo.Test       ( UnitTest, runTest )
 
 import Text.Read ( Read(readPrec) )
 
@@ -80,3 +81,9 @@ prop_orient_neq i j = doCase f (defaultIs undefined){
                                    atNegNom = uncurry (>=) . flatten
                                }
     where f = fromNF . nf $ at i (neg $ nom j)
+
+unit_tests :: UnitTest
+unit_tests = [
+    ("eqs are oriented",  runTest prop_orient_eq),
+    ("neqs are oriented", runTest prop_orient_neq)
+  ]

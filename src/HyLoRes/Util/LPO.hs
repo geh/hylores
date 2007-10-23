@@ -28,42 +28,16 @@ USA.
 
 module HyLoRes.Util.LPO(lpo_gt_ref, lpo_gt_d, lpo_gt_4, lpo_5,
                         --
-                        prop_trichotomy_lpo_gt_ref,
-                        prop_irreflexive_lpo_gt_ref,
-                        prop_antisymmetric_lpo_gt_ref,
-                        prop_transitive_lpo_gt_ref,
-                        prop_subformula_lpo_gt_ref,
-                        prop_rewrite_ordering_lpo_gt_ref,
-                        --
-                        prop_trichotomy_lpo_gt_d,
-                        prop_irreflexive_lpo_gt_d,
-                        prop_antisymmetric_lpo_gt_d,
-                        prop_transitive_lpo_gt_d,
-                        prop_subformula_lpo_gt_d,
-                        prop_rewrite_ordering_lpo_gt_d,
-                        --
-                        prop_trichotomy_lpo_gt_4,
-                        prop_irreflexive_lpo_gt_4,
-                        prop_antisymmetric_lpo_gt_4,
-                        prop_transitive_lpo_gt_4,
-                        prop_subformula_lpo_gt_4,
-                        prop_rewrite_ordering_lpo_gt_4,
-                        --
-                        prop_trichotomy_lpo_5,
-                        prop_irreflexive_lpo_5,
-                        prop_antisymmetric_lpo_5,
-                        prop_transitive_lpo_5,
-                        prop_subformula_lpo_5,
-                        prop_rewrite_ordering_lpo_5,
-                        prop_same_ordering_lpo_5)
+                        unit_tests)
 
 where
 
-import Test.QuickCheck(Property)
+import Test.QuickCheck ( Property )
+import HyLo.Test       ( UnitTest, runTest )
 
-import Prelude hiding(lex)
+import Prelude hiding ( lex )
 
-import HyLoRes.Util.Term(asTerm, sym, subT)
+import HyLoRes.Util.Term     ( asTerm, sym, subT )
 import HyLoRes.Util.Ordering
 
 
@@ -176,8 +150,9 @@ lpo_5 t1 t2 = asTerm t1 `lpo` asTerm t2
 prop_trichotomy_lpo_gt_ref :: TestTerm -> TestTerm -> Bool
 prop_trichotomy_lpo_gt_ref = metap_trichotomy_gt lpo_gt_ref
 
-prop_irreflexive_lpo_gt_ref :: TestTerm -> Bool
-prop_irreflexive_lpo_gt_ref = metap_irreflexive_gt lpo_gt_ref
+-- runs too slow!!
+-- prop_irreflexive_lpo_gt_ref :: TestTerm -> Bool
+-- prop_irreflexive_lpo_gt_ref = metap_irreflexive_gt lpo_gt_ref
 
 prop_antisymmetric_lpo_gt_ref :: TestTerm -> TestTerm -> Bool
 prop_antisymmetric_lpo_gt_ref = metap_antisymmetric_gt lpo_gt_ref
@@ -188,8 +163,9 @@ prop_transitive_lpo_gt_ref = metap_transitive_gt lpo_gt_ref
 prop_subformula_lpo_gt_ref :: TestTerm -> Bool
 prop_subformula_lpo_gt_ref = metap_subformula_gt lpo_gt_ref
 
-prop_rewrite_ordering_lpo_gt_ref :: Int -> TestTerm -> TestTerm -> TestTerm -> Bool
-prop_rewrite_ordering_lpo_gt_ref = metap_rewrite_ordering lpo_gt_ref
+-- runs too slow!
+-- prop_rewrite_ordering_lpo_gt_ref :: Int -> TestTerm -> TestTerm -> TestTerm -> Bool
+-- prop_rewrite_ordering_lpo_gt_ref = metap_rewrite_ordering lpo_gt_ref
 
 --
 
@@ -253,3 +229,36 @@ prop_rewrite_ordering_lpo_5 = metap_rewrite_ordering lpo_5
 
 prop_same_ordering_lpo_5 :: TestTerm -> TestTerm ->Bool
 prop_same_ordering_lpo_5 = metap_same_ordering lpo_gt_ref lpo_5
+
+
+unit_tests :: UnitTest
+unit_tests = [
+    ("trichotomy      - lpo gt ref", runTest prop_trichotomy_lpo_gt_ref),
+--    ("irreflexive     - lpo gt ref", runTest prop_irreflexive_lpo_gt_ref),
+    ("antisymmetric   - lpo gt ref", runTest prop_antisymmetric_lpo_gt_ref),
+    ("transitive      - lpo gt ref", runTest prop_transitive_lpo_gt_ref),
+    ("subformula prop - lpo gt ref", runTest prop_subformula_lpo_gt_ref),
+--   ("rewrite ord     - lpo gt ref", runTest prop_rewrite_ordering_lpo_gt_ref),
+    --
+    ("trichotomy      - lpo gt d", runTest prop_trichotomy_lpo_gt_d),
+    ("irreflexive     - lpo gt d", runTest prop_irreflexive_lpo_gt_d),
+    ("antisymmetric   - lpo gt d", runTest prop_antisymmetric_lpo_gt_d),
+    ("transitive      - lpo gt d", runTest prop_transitive_lpo_gt_d),
+    ("subformula prop - lpo gt d", runTest prop_subformula_lpo_gt_d),
+    ("rewrite ord     - lpo gt d", runTest prop_rewrite_ordering_lpo_gt_d),
+    --
+    ("trichotomy      - lpo gt 4", runTest prop_trichotomy_lpo_gt_4),
+    ("irreflexive     - lpo gt 4", runTest prop_irreflexive_lpo_gt_4),
+    ("antisymmetric   - lpo gt 4", runTest prop_antisymmetric_lpo_gt_4),
+    ("transitive      - lpo gt 4", runTest prop_transitive_lpo_gt_4),
+    ("subformula prop - lpo gt 4", runTest prop_subformula_lpo_gt_4),
+    ("rewrite ord- lpo gt 4", runTest prop_rewrite_ordering_lpo_gt_4),
+    --
+    ("trichotomy      - lpo 5", runTest prop_trichotomy_lpo_5),
+    ("irreflexive     - lpo 5", runTest prop_irreflexive_lpo_5),
+    ("antisymmetric   - lpo 5", runTest prop_antisymmetric_lpo_5),
+    ("transitive      - lpo 5", runTest prop_transitive_lpo_5),
+    ("subformula prop - lpo 5", runTest prop_subformula_lpo_5),
+    ("rewrite ord     - lpo 5", runTest prop_rewrite_ordering_lpo_5),
+    ("as ref impl     - lpo 5", runTest prop_same_ordering_lpo_5)
+  ]

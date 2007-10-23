@@ -38,11 +38,12 @@ module HyLoRes.ClauseSet.Clauses(
     -- observers
     isEmpty, size, containsClause,
 
-    -- QuickCheck tests
-    prop_sameAsRefImpl
+    -- unit tests
+    unit_tests
 ) where
 
 import Test.QuickCheck ( Arbitrary(..), sized, elements, oneof, variant )
+import HyLo.Test       ( UnitTest, runTest )
 
 import Control.Monad(when, guard, liftM)
 import Control.Monad.State(State, runState, get, put, gets, modify)
@@ -257,9 +258,13 @@ formulaDepth  f         = composeFold 0 max formulaDepth f
 -- QuickCheck stuff
 -----------------------------------------------------
 
+unit_tests :: UnitTest
+unit_tests = [("behaves like ref impl", runTest prop_sameAsRefImpl)]
+
 prop_sameAsRefImpl :: RandomComplexityStr -> [TestAction Adm4Test] -> Bool
 prop_sameAsRefImpl rcs actions = resultsCCS == resultsL &&
-                                 sort (asFullClauseList ccs) == sort (asFullClauseListL ref)
+                                 sort (asFullClauseList ccs) ==
+                                 sort (asFullClauseListL ref)
     where compl       = unRCS rcs
           (resultsCCS, ccs) = runActions action  actions (newSet compl)
           (resultsL,   ref) = runActions actionL actions (newSetL compl)
@@ -378,3 +383,4 @@ actionL OldView    = runView oldViewL       >>= return . V
 actionL (Remove i) = modify (removeByIdL i) >>  return Void
 actionL IsEmpty    = gets isEmptyL          >>= return . B
 actionL Size       = gets sizeL             >>= return . I
+
