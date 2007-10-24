@@ -35,6 +35,7 @@ module HyLoRes.Statistics(
 
     recordGivenClause, recordNewClauseRep,
     recordFiredRule, recordSubsumedPremise,
+    recordLateSubsumedClause,
 
     showAllMetrics, logInspectionMetrics,
 
@@ -43,7 +44,7 @@ module HyLoRes.Statistics(
     Metric, UniqueMetric,
     rawClausesGenerated, nonFwSubsumedClausesGenerated,
     premisesSubsumedByConsequents, ruleApplicationCount,
-    averageGivenClauseSize
+    averageGivenClauseSize, lateSubsumedClauses
 
 ) where
 
@@ -157,6 +158,9 @@ recordFiredRule rule cls = updateMetrics (recordFiredRuleM rule cls)
 recordSubsumedPremise :: MonadStatistics m => m ()
 recordSubsumedPremise = updateMetrics recordSubsumedPremiseM
 
+recordLateSubsumedClause :: MonadStatistics m => Int -> m ()
+recordLateSubsumedClause n = updateMetrics (recordLateSubsumedClauseM n)
+
 recordNewClauseRep :: MonadStatistics m => ClauseId -> m ()
 recordNewClauseRep nextId  = updateMetrics (recordNewClauseRepM nextId)
 
@@ -199,6 +203,9 @@ data Metric = CG  (IORef Int)
             | SP  (IORef Int)
                   -- Number of premises that were subsumed by their consequents
                   --
+            | LS  (IORef Int)
+                  -- Number of Clauses subsumed already processed
+                  --
             | RC  (IOUArray RuleId Int)
                   -- Rule application count
                   --
@@ -225,6 +232,10 @@ showMetric (CG' x) =
 showMetric (SP  x) =
     do n <- readIORef x
        return $ concat ["Premises subsumed by their consequents: ", show n]
+
+showMetric (LS  x) =
+    do n <- readIORef x
+       return $ concat ["Late Subsumed Clauses: ", show n]
 
 showMetric (GS  s c) =
     do (a,b) <- (,) <$> (readIORef s) <*> (readIORef c)
@@ -263,6 +274,10 @@ recordSubsumedPremiseM :: Metric -> IO ()
 recordSubsumedPremiseM (SP x) = modifyIORef' x (1+)
 recordSubsumedPremiseM  _     = return ()
 
+recordLateSubsumedClauseM :: Int -> Metric -> IO ()
+recordLateSubsumedClauseM n (LS x) = modifyIORef' x (n+)
+recordLateSubsumedClauseM  _ _     = return ()
+
 ratio :: Int -> Int -> Float
 ratio x y = (fromIntegral x) / (fromIntegral y)
 
@@ -279,6 +294,9 @@ nonFwSubsumedClausesGenerated = mkUnique . liftM CG' $ newIORef 0
 
 premisesSubsumedByConsequents :: IO UniqueMetric
 premisesSubsumedByConsequents = mkUnique . liftM SP $ newIORef 0
+
+lateSubsumedClauses :: IO UniqueMetric
+lateSubsumedClauses = mkUnique . liftM LS $ newIORef 0
 
 ruleApplicationCount :: IO UniqueMetric
 ruleApplicationCount = mkUnique . liftM RC $ newArray (minBound, maxBound) 0

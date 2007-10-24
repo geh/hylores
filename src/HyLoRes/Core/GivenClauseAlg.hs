@@ -254,6 +254,7 @@ removeSubsumed :: IsOrdering cmp => [FullClause cmp (At Nom Opaque) ] -> Worker 
 removeSubsumed subsumed = do 
                             count <- liftClauseSet $ CS.removeAllFromClauses subsumed
                             liftClauseSet $ CS.removeAllFromInUse subsumed
+                            Stats.recordLateSubsumedClause ((length subsumed) - count)
                             log L_State $ concat ["Subsumed from Clauses: ", show count]
                             logSubsumptions subsumed
                             return count
@@ -292,7 +293,7 @@ solve =
             oldSize <- liftClauseSet CS.getClausesSize
             log L_Comm $ concat ["Old Size : ", show oldSize] 
             removeSubsumed subsumed
-            moveChecked checked
+            --moveChecked checked
             
             --
             unsat <- workerInnerLoop 0

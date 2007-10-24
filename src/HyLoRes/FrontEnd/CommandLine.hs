@@ -60,7 +60,8 @@ import HyLoRes.Statistics ( StatsValues, mkStatsValues,
                             nonFwSubsumedClausesGenerated,
                             premisesSubsumedByConsequents,
                             ruleApplicationCount,
-                            averageGivenClauseSize )
+                            averageGivenClauseSize,
+                            lateSubsumedClauses )
 
 data CmdLineParams = CLP {
            showHelp      :: Bool,
@@ -152,6 +153,7 @@ options =
            "  r = number of rules applied",
            "  a = average number of formulas in the given",
            "      clause",
+           "  l = late subsumed clauses",
            "",
            "The default is `" ++ statsStr defaultParams ++ "'",
            ""]),
@@ -252,7 +254,7 @@ defaultParams = CLP {showHelp      = False,
                      selFuncStr    = "dboan",
                      maxtimeout    = 0,
                      workerCount   = 1,
-                     statsStr      = "rgG:0:ac"}
+                     statsStr      = "rgGl:0:ac"}
 
 
 getCmdLineParams :: IO (Either ParsingErrMsg CmdLineParams)
@@ -301,7 +303,8 @@ metrics = [('g', rawClausesGenerated),
            ('G', nonFwSubsumedClausesGenerated),
            ('c', premisesSubsumedByConsequents),
            ('r', ruleApplicationCount),
-           ('a', averageGivenClauseSize)]
+           ('a', averageGivenClauseSize),
+           ('l', lateSubsumedClauses)]
 
 parseStats :: String -> Maybe (String, Maybe (Int, String))
 parseStats s
