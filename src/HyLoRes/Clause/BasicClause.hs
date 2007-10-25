@@ -55,8 +55,8 @@ import Text.Read( Read(readPrec) )
 
 import HyLoRes.Util.Classify ( classifyListBy, criteria2 )
 
-import HyLoRes.Formula ( Formula, At, Nom, Diam, Disj, Top, Opaque,
-                         NomSymbol, PropSymbol, RelSymbol, IsOrdering,
+import HyLoRes.Formula ( Formula, At, Nom, Diam, Disj, Top, Opaque, IsOrdering,
+                         NomSymbol, PropSymbol, RelSymbol, VarSymbol,
                          at, top, nom, inputNom, prop, neg, diamond, takeDisj,
                          opaque,
                          subf, onSubf, label, relSym,
@@ -71,6 +71,7 @@ import HyLoRes.Clause ( Clause(..) )
 import HyLoRes.Test.AdmOrdering ( Adm4Test )
 
 import HyLo.Signature ( HasSignature(..), emptySignature, merge )
+import HyLo.Model     ( ModelsRel(..) )
 
 data BasicClause cmp = TrivTaut
                      | BC (Set (AtFormulaNF cmp))
@@ -118,6 +119,17 @@ instance IsOrdering cmp
                                         (PropSymbol cmp)
                                         (RelSymbol  cmp) where
     getSignature = foldr merge emptySignature . map getSignature . toFormulaList
+
+instance (IsOrdering cmp, ModelsRel m (AtFormulaNF cmp) (NomSymbol  cmp)
+                                                        (PropSymbol cmp)
+                                                        (RelSymbol  cmp)
+                                                        (VarSymbol  cmp))
+      => ModelsRel m (BasicClause cmp) (NomSymbol  cmp)
+                                       (PropSymbol cmp)
+                                       (RelSymbol  cmp)
+                                       (VarSymbol  cmp) where
+    m |= cl = or [m |= f | f <- toFormulaList cl]
+
 
 emptyClause :: BasicClause cmp
 emptyClause   = BC Set.empty

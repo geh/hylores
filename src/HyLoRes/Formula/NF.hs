@@ -1,4 +1,4 @@
-{-# OPTIONS_GHC -fglasgow-exts #-}
+{-# OPTIONS_GHC -fglasgow-exts -fallow-undecidable-instances #-}
 module HyLoRes.Formula.NF( AtFormulaNF, fromNF, nf,
                            --
                            unit_tests )
@@ -11,9 +11,10 @@ import HyLo.Test       ( UnitTest, runTest )
 import Text.Read ( Read(readPrec) )
 
 import HyLo.Signature ( HasSignature (..) )
+import HyLo.Model     ( ModelsRel(..) )
 
 import HyLoRes.Formula ( Formula, At, Nom, Neg, Opaque,
-                         NomSymbol, PropSymbol, RelSymbol,
+                         NomSymbol, PropSymbol, RelSymbol, VarSymbol,
                          onSubf, opaque, at, nom , neg, flatten,
                          doCase, defaultIs, AtFormulaCases(..),
                          IsOrdering, HsOrd )
@@ -59,6 +60,17 @@ instance IsOrdering cmp
                                         (PropSymbol cmp)
                                         (RelSymbol  cmp) where
     getSignature (NF f) = getSignature f
+
+instance (ModelsRel m (Formula cmp (At Nom Opaque)) (NomSymbol  cmp)
+                                                    (PropSymbol cmp)
+                                                    (RelSymbol  cmp)
+                                                    (VarSymbol  cmp))
+      => ModelsRel m (AtFormulaNF cmp) (NomSymbol cmp)
+                                       (PropSymbol cmp)
+                                       (RelSymbol  cmp)
+                                       (VarSymbol  cmp) where
+    m |= (NF f) = m |= f
+
 
 -- ---------------------------
 -- QuickCheck stuff

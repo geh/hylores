@@ -1,4 +1,4 @@
-{-# OPTIONS_GHC -fglasgow-exts #-}
+{-# OPTIONS_GHC -fglasgow-exts -fallow-undecidable-instances #-}
 ----------------------------------------------------
 --                                                --
 -- HyLoRes.Clause.FullClause.hs:                  --
@@ -57,7 +57,7 @@ import Control.Applicative ( (<$>) )
 import HyLoRes.Util( compareUsing, showListWith )
 
 import HyLoRes.Formula( Formula, IsOrdering, At, Nom, Box, Opaque,
-                        NomSymbol, PropSymbol, RelSymbol,
+                        NomSymbol, PropSymbol, RelSymbol, VarSymbol,
                         onSubf, opaque,
                         AtFormulaCases(..), defaultIs )
 import qualified HyLoRes.Formula as F ( doCase )
@@ -76,6 +76,7 @@ import HyLoRes.Formula.Rep ( IFormula, FormRep, getIndex, insertInRep, emptyFR )
 import HyLoRes.Test.AdmOrdering ( Adm4Test )
 
 import HyLo.Signature ( HasSignature(..), nomSymbols )
+import HyLo.Model     ( ModelsRel(..) )
 
 data FullClause cmp dist = FullClause {clauseId       :: ClauseId,
                                        distFormula    :: Formula cmp dist,
@@ -175,6 +176,16 @@ instance IsOrdering cmp
                                          (PropSymbol cmp)
                                          (RelSymbol  cmp) where
     getSignature = getSignature . toBasicClause
+
+instance (IsOrdering cmp, ModelsRel m (BasicClause cmp) (NomSymbol  cmp)
+                                                        (PropSymbol cmp)
+                                                        (RelSymbol  cmp)
+                                                        (VarSymbol  cmp))
+      => ModelsRel m (FullClause cmp f) (NomSymbol cmp)
+                                        (PropSymbol cmp)
+                                        (RelSymbol  cmp)
+                                        (VarSymbol  cmp) where
+    m |= cl = m |= toBasicClause cl
 
 makeFullClause :: IsOrdering cmp => FormRep cmp
                                  -> SelFunc cmp

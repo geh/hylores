@@ -100,6 +100,7 @@ import HyLo.Formula.NNF.TypeLevel ( Top, Prop, Nom, SVar,
                                     Opaque )
 
 import HyLo.Signature ( HasSignature(..), nomSymbols, merge )
+import HyLo.Model     ( ModelsRel(..) )
 
 import Text.Read ( Read(..) )
 import qualified Text.ParserCombinators.ReadPrec as P ( lift )
@@ -374,6 +375,21 @@ doCase (F f) cases =
         NNF.atDownF   = atDownF   cases . onSubf (onSubf opaque) . F
     }
 
+instance ModelsRel m
+                  (NNF.Formula (NomSymbol  cmp)
+                               (PropSymbol cmp)
+                               (RelSymbol  cmp)
+                               (VarSymbol  cmp)
+                               f)
+                  (NomSymbol  cmp)
+                  (PropSymbol cmp)
+                  (RelSymbol  cmp)
+                  (VarSymbol  cmp)
+      => ModelsRel m (Formula cmp f) (NomSymbol  cmp)
+                                     (PropSymbol cmp)
+                                     (RelSymbol  cmp)
+                                     (VarSymbol  cmp) where
+    m |= (F f) = m |= f
 
 instance HasLabel (NNF.Formula (NomSymbol  cmp)
                                (PropSymbol cmp)
