@@ -99,7 +99,7 @@ import HyLo.Formula.NNF.TypeLevel ( Top, Prop, Nom, SVar,
                                     Diam, Box, At, Down,
                                     Opaque )
 
-import HyLo.Signature ( HasSignature(..), nomSymbols, merge )
+import HyLo.Signature ( HasSignature(..), nomSymbols, merge, IsRelSym(..) )
 import HyLo.Model     ( ModelsRel(..) )
 
 import Text.Read ( Read(..) )
@@ -152,6 +152,8 @@ instance Read (RelSymbol cmp) where
     readPrec = (do 'R' <- get; Rel `liftM` readPrec) +++
                (do '-' <- get; Rel r <- readPrec; return $ RelInv r)
 
+instance IsOrdering cmp => IsRelSym (RelSymbol cmp) where
+    invRel = Just . inv
 
 {- Nominals are split in "Input-Nominals" (N_i) and "Calculus-Nominals" (N_c) -}
 

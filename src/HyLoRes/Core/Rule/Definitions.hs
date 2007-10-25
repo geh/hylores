@@ -36,17 +36,24 @@ module HyLoRes.Core.Rule.Definitions (
     --
     parPropRule, parNegPropRule,
     parBoxRule, parRelRule,
-    parEqRule, parNeqRule
+    parEqRule, parNeqRule,
+    --
+    unit_tests
 )
 
 where
 
+import Test.QuickCheck ( Property, forAll, (==>), classify )
+import HyLo.Test       ( UnitTest, runTest, runTestWith,
+                         Config(..), defaultConfig )
+import HyLoRes.Test.AdmOrdering ( Adm4Test )
+
 import HyLoRes.AdmOrdering ( IsAdmOrdering )
 
-import HyLoRes.Formula ( Formula, NomSymbol,
+import HyLoRes.Formula ( Formula, NomSymbol, RelSymbol,
                          At, Nom, Prop, Neg, Diam, Disj, Conj, Box, Down,
                          Opaque,
-                         at, nom, neg, diamond, opaque, onSubf,
+                         at, nom, neg, diamond, opaque, onSubf, box,
                          instanceFreeVar, replaceNom,
                          label, boundVar, subf, subfs, flatten,
                          symbol, relSym, inv,
@@ -54,8 +61,8 @@ import HyLoRes.Formula ( Formula, NomSymbol,
 
 import HyLoRes.Formula.Util ( isTrivFalse )
 
-import HyLoRes.Clause  ( Clause(isEmpty, subsetEq, contains) )
-import HyLoRes.Clause.BasicClause ( union, add, fromList )
+import HyLoRes.Clause             ( Clause(isEmpty, subsetEq, contains) )
+import HyLoRes.Clause.BasicClause ( BasicClause, union, add, fromList )
 import HyLoRes.Clause.FullClause  ( FullClause, distFormula )
 
 import HyLoRes.ClauseSet.InUse ( InUseClauseSet,
@@ -68,6 +75,8 @@ import HyLoRes.ClauseSet.InUse ( InUseClauseSet,
 import HyLoRes.Core.Rule.Base
 import HyLoRes.Core.Rule.Metadata ( RuleId(..) )
 
+import HyLo.Model     ( (|=), modelFor, valuationFor, worldOf )
+import HyLo.Signature ( getSignature )
 
 labelNom :: Formula cmp (At Nom f) -> NomSymbol cmp
 labelNom = symbol . label
@@ -429,3 +438,439 @@ parRelRule = BinRule R_ParR
                                       else par_rel_1 (mainF, c))
                      (\mainF -> clausesByNom (labelNom mainF) . atNomIdx)
                      (\sideF -> clausesByNom (labelNom sideF) . atDiaNomIdx)
+
+
+-- --------------------
+-- QuickCheck stuff
+-- --------------------
+
+prop_isSound_resP  :: NomSymbol Adm4Test
+                   -> Formula Adm4Test Prop
+                   -> BasicClause Adm4Test
+                   -> BasicClause Adm4Test
+                   -> Property
+prop_isSound_resP i p c d = testSoundnessBin main side (runB resPropRule)
+    where main = (at i $ neg p, c)
+          side = (at i p, d)
+
+prop_subsIsSound_resP :: NomSymbol Adm4Test
+                      -> Formula Adm4Test Prop
+                      -> BasicClause Adm4Test
+                      -> BasicClause Adm4Test
+                      -> Property
+prop_subsIsSound_resP i p c d = testSubsBin main side (runB resPropRule)
+    where main = (at i $ neg p, c)
+          side = (at i p, d)
+
+prop_emptyness_resP :: NomSymbol Adm4Test
+                    -> Formula Adm4Test Prop
+                    -> BasicClause Adm4Test
+                    -> BasicClause Adm4Test
+                    -> Bool
+prop_emptyness_resP i p c d = testEmptynessBin main side (runB resPropRule)
+    where main = (at i $ neg p, c)
+          side = (at i p, d)
+
+
+prop_isSound_resB :: NomSymbol Adm4Test
+                  -> RelSymbol Adm4Test
+                  -> Formula Adm4Test Opaque
+                  -> BasicClause Adm4Test
+                  -> BasicClause Adm4Test
+                  -> Property
+prop_isSound_resB i r f c d = testSoundnessBin main side (runB resBoxRule)
+    where main = (at i $ box r f, c)
+          side = (at i $ diamond r (neg f), d)
+
+prop_subsIsSound_resB :: NomSymbol Adm4Test
+                      -> RelSymbol Adm4Test
+                      -> Formula Adm4Test Opaque
+                      -> BasicClause Adm4Test
+                      -> BasicClause Adm4Test
+                      -> Property
+prop_subsIsSound_resB i r f c d = testSubsBin main side (runB resBoxRule)
+    where main = (at i $ box r f, c)
+          side = (at i $ diamond r (neg f), d)
+
+
+prop_emptyness_resB :: NomSymbol Adm4Test
+                    -> RelSymbol Adm4Test
+                    -> Formula Adm4Test Opaque
+                    -> BasicClause Adm4Test
+                    -> BasicClause Adm4Test
+                    -> Bool
+prop_emptyness_resB i r f c d = testEmptynessBin main side (runB resBoxRule)
+    where main = (at i $ box r f, c)
+          side = (at i $ diamond r (neg f), d)
+
+
+prop_isSound_box :: NomSymbol Adm4Test
+                 -> RelSymbol Adm4Test
+                 -> (Formula Adm4Test Opaque, BasicClause Adm4Test)
+                 -> (Formula Adm4Test Nom, BasicClause Adm4Test)
+                 -> Property
+prop_isSound_box i r (a,c) (j,d) = testSoundnessBin main side (runB boxRule)
+    where main = (at i $ box r a, c)
+          side = (at i $ diamond r j, d)
+
+prop_subsIsSound_box :: NomSymbol Adm4Test
+                     -> RelSymbol Adm4Test
+                     -> (Formula Adm4Test Opaque, BasicClause Adm4Test)
+                     -> (Formula Adm4Test Nom, BasicClause Adm4Test)
+                     -> Property
+prop_subsIsSound_box i r (a,c) (j,d) = testSubsBin main side (runB boxRule)
+    where main = (at i $ box r a, c)
+          side = (at i $ diamond r j, d)
+
+prop_emptyness_box :: NomSymbol Adm4Test
+                   -> RelSymbol Adm4Test
+                   -> (Formula Adm4Test Opaque, BasicClause Adm4Test)
+                   -> (Formula Adm4Test Nom, BasicClause Adm4Test)
+                   -> Bool
+prop_emptyness_box i r (a,c) (j,d) = testEmptynessBin main side (runB boxRule)
+    where main = (at i $ box r a, c)
+          side = (at i $ diamond r j, d)
+
+
+prop_isSound_boxX :: NomSymbol Adm4Test
+                  -> RelSymbol Adm4Test
+                  -> (Formula Adm4Test Opaque, BasicClause Adm4Test)
+                  -> (Formula Adm4Test Nom, BasicClause Adm4Test)
+                  -> Property
+prop_isSound_boxX i r (a,c) (j,d) = testSoundnessBin main side (runB boxXRule)
+    where main = (at i $ box r a, c)
+          side = (at i $ diamond (inv r) j, d)
+
+prop_subsIsSound_boxX :: NomSymbol Adm4Test
+                      -> RelSymbol Adm4Test
+                      -> (Formula Adm4Test Opaque, BasicClause Adm4Test)
+                      -> (Formula Adm4Test Nom, BasicClause Adm4Test)
+                      -> Property
+prop_subsIsSound_boxX i r (a,c) (j,d) = testSubsBin main side (runB boxXRule)
+    where main = (at i $ box r a, c)
+          side = (at i $ diamond (inv r) j, d)
+
+prop_emptyness_boxX :: NomSymbol Adm4Test
+                    -> RelSymbol Adm4Test
+                    -> (Formula Adm4Test Opaque, BasicClause Adm4Test)
+                    -> (Formula Adm4Test Nom, BasicClause Adm4Test)
+                    -> Bool
+prop_emptyness_boxX i r (a,c) (j,d) = testEmptynessBin main side (runB boxXRule)
+    where main = (at i $ box r a, c)
+          side = (at i $ diamond (inv r) j, d)
+
+prop_emptyness_dia :: Formula Adm4Test (At Nom (Diam Opaque))
+                   -> BasicClause Adm4Test
+                   -> Bool
+prop_emptyness_dia f c = testEmptynessUna (f,c) (runU diaRule)
+
+
+prop_isSound_down :: Formula Adm4Test (At Nom (Down Opaque))
+                  -> BasicClause Adm4Test
+                  -> Property
+prop_isSound_down f c = testSoundnessUna (f,c) (runU downRule)
+
+prop_emptyness_down :: Formula Adm4Test (At Nom (Down Opaque))
+                    -> BasicClause Adm4Test
+                    -> Bool
+prop_emptyness_down f c = testEmptynessUna (f,c) (runU downRule)
+
+
+prop_isSound_conj :: Formula Adm4Test (At Nom Conj)
+                  -> BasicClause Adm4Test
+                  -> Property
+prop_isSound_conj f c = testSoundnessUna (f,c) (runU conjRule)
+
+prop_emptyness_conj :: Formula Adm4Test (At Nom Conj)
+                    -> BasicClause Adm4Test
+                    -> Bool
+prop_emptyness_conj f c = testEmptynessUna (f,c) (runU conjRule)
+
+
+prop_isSound_disj :: Formula Adm4Test (At Nom Disj)
+                  -> BasicClause Adm4Test
+                  -> Property
+prop_isSound_disj f c = testSoundnessUna (f,c) (runU disjRule)
+
+prop_emptyness_disj :: Formula Adm4Test (At Nom Disj)
+                    -> BasicClause Adm4Test
+                    -> Bool
+prop_emptyness_disj f c = testEmptynessUna (f,c) (runU disjRule)
+
+
+prop_isSound_parP :: NomSymbol Adm4Test
+                  -> (Formula Adm4Test Prop, BasicClause Adm4Test)
+                  -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                  -> Property
+prop_isSound_parP i (p,c) (j,d) = testSoundnessBin main side (runB parPropRule)
+    where main = (at i p, c)
+          side = (at i j, fromList d)
+
+prop_subsIsSound_parP :: NomSymbol Adm4Test
+                      -> (Formula Adm4Test Prop, BasicClause Adm4Test)
+                      -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                      -> Property
+prop_subsIsSound_parP i (p,c) (j,d) = testSubsBin main side (runB parPropRule)
+    where main = (at i p, c)
+          side = (at i j, fromList d)
+
+prop_emptyness_parP :: NomSymbol Adm4Test
+                    -> (Formula Adm4Test Prop, BasicClause Adm4Test)
+                    -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                    -> Bool
+prop_emptyness_parP i (p,c) (j,d) = testEmptynessBin m s (runB parPropRule)
+    where m = (at i p, c)
+          s = (at i j, fromList d)
+
+
+prop_isSound_parNP :: NomSymbol Adm4Test
+                   -> (Formula Adm4Test Prop, BasicClause Adm4Test)
+                   -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                   -> Property
+prop_isSound_parNP i (p,c) (j,d) = testSoundnessBin m s (runB parNegPropRule)
+    where m = (at i $ neg p, c)
+          s = (at i j, fromList d)
+
+prop_subsIsSound_parNP :: NomSymbol Adm4Test
+                       -> (Formula Adm4Test Prop, BasicClause Adm4Test)
+                       -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                       -> Property
+prop_subsIsSound_parNP i (p,c) (j,d) = testSubsBin m s (runB parNegPropRule)
+    where m = (at i $ neg p, c)
+          s = (at i j, fromList d)
+
+prop_emptyness_parNP :: NomSymbol Adm4Test
+                     -> (Formula Adm4Test Prop, BasicClause Adm4Test)
+                     -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                     -> Bool
+prop_emptyness_parNP i (p,c) (j,d) = testEmptynessBin m s (runB parNegPropRule)
+    where m = (at i $ neg p, c)
+          s = (at i j, fromList d)
+
+
+prop_isSound_parB :: NomSymbol Adm4Test
+                  -> (Formula Adm4Test (Box Opaque), BasicClause Adm4Test)
+                  -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                  -> Property
+prop_isSound_parB i (f,c) (j,d) = testSoundnessBin main side (runB parBoxRule)
+    where main = (at i f, c)
+          side = (at i j, fromList d)
+
+prop_subsIsSound_parB :: NomSymbol Adm4Test
+                      -> (Formula Adm4Test (Box Opaque), BasicClause Adm4Test)
+                      -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                      -> Property
+prop_subsIsSound_parB i (f,c) (j,d) = testSubsBin main side (runB parBoxRule)
+    where main = (at i f, c)
+          side = (at i j, fromList d)
+
+prop_emptyness_parB :: NomSymbol Adm4Test
+                    -> (Formula Adm4Test (Box Opaque), BasicClause Adm4Test)
+                    -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                    -> Bool
+prop_emptyness_parB i (f,c) (j,d) = testEmptynessBin main side (runB parBoxRule)
+    where main = (at i f, c)
+          side = (at i j, fromList d)
+
+
+prop_emptyness_parR :: NomSymbol Adm4Test
+                     -> (Formula Adm4Test (Diam Nom), BasicClause Adm4Test)
+                     -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                     -> Bool
+prop_emptyness_parR i (f,c) (j,d) = testEmptynessBin m s (runB parRelRule)
+    where m = (at i f, c)
+          s = (at i j, fromList d)
+
+
+prop_isSound_parEq :: NomSymbol Adm4Test
+                   -> (Formula Adm4Test Nom,BasicClause Adm4Test)
+                   -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                   -> Property
+prop_isSound_parEq i (j,c) (k,d) = testSoundnessBin main side (runB parEqRule)
+    where main = (at i j, c)
+          side = (at i k, fromList d)
+
+prop_subsIsSound_parEq :: NomSymbol Adm4Test
+                       -> (Formula Adm4Test Nom,BasicClause Adm4Test)
+                       -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                       -> Property
+prop_subsIsSound_parEq i (j,c) (k,d) = testSubsBin main side (runB parEqRule)
+    where main = (at i j, c)
+          side = (at i k, fromList d)
+
+prop_emptyness_parEq :: NomSymbol Adm4Test
+                     -> (Formula Adm4Test Nom,BasicClause Adm4Test)
+                     -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                     -> Bool
+prop_emptyness_parEq i (j,c) (k,d) = testEmptynessBin main side (runB parEqRule)
+    where main = (at i j, c)
+          side = (at i k, fromList d)
+
+
+prop_isSound_parNeq :: NomSymbol Adm4Test
+                    -> (Formula Adm4Test (Neg Nom),BasicClause Adm4Test)
+                    -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                    -> Property
+prop_isSound_parNeq i (j,c) (k,d) = testSoundnessBin main side (runB parNeqRule)
+    where main = (at i j, c)
+          side = (at i k, fromList d)
+
+prop_subsIsSound_parNeq :: NomSymbol Adm4Test
+                       -> (Formula Adm4Test (Neg Nom),BasicClause Adm4Test)
+                       -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                       -> Property
+prop_subsIsSound_parNeq i (j,c) (k,d) = testSubsBin main side (runB parNeqRule)
+    where main = (at i j, c)
+          side = (at i k, fromList d)
+
+prop_emptyness_parNeq :: NomSymbol Adm4Test
+                      -> (Formula Adm4Test (Neg Nom),BasicClause Adm4Test)
+                      -> (Formula Adm4Test Nom,[Formula Adm4Test (At Nom Nom)])
+                      -> Bool
+prop_emptyness_parNeq i (j,c) (k,d) = testEmptynessBin m s (runB parNeqRule)
+    where m = (at i j, c)
+          s = (at i k, fromList d)
+
+testSoundnessUna :: MainPremiseF Adm4Test (At Nom f)
+                 -> (MainPremiseF Adm4Test (At Nom f) -> UnaRuleResult Adm4Test)
+                 -> Property
+testSoundnessUna mp rule =
+      forAll (modelFor sig) $ \m ->
+       forAll (valuationFor m) $ \g ->
+         forAll (worldOf m) $ \w ->
+--             (trace (show (m,g,w,main)) $
+           (m,g,w) |= main ==> and [(m,g,w) |= e | e <- cons]
+  where main   = uncurry add mp
+        sig    = getSignature $ foldr1 union (main:cons)
+        cons   = consequentsU result
+        result = rule mp
+
+
+testSoundnessBin :: MainPremiseF Adm4Test (At Nom f)
+                 -> SidePremiseF Adm4Test (At Nom g)
+                 -> (MainPremiseF Adm4Test (At Nom f)
+                  -> SidePremiseF Adm4Test (At Nom g)
+                  -> BinRuleResult Adm4Test)
+                 -> Property
+testSoundnessBin mp sp rule =
+      forAll (modelFor sig) $ \m ->
+       forAll (valuationFor m) $ \g ->
+         forAll (worldOf m) $ \w ->
+           (m,g,w) |= side && (m,g,w) |= main ==> and [(m,g,w) |= e | e <- cons]
+  where
+        main   = uncurry add mp
+        side   = uncurry add sp
+        sig    = getSignature $ foldr1 union (main:side:cons)
+        cons   = consequentsB result
+        result = rule mp sp
+
+
+testSubsBin :: MainPremiseF Adm4Test (At Nom f)
+            -> SidePremiseF Adm4Test (At Nom g)
+            -> (MainPremiseF Adm4Test (At Nom f)
+             -> SidePremiseF Adm4Test (At Nom g)
+             -> BinRuleResult Adm4Test)
+            -> Property
+testSubsBin mp sp rule =
+    (  mainPremiseWasSubsumed result
+    || sidePremiseWasSubsumed result ) ==>
+      --
+      classify (mainPremiseWasSubsumed result) "main premise subs" $
+      classify (sidePremiseWasSubsumed result) "side premise subs" $
+      --
+      forAll (modelFor sig) $ \m ->
+       forAll (valuationFor m) $ \g ->
+         forAll (worldOf m) $ \w ->
+           if mainPremiseWasSubsumed result
+             then (m,g,w) |= side && and [(m,g,w) |= e | e <- cons] ==>
+                      (m,g,w) |= main
+             else (m,g,w) |= main && and [(m,g,w) |= e | e <- cons] ==>
+                      (m,g,w) |= side
+  where
+        main   = uncurry add mp
+        side   = uncurry add sp
+        sig    = getSignature $ foldr1 union (main:side:cons)
+        cons   = consequentsB result
+        result = rule mp sp
+
+testEmptynessUna :: MainPremiseF Adm4Test (At Nom f)
+                 -> (MainPremiseF Adm4Test (At Nom f) -> UnaRuleResult Adm4Test)
+                 -> Bool
+testEmptynessUna mp rule = any isEmpty cons == emptyClauseWasDerivedU result
+    where cons   = consequentsU result
+          result = rule mp
+
+
+testEmptynessBin :: MainPremiseF Adm4Test (At Nom f)
+                 -> SidePremiseF Adm4Test (At Nom g)
+                 -> (MainPremiseF Adm4Test (At Nom f)
+                  -> SidePremiseF Adm4Test (At Nom g)
+                  -> BinRuleResult Adm4Test)
+                 -> Bool
+testEmptynessBin mp sp rule = any isEmpty cons == emptyClauseWasDerivedB result
+    where cons   = consequentsB result
+          result = rule mp sp
+
+
+unit_tests :: UnitTest
+unit_tests = [
+    ("resP rule is sound",               runTest prop_isSound_resP),
+    ("resP rule subsumption is sound",   runTest prop_subsIsSound_resP),
+    ("resP rule emptyness test",         runTest prop_emptyness_resP),
+    --
+    ("resB rule is sound",               runTest prop_isSound_resB),
+    ("resB rule subsumption is sound",   runTest prop_subsIsSound_resB),
+    ("resB rule emptyness test",         runTest prop_emptyness_resB),
+    --
+    ("box rule is sound",                runTest prop_isSound_box),
+    ("box rule subsumption is sound",    runHardTest prop_subsIsSound_box),
+    ("box rule emptyness test",          runTest prop_emptyness_box),
+    --
+    ("boxX rule is sound",               runTest prop_isSound_boxX),
+    ("boxX rule subsumption is sound",   runHardTest prop_subsIsSound_boxX),
+    ("boxX rule emptyness test ",        runTest prop_emptyness_boxX),
+    --
+    -- diam is not sound, but satisfiability preserving. how can we test it?
+    --
+    ("diam rule emptyness test",         runTest prop_emptyness_dia),
+    --
+    ("down rule is sound",               runTest prop_isSound_down),
+    ("down rule emptyness test",         runTest prop_emptyness_down),
+    --
+    ("conj rule is sound",               runTest prop_isSound_conj),
+    ("conj rule emptyness test",         runTest prop_emptyness_conj),
+    --
+    ("disj rule is sound",               runTest prop_isSound_disj),
+    ("disj rule emptyness test",         runTest prop_emptyness_disj),
+    --
+    ("parP rule is sound",               runTest prop_isSound_parP),
+    ("parP rule subsumption is sound",   runTest prop_subsIsSound_parP),
+    ("parP rule emptyness test",         runTest prop_emptyness_parP),
+    --
+    ("parNP rule is sound",              runTest prop_isSound_parNP),
+    ("parNP rule subsumption is sound",  runTest prop_subsIsSound_parNP),
+    ("parNP rule emptyness test",        runTest prop_emptyness_parNP),
+    --
+    ("parB rule is sound",               runTest prop_isSound_parB),
+    ("parB rule subsumption is sound",   runTest prop_subsIsSound_parB),
+    ("parB rule emptyness test",         runTest prop_emptyness_parB),
+    --
+    -- parRel is not sound, but satisfiability preserving (at least
+    -- if the target rel nom is not an inputNom). how can we test it?
+    --
+    ("parR rule emptyness test",         runTest prop_emptyness_parR),
+    --
+    ("parEq rule is sound",              runTest prop_isSound_parEq),
+    ("parEq rule subsumption is sound",  runTest prop_subsIsSound_parEq),
+    ("parEq rule emptyness test",        runTest prop_emptyness_parEq),
+    --
+    ("parNeq rule is sound",             runTest prop_isSound_parNeq),
+    ("parNeq rule subsumption is sound", runTest prop_subsIsSound_parNeq),
+    ("parNeq rule emptyness test",       runTest prop_emptyness_parNeq)
+  ]
+    where runHardTest = runTestWith defaultConfig{configMaxFail = 500000,
+                                                  configMaxTest = 50,
+                                                  configSize = f}
+          f = (1 +) . round . (log :: Float -> Float) . fromIntegral
+
+

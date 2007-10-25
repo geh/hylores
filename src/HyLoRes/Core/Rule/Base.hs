@@ -37,8 +37,9 @@ module HyLoRes.Core.Rule.Base (
     BinRuleResult(..),
     UnaRuleResult(..),
 
-    ruleId, runBinaryRule, mainPremises,sidePremises,
-    runUnaryRule,
+    ruleId,
+    runB, runBinaryRule, mainPremises,sidePremises,
+    runU, runUnaryRule,
     runParUnitRule
 )
 
