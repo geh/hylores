@@ -128,7 +128,7 @@ boxUsing f          (mainF, c) (sideF, d)     =
  in
      BR{consequentsB            = [consequent],
         mainPremiseWasSubsumed = c `contains` newF && d `subsetEq` c,
-        sidePremiseWasSubsumed = d `contains` newF && c `subsetEq` c,
+        sidePremiseWasSubsumed = d `contains` newF && c `subsetEq` d,
         emptyClauseWasDerivedB = isEmpty c && isEmpty d && isTrivFalse newF}
 
 
