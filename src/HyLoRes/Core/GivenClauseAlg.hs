@@ -140,14 +140,17 @@ parUnit given =
        --
        all_clauses <- liftClauseSet $ CS.getAllFullClauses
        --
-       -- apply parUnit to every clause containing the reducing nominal,
-       -- and, finally, since no further occurrences of this nominal remain,
-       -- the given clause can be thrown away
+       -- Apply parUnit to every clause containing the reducing nominal.
+       -- IMPORTANT: The given clause must be kept after this. There are
+       -- two reasons for this:
+       --  a) if the label is an skolem nom, it may be generated again!
+       --  b) if the formula turns out to be satisfiable, we still need
+       --     this equality in order to build a proper herbrand model
        return $ [parUnitApp c given | c <- all_clauses,
                                       i `member` occurringNoms c]
                 ++
                 [return R{emptyClauseWasDerived  = False,
-                          givenClauseWasSubsumed = True}]
+                          givenClauseWasSubsumed = False}]
     --
     where parUnitApp c d =
               do r <- runParUnitRule c d
