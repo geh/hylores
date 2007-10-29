@@ -4,8 +4,12 @@ where
 
 import Control.Applicative ( (<$>) )
 
-import Control.Monad.State ( State, get, put, evalState, foldM, ap )
+import Control.Monad.State ( State, get, put, evalState, execState,
+                             foldM, ap, when )
 
+import Data.List ( sort )
+
+import Data.Set ( Set )
 import qualified Data.Set as Set
 
 import Data.Map ( Map )
@@ -14,21 +18,26 @@ import qualified Data.Map as Map
 import Data.Foldable ( foldMap )
 import Data.Maybe    ( fromJust )
 
+import HyLo.Model          ( (|/=) )
 import HyLo.Model.Herbrand ( inducedModel )
+import qualified HyLo.Model          as M
 import qualified HyLo.Model.Herbrand as H
 
-import HyLoRes.ClauseSet.InUse ( InUseClauseSet, keys, allClausesIdx,
+import HyLoRes.ClauseSet.InUse ( InUseClauseSet, allClausesOpaquedIdx,
                                  atNomIdx, atPropIdx, atDiaNomIdx )
 
 import HyLo.Signature ( getSignature, nomSymbols )
 
+import HyLoRes.Clause             ( toFormulaList )
 import HyLoRes.Clause.BasicClause ( BasicClause )
-import HyLoRes.Clause.FullClause  ( distFormula )
+import HyLoRes.Clause.FullClause  ( FullClause, distFormula, splitAtDist,
+                                    doCase, AtFormulaCases(..) , defaultIs )
 
-import HyLoRes.Formula ( IsOrdering, Formula,
-                         NomSymbol, RelSymbol, PropSymbol, NomId,
-                         at, nom, prop, unHLR,
-                         replaceNom, isSkolemNom, inputNom, nomId )
+import HyLoRes.Formula    ( IsOrdering, At, Nom, Prop, Diam, Opaque,
+                            NomSymbol, RelSymbol, PropSymbol, VarSymbol, NomId,
+                            unHLR, isSkolemNom, inputNom, nomId )
+import HyLoRes.Formula.NF ( fromNF )
+import qualified HyLo.Formula.NNF as NNF
 
 type HerbrandModel cmp = H.HerbrandModel (NomSymbol  cmp)
                                          (PropSymbol cmp)
@@ -39,39 +48,70 @@ buildHerbrandModel :: IsOrdering cmp
                    -> InUseClauseSet cmp
                    -> HerbrandModel cmp
 buildHerbrandModel inputClauses iu = evalState go (nextNomId, Map.empty)
-    where nextNomId = 1 + maxNomId all_noms
-          all_noms = Set.toList . nomSymbols $ foldMap getSignature inputClauses
-          --
-          es = [at i (nom j)  | (i,j) <- keys (atNomIdx  iu)] ++
-               [at i (nom i)  |    i  <- all_noms]
-          ps = [at i (prop p) | (i,p) <- keys (atPropIdx iu)]
-          rs = [distFormula c |     c <- allClausesIdx (atDiaNomIdx iu)]
-          --
-          go = do let f l = Set.fromList . map unHLR <$> mapM useInputNoms l
-                  return H.herbrand `ap` (f es) `ap` (f ps) `ap` (f rs)
+  where nextNomId  = 1 + maxNomId all_noms
+        all_noms   = Set.toList . nomSymbols $ foldMap getSignature inputClauses
+        --
+        (es,ps,rs) = execState (mapM_ eps cls) (Set.empty, Set.empty, Set.empty)
+        cls        = sort $ concat [allClausesOpaquedIdx (atNomIdx    iu),
+                                    allClausesOpaquedIdx (atPropIdx   iu),
+                                    allClausesOpaquedIdx (atDiaNomIdx iu)]
+        --
+        f s        = Set.fromList <$> mapM useInputNoms (Set.toList s)
+        go         = return H.herbrand `ap` (f es) `ap` (f ps) `ap` (f rs)
 
+eps :: IsOrdering cmp
+    => FullClause cmp (At Nom Opaque)
+    -> State (Set (NNF_Form cmp (At Nom Nom)),
+              Set (NNF_Form cmp (At Nom Prop)),
+              Set (NNF_Form cmp (At Nom (Diam Nom)))) ()
+eps c =
+    do (es,ps,rs) <- get
+       --
+       let i_c    = H.herbrand es ps rs
+       --
+       doCase c (defaultIs err){
+           atNom     = \cl -> put (Set.insert (distF cl) es, ps, rs),
+           atProp    = \cl -> when ( and [(i_c ,g) |/= f' | f' <- rest cl] ) $
+                                put (es,  Set.insert (distF cl) ps, rs),
+           atDiamNom = \cl -> when ( and [(i_c ,g) |/= f' | f' <- rest cl] ) $
+                                put (es, ps, Set.insert (distF cl) rs)
+              }
+    where g       = anyValFor c
+          err     = error "buildHerbrandModel: unexpected distFormula type"
+          distF   = unHLR . distFormula
+          rest    = map (unHLR . fromNF). toFormulaList . snd . splitAtDist
+
+-- this is only to provide a type witness to guide ghc 6.6.1's type checker
+-- (which seems to be quite lost without it)
+anyValFor :: FullClause cmp f ->  M.Valuation (VarSymbol cmp) (NomSymbol cmp)
+anyValFor _ = M.newVal (error "buildHerbrandModel: anyValFor")
 
 maxNomId :: IsOrdering cmp => [NomSymbol cmp] -> NomId
 maxNomId ns = fromJust . maximum $ Just 0 : [nomId i | i <- ns]
 
-type NomCleaner cmp = State (NomId, Map (NomSymbol cmp) (NomSymbol cmp))
+type NomCleaner cmp  = State (NomId, Map (NomSymbol cmp) (NomSymbol cmp))
+type NNF_Form cmp f  = NNF.Formula (NomSymbol  cmp)
+                                   (PropSymbol cmp)
+                                   (RelSymbol  cmp)
+                                   (VarSymbol  cmp)
+                                   f
 
 useInputNoms :: IsOrdering cmp
-             => Formula cmp f
-             -> NomCleaner cmp (Formula cmp f)
+             => NNF_Form cmp f
+             -> NomCleaner cmp (NNF_Form cmp f)
 useInputNoms f = foldM useInputNomFor f noms
     where noms = Set.toList . nomSymbols . getSignature $ f
 
 useInputNomFor :: IsOrdering cmp
-               => Formula cmp f
+               => NNF_Form cmp f
                -> NomSymbol cmp
-               -> NomCleaner cmp (Formula cmp f)
+               -> NomCleaner cmp (NNF_Form cmp f)
 useInputNomFor f i
     | not $ isSkolemNom i = return f
     | otherwise     = do (next, m) <- get
                          case Map.lookup i m of
                            Nothing -> do let j = inputNom next
                                          put (next+1, Map.insert i j m)
-                                         return $ replaceNom i j f
+                                         return $ NNF.replaceNom i j f
                            --
-                           Just j  -> do return $ replaceNom i j f
+                           Just j  -> do return $ NNF.replaceNom i j f

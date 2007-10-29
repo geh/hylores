@@ -35,7 +35,8 @@ module HyLoRes.ClauseSet.InUse(
     add, remove,
 
     -- observers
-    allClauses, clausesByNom, clauses, allClausesByFamily, allClausesIdx, keys,
+    allClauses, clausesByNom, clauses, keys,
+    allClausesByFamily, allClausesIdx, allClausesOpaquedIdx,
 
     -- indexes
     atNomIdx,    atNegNomIdx,
