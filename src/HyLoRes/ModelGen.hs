@@ -35,7 +35,7 @@ import HyLoRes.Clause.FullClause  ( FullClause, distFormula, splitAtDist,
 
 import HyLoRes.Formula    ( IsOrdering, At, Nom, Prop, Diam, Opaque,
                             NomSymbol, RelSymbol, PropSymbol, VarSymbol, NomId,
-                            unHLR, isSkolemNom, inputNom, nomId )
+                            unHLR, isSkolemNom, inputNom, nomId, at, nom )
 import HyLoRes.Formula.NF ( fromNF )
 import qualified HyLo.Formula.NNF as NNF
 
@@ -51,10 +51,11 @@ buildHerbrandModel inputClauses iu = evalState go (nextNomId, Map.empty)
   where nextNomId  = 1 + maxNomId all_noms
         all_noms   = Set.toList . nomSymbols $ foldMap getSignature inputClauses
         --
-        (es,ps,rs) = execState (mapM_ eps cls) (Set.empty, Set.empty, Set.empty)
+        (es,ps,rs) = execState (mapM_ eps cls) (ids, Set.empty, Set.empty)
         cls        = sort $ concat [allClausesOpaquedIdx (atNomIdx    iu),
                                     allClausesOpaquedIdx (atPropIdx   iu),
                                     allClausesOpaquedIdx (atDiaNomIdx iu)]
+        ids        = Set.fromList [unHLR $ at i (nom i) | i <- all_noms]
         --
         f s        = Set.fromList <$> mapM useInputNoms (Set.toList s)
         go         = return H.herbrand `ap` (f es) `ap` (f ps) `ap` (f rs)
