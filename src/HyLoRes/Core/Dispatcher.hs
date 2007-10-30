@@ -1,5 +1,5 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
-module HyLoRes.Core.Dispatcher( DispatcherChans(..), runDispatcher )
+module HyLoRes.Core.Dispatcher( DispatcherChans(..), runDispatcher)
 
 where
 
@@ -12,15 +12,15 @@ import Control.Concurrent.Chan
 
 import qualified Data.Map as Map
 import Data.Array ( Array, (!), bounds, rangeSize )
-import Data.List(foldl')
+import Data.List(foldl', sortBy)
 
-
-import HyLoRes.Clause             ( toAscFormulaList )
+import HyLoRes.Clause             ( toAscFormulaList , size)
 import HyLoRes.Clause.BasicClause ( BasicClause, mergeAllDiamonds)
 import HyLoRes.Clause.FullClause  ( FullClause, ClauseId,
                                     distFormula, makeFullClause )
 import HyLoRes.Clause.SelFunction ( SelFunc )
 import HyLoRes.ClauseSet.InUse    (newSet)
+import HyLoRes.Util ( compareUsing )
 
 import HyLoRes.Formula     ( IsOrdering, NomSymbol,
                              At, Nom, Opaque, symbol, label, level, nomId )
@@ -32,6 +32,7 @@ import HyLoRes.Util.Classify ( classifyListBy, Classification )
 
 import HyLoRes.Core.Worker ( WorkerId )
 import qualified HyLoRes.Core.Worker as Worker
+import qualified HyLoRes.Core.Subsumer as Subsumer
 
 import HyLoRes.Logger ( MonadLogger, LoggerT, runLoggerT, LoggerCfg, log, LoggerEvent(..) )
 
@@ -41,8 +42,8 @@ type MsgsToMain         cmp = Chan (Worker.Result cmp)
 type MsgsToWorker       cmp = Worker.MsgsFromDispatcher cmp
 type MsgsFromWorker     cmp = Worker.MsgsToDispatcher cmp
 type WorkerCount            = Int
-type MsgsToSubsumer     cmp = Chan ([FullClause cmp (At Nom Opaque)])
-type MsgsFromSubsumer   cmp = Chan ([FullClause cmp (At Nom Opaque)], [FullClause cmp (At Nom Opaque)])
+type MsgsToSubsumer     cmp = Subsumer.MsgsFromDispatcher cmp
+type MsgsFromSubsumer   cmp = Subsumer.MsgsToDispatcher cmp
 
 data DispatcherChans cmp = DC{dtoMain      :: MsgsToMain cmp,
                               toWorkers    :: Array WorkerId (MsgsToWorker cmp),
@@ -71,67 +72,65 @@ runDispatcher :: IsOrdering cmp
               -> IO ()
 runDispatcher chans lc sf init_cls = (`evalStateT` emptyFR)
                                    . (`evalStateT` 0)
-                                   . (`evalStateT` init_cls)
+                                   . (`evalStateT` [])
                                    . (`runLoggerT` ("[D]: ", lc))
                                    . (`runReaderT` wc)
                                    . (`runReaderT` chans)
                                    . unD
-                                   $ dispatcherLoop sf
+                                   $ dispatcherLoop sf init_cls
     where wc = rangeSize . bounds $ toWorkers chans
 
-dispatcherLoop :: IsOrdering cmp => SelFunc cmp -> Dispatcher cmp ()
-dispatcherLoop sf =
-    do loopAux sf 0
+dispatcherLoop :: IsOrdering cmp => SelFunc cmp -> [BasicClause cmp] -> Dispatcher cmp ()
+dispatcherLoop sf  init_cls =
+    do addAllToNew init_cls
+       loopAux sf 0
        mch <- channel dtoMain
        liftIO $ writeChan mch (Worker.SAT (buildHerbrandModel [] newSet ))
 
 loopAux :: IsOrdering cmp => SelFunc cmp -> Int -> Dispatcher cmp ()
 loopAux sf counter =
     do log L_Comm $ concat [" Counter: ",show counter]
-       dispatchClauses sf
-       new      <- newClauses
-       let counter' =  counter + (length $ new)
-       log L_Comm $ concat [" Counter': ",show counter']
-       (processed, new') <- readWorkerMsgs
-       putNew new'
-       let counter'' = counter' - processed
-       log L_Comm $ concat [" Counter'': ",show counter'']
-       if ((counter'' == 0)  && ((length new') == 0))
+       dispatched <- dispatchClauses sf
+       if ((counter == 0)  && (dispatched == 0))
          then return ()
-         else loopAux sf counter''
+         else do
+                 let counter' = counter + dispatched
+                 log L_Comm $ concat [" Counter': ",show counter']
+                 (processed, new') <- readWorkerMsgs
+                 addAllToNew new'
+                 let counter'' = counter' - processed
+                 log L_Comm $ concat [" Counter'': ",show counter'']
+                 if ((counter'' == 0)  && ((length new') == 0))
+                    then return ()
+                    else loopAux sf counter''
 
 
-dispatchClauses :: IsOrdering cmp => SelFunc cmp -> Dispatcher cmp ()
+dispatchClauses :: IsOrdering cmp => SelFunc cmp -> Dispatcher cmp (Int)
 dispatchClauses sf =
     do
         new <- newClauses
-        fullCls <- mapM (mkFullClause sf) new
+        let sortedNew = sortBy (compareUsing size) (new)
+        fullCls <- mapM (mkFullClause sf) sortedNew
         n <- workerCount
         ts <- channel toSubsumer
         liftIO $ writeChan ts fullCls
-        let cf = classifyListBy ((`mod` n) . hash . symbol . label .
-                                 distFormula) fullCls
         fs <- channel fromSubsumer
-        emptyChan <- liftIO $ isEmptyChan fs
-        (checked, subsumed)  <- do if (not emptyChan)
-                                    then do liftIO $ readChan fs
-                                    else return ([],[])
+        emptyChan <- return False --liftIO $ isEmptyChan fs
+        checked  <- do if (not emptyChan)
+                          then do liftIO $ readChan fs
+                          else return []
 
-        let sl = classifyListBy ((`mod` n) . hash . symbol . label . distFormula) subsumed
         let cl = classifyListBy ((`mod` n) . hash . symbol . label . distFormula) checked
-        mapM_ (w cl sl) (Map.toList cf)
+        mapM_ w (Map.toList cl)
+        return $ length checked
 
 
 w ::  IsOrdering cmp
-  => Classification WorkerId (FullClause cmp (At Nom Opaque))
-  -> Classification WorkerId (FullClause cmp (At Nom Opaque))
-  -> (WorkerId , [FullClause cmp (At Nom Opaque)])
+  =>  (WorkerId , [FullClause cmp (At Nom Opaque)])
   -> Dispatcher cmp ()
-w checked subsumed (n,clauses)  =
+w (n,clauses)  =
     do workers <- channel toWorkers
-       let s = Map.findWithDefault []  n subsumed
-       let c = Map.findWithDefault []  n checked
-       liftIO $ writeChan (workers ! n) (c, s, clauses)
+       liftIO $ writeChan (workers ! n) clauses
 
 mkFullClause :: IsOrdering cmp
              => SelFunc cmp
@@ -139,16 +138,36 @@ mkFullClause :: IsOrdering cmp
              -> Dispatcher cmp (FullClause cmp (At Nom Opaque))
 mkFullClause sf cl = do newClauseId <- nextClauseId
                         incClauseId
-                        let cl' = mergeAllDiamonds cl
-                        let fs =  map fromNF (toAscFormulaList cl')
                         fr <- formRep
-                        let fr' = foldl' FR.insertInRep fr fs
-                        putFormRep fr'
-                        return $ makeFullClause fr' sf newClauseId cl
+                        return $ makeFullClause fr sf newClauseId cl
 
 readWorkerMsgs ::  IsOrdering cmp => Dispatcher cmp (Int, [BasicClause cmp])
 readWorkerMsgs = do workerChan <- channel fromWorkers
                     liftIO $ readChan workerChan
+
+addToNew :: IsOrdering cmp => BasicClause cmp -> Dispatcher cmp ()
+addToNew cl = do                
+                oldNew <- newClauses
+                let cl' = mergeAllDiamonds cl
+                let fs =  map fromNF (toAscFormulaList cl')
+                fr <- formRep
+                fr' <- return $ foldl' FR.insertInRep fr fs
+                putFormRep fr'
+                putNew (cl':oldNew)
+
+
+
+{- addAllToNew: Given
+
+  - a list of BasicClauses
+  - a ClauseSet cs
+
+  adds all the given clauses to New (using addToNew)
+-}
+addAllToNew :: IsOrdering cmp => [BasicClause cmp] -> Dispatcher cmp ()
+addAllToNew cls = do putNew []
+                     sequence_ (map addToNew cls)
+
 
 {- nextClauseId:
   returns the next clause Id from the Dispatcher -}

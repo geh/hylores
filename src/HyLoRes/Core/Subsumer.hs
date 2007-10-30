@@ -2,7 +2,9 @@ module HyLoRes.Core.Subsumer (
 
     Channels(..),
 
-    runSubsumer
+    runSubsumer,
+
+    MsgsFromDispatcher, MsgsToDispatcher
     
 )
 
@@ -13,8 +15,7 @@ import Prelude hiding ( log )
 import Control.Monad.State
 import Control.Monad.Reader
 import Control.Concurrent.Chan
-import Data.Maybe ( catMaybes )
-import HyLoRes.Logger ( MonadLogger, LoggerT, runLoggerT, LoggerCfg, log, LoggerEvent(..) )
+import HyLoRes.Logger ( LoggerT, runLoggerT, LoggerCfg, log, LoggerEvent(..) )
 
 import HyLoRes.ClauseSet.Subsumption.SubsumptionTrie ( SubsumptionTrie )
 import qualified HyLoRes.ClauseSet.Subsumption.SubsumptionTrie as ST
@@ -24,20 +25,18 @@ import HyLoRes.Formula     ( IsOrdering,
 
 
 type MsgsFromDispatcher cmp = Chan ([FullClause cmp (At Nom Opaque)])
-type MsgsToDispatcher   cmp = Chan ([FullClause cmp (At Nom Opaque)],
-                                    [FullClause cmp (At Nom Opaque)])
+type MsgsToDispatcher   cmp = Chan ([FullClause cmp (At Nom Opaque)])
 
 data Channels cmp = CH{
     fromDispatcher :: MsgsFromDispatcher cmp,
     toDispatcher   :: MsgsToDispatcher cmp}
 
-data SData cmp = SD{ subsumed :: [FullClause cmp (At Nom Opaque)],
-                     checked  :: [FullClause cmp (At Nom Opaque)]}
+data SData cmp = SD{ checked  :: [FullClause cmp (At Nom Opaque)]}
 
 type Subsumer cmp = ReaderT (Channels cmp) (LoggerT (StateT SubsumptionTrie ( StateT (SData cmp) IO)))
 
 emptySD :: SData cmp
-emptySD = SD{subsumed = [], checked = []}
+emptySD = SD{checked = []}
 
 runSubsumer :: IsOrdering cmp => Channels cmp  -> LoggerCfg -> SubsumptionTrie -> IO ()
 runSubsumer chs lc tr =  (`evalStateT` emptySD)
@@ -60,16 +59,16 @@ subsumerLoop = do
                                         sd <- sdata
                                         wasSubsumed <- subsumes i
                                         if wasSubsumed
-                                         then do lift . lift . lift  $ put sd{subsumed = i : (subsumed sd) } 
-                                         else do
-                                                st <- trie
-                                                lift . lift $ put (ST.add i st)
-                                                lift . lift . lift $ put sd{checked = i : (checked sd)} 
+                                         then  do log L_Comm $ concat ["Subsumed: ", show (i)]
+                                         else do lift . lift . lift $ put sd{checked = i : (checked sd)} 
+                                                 st <- trie
+                                                 lift . lift $ put (ST.add i st)
+                                                
 
                   sd' <- sdata
-                  liftIO $ writeChan (toDispatcher chans)  (checked sd', subsumed sd')
-                  log L_Comm $ concat ["Subsumed : ", show (subsumed sd'), " ","Checked : ", show (checked sd')]
-                  lift . lift . lift $ put sd'{checked=[], subsumed=[]}
+                  liftIO $ writeChan (toDispatcher chans)  (checked sd')
+                  log L_Comm $ concat ["Checked : ", show (checked sd')]
+                  lift . lift . lift $ put sd'{checked=[]}
                   subsumerLoop
  
 

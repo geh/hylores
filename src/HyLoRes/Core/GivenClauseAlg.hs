@@ -250,6 +250,7 @@ selectGiven =
                           then CS.oldestInClauses
                           else CS.minInClauses
 
+
 removeSubsumed :: IsOrdering cmp => [FullClause cmp (At Nom Opaque) ] -> Worker cmp (Int)
 removeSubsumed subsumed = do 
                             count <- liftClauseSet $ CS.removeAllFromClauses subsumed
@@ -259,10 +260,6 @@ removeSubsumed subsumed = do
                             logSubsumptions subsumed
                             return count
 
-moveChecked :: IsOrdering cmp => [FullClause cmp (At Nom Opaque) ] -> Worker cmp ()
-moveChecked checked = do 
-                   --     liftClauseSet $ CS.moveAllToCheckedClauses checked
-                        log L_State $ concat ["Moved: ", show checked]    
     
 {----------------------------------------------------------------------}
 {- Here begins the main loop ------------------------------------------}
@@ -286,15 +283,10 @@ solve =
             --logSubsumptions subsInfo
             --
             block <- liftClauseSet CS.nothingInClauses
-            (checked, subsumed, newClauses) <- readFromDispatcher block
-            log L_Comm $ concat ["Checked : ", show checked]
-            duplicated <- liftClauseSet $ CS.addAllToClauses (newClauses)
-            logDuplicated  (length newClauses) duplicated
+            newClauses <- readFromDispatcher block
+            liftClauseSet $ CS.addAllToClauses (newClauses)
             oldSize <- liftClauseSet CS.getClausesSize
             log L_Comm $ concat ["Old Size : ", show oldSize] 
-            removeSubsumed subsumed
-            --moveChecked checked
-            
             --
             unsat <- workerInnerLoop 0
             if unsat then
@@ -304,7 +296,7 @@ solve =
                         log L_Comm $ concat ["New : ", show new]                       
                         newSize <- liftClauseSet CS.getClausesSize  
                         log L_Comm $ concat ["New Size : ", show newSize]
-                        let processed = (duplicated + (oldSize - newSize))        
+                        let processed =  (oldSize - newSize)       
                         sendToDispatcher processed new
                         log L_Comm $ concat ["Processed : ", show processed]
                         liftClauseSet CS.emptyNew
@@ -327,7 +319,6 @@ workerInnerLoop iter = do
             
                                    rs <- sequenceUntil noNeedToContinue rule_apps
                                    let last_res = last rs
-            
                                    case (null rs,
                                          emptyClauseWasDerived  last_res,
                                          givenClauseWasSubsumed last_res) of

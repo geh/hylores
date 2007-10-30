@@ -40,9 +40,7 @@ import HyLoRes.Statistics ( StatisticsT, runStatisticsT,
 
 
 type MsgsToMain         cmp = Chan (Result cmp)
-type MsgsFromDispatcher cmp = Chan ([FullClause cmp (At Nom Opaque)],
-                                    [FullClause cmp (At Nom Opaque)],
-                                    [FullClause cmp (At Nom Opaque)])
+type MsgsFromDispatcher cmp = Chan ([FullClause cmp (At Nom Opaque)])
 type MsgsToDispatcher   cmp = Chan (Int, [BasicClause cmp])
 
 type CycleCount = Int -- Used for picking the oldest clause as given
@@ -68,16 +66,14 @@ newtype Worker cmp a = WR {unWR :: ReaderT Params             (
 
 readFromDispatcher :: IsOrdering cmp
                    => Bool
-                   -> Worker cmp ([FullClause cmp (At Nom Opaque)],
-                                  [FullClause cmp (At Nom Opaque)],
-                                  [FullClause cmp (At Nom Opaque)])
+                   -> Worker cmp ([FullClause cmp (At Nom Opaque)])
 readFromDispatcher block =
     do chans     <- channels
        emptyChan <- liftIO $ isEmptyChan (fromDispatcher chans)
        if (block || not emptyChan)
            then do cls <- liftIO $ readChan (fromDispatcher chans)
                    return cls
-           else return ([],[],[])
+           else return ([])
 
 sendToDispatcher :: IsOrdering cmp => Int -> [BasicClause cmp] -> Worker cmp ()
 sendToDispatcher processed new = do chans <- channels
