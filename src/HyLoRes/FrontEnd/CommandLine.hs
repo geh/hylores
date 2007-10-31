@@ -31,6 +31,7 @@ module HyLoRes.FrontEnd.CommandLine (
     usage,
 
     showHelp,
+    quietMode,
     filename,
     mustLogState, mustLogRules, mustLogComm, genModel,
     complexityStr, selFuncStr,
@@ -70,6 +71,7 @@ data CmdLineParams = CLP {
            mustLogRules  :: Bool,
            mustLogComm   :: Bool,
            genModel      :: Maybe FilePath,
+           quietMode     :: Bool,
            complexityStr :: ComplexityParamStr,
            selFuncStr    :: SelFuncString,
            maxtimeout    :: Int,
@@ -101,6 +103,10 @@ options =
           ["input-file"]
           (ReqArg ((not . null) ?-> \s c -> return c{filename = Just s}) "FILE")
           "obtain input formulas from FILE instead of STDIN",
+   Option ['q']
+          ["quiet", "silent"]
+          (NoArg $ \c -> return c{quietMode = True})
+          "suppress all normal output",
    Option ['t']
           ["timeout"]
           (ReqArg setTimeout "T")
@@ -250,6 +256,7 @@ defaultParams = CLP {showHelp      = False,
                      mustLogRules  = False,
                      mustLogComm   = False,
                      genModel      = Nothing,
+                     quietMode     = False,
                      complexityStr = "sDMBLV",
                      selFuncStr    = "dboan",
                      maxtimeout    = 0,

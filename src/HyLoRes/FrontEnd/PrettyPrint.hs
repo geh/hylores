@@ -31,8 +31,8 @@ module HyLoRes.FrontEnd.PrettyPrint (
     -- Print Functions for Resolution Rules
     logConsequentsForBinaryRule, logConsequentsForUnaryRule,
 
-    -- Print Sat/Unsat Functions
-    printUnsat, printSat, printTimeout, printFinalStats,
+    -- Print stats
+    printFinalStats,
 
     -- Print Given
     logGivenClause,
@@ -124,16 +124,7 @@ logConsequentsForUnaryRule ruleId mainPId cs  =
                           showConsequents cs]
 
 
-{- Printing Sat/Unsat ---------------------------------}
-
-printUnsat :: IO ()
-printUnsat = putStrLn "The formula is unsatisfiable"
-
-printSat :: IO ()
-printSat = putStrLn "The formula is satisfiable"
-
-printTimeout :: IO ()
-printTimeout = putStrLn "Timeout reached."
+{- Printing Stats ---------------------------------}
 
 printFinalStats :: [StatsValues] -> IO ()
 printFinalStats =  mapM_ (\s -> showAllMetrics s >>= putStrLn)

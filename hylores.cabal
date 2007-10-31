@@ -9,7 +9,7 @@ Build-Depends:       base, haskell98, mtl, filepath, QuickCheck, hylolib
 
 
 Executable:          hylores
-Main-is:             HyLoRes.hs
+Main-is:             hylores.hs
 hs-source-dirs:      src
 ghc-options:         -O2 -Wall -smp
 
