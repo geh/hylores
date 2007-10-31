@@ -9,7 +9,7 @@ import System.Exit       ( exitWith, ExitCode(ExitFailure) )
 import Control.Exception ( catch )
 
 import qualified HyLoRes.Main ( main )
-import HyLoRes.Core.GivenClauseAlg ( Result(SAT, UNSAT, TIMEOUT) )
+import HyLoRes.Core.Worker ( Result(SAT, UNSAT, TIMEOUT) )
 
 main :: IO ()
 main = do r <- HyLoRes.Main.main
