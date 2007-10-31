@@ -158,18 +158,37 @@ addNF :: IsOrdering cmp
       -> BasicClause cmp
       -> BasicClause cmp
 addNF f c = case (isTrivFalse f',
-                  isTrivTrue  f' || wouldMakeItTrivTrue f c) of
+                  isTrivTrue  f' || safeWouldMakeItTrivTrue f c) of
               (True,  _) -> c
               (_,  True) -> TrivTaut
               _          -> modifyFormulaSet (Set.insert f) c
     where f' = fromNF f
 
-wouldMakeItTrivTrue :: IsOrdering cmp
-                    => AtFormulaNF cmp
-                    -> BasicClause cmp
-                    -> Bool
-wouldMakeItTrivTrue _  TrivTaut = True
-wouldMakeItTrivTrue f  c        = c `contains` (neg $ fromNF f)
+-- HUGE WARNING: One cannot discard clauses of the form {@ij, @i-j} U C
+-- nor {@i<>Fj, @i[]-j} U C without compromising completeness!
+-- This is because although they are tautologies, they are not neccesarily
+-- tr-tautologies (i.e. tautologies after applying the tr function to their
+-- formulas). See the completeness proof for the details, and/or take a look
+-- at unsat/test35.frm for an eloquent example
+
+safeWouldMakeItTrivTrue :: IsOrdering cmp
+                        => AtFormulaNF cmp
+                        -> BasicClause cmp
+                        -> Bool
+safeWouldMakeItTrivTrue _  TrivTaut = True
+safeWouldMakeItTrivTrue f  c        = isSafe && c `contains` (neg $ fromNF f)
+    where isSafe  = isSafeToTestTrivTrue (fromNF f)
+
+isSafeToTestTrivTrue :: Formula cmp (At Nom Opaque) -> Bool
+isSafeToTestTrivTrue f = doCase f (defaultIs (const True)){
+                             atNom     = const False,
+                             atNegNom  = const False,
+                             atDiamNom = const False,
+                             atBoxF    = \b -> not (isRel $ neg b)
+                         }
+    where isRel r = doCase r (defaultIs (const False)){
+                        atDiamNom = const True
+                    }
 
 
 union :: IsOrdering cmp => BasicClause cmp -> BasicClause cmp -> BasicClause cmp
@@ -279,10 +298,19 @@ prop_addInvalidGetSame :: BasicClause Adm4Test -> NomSymbol Adm4Test -> Bool
 prop_addInvalidGetSame c i = add trivFalse c == c
     where trivFalse = at i (neg $ nom i)
 
+prop_neg_isSafeToTestTrivTrue :: Formula Adm4Test (At Nom Opaque) -> Bool
+prop_neg_isSafeToTestTrivTrue f = isSafeToTestTrivTrue (neg f) ==
+                                  isSafeToTestTrivTrue f
+
+
 prop_addNegationOfSomeGetTaut :: BasicClause Adm4Test
                               -> Formula Adm4Test (At Nom Opaque)
                               -> Bool
-prop_addNegationOfSomeGetTaut c f = add (neg f) (add f c) == TrivTaut
+prop_addNegationOfSomeGetTaut c f
+    | isSafeToTestTrivTrue f = add (neg f) (add f c) == TrivTaut
+    | otherwise              = (add (neg f) (add f c) == TrivTaut) ==
+                                            (add f c  == TrivTaut)
+
 
 prop_union :: [AtFormulaNF Adm4Test] -> [AtFormulaNF Adm4Test] -> Bool
 prop_union l1 l2 = (fromListNF l1 `union` fromListNF l2) == fromListNF (l1++l2)
@@ -341,14 +369,15 @@ prop_mergeAllDiamonds xs =
 
 unit_tests :: UnitTest
 unit_tests = [
-    ("singleton taut is taut",         runTest prop_singletonTautGetTaut),
-    ("singleton invalid is taut",      runTest prop_singletonInvalidGetEmpty),
-    ("add a taut, get a taut",         runTest prop_addTautGetTaut),
-    ("add a trivial eq, get a taut",   runTest prop_addTrivEqGetTaut),
-    ("add invalid, get the same",      runTest prop_addInvalidGetSame),
-    ("add negation of prev, get taut", runTest prop_addNegationOfSomeGetTaut),
-    ("union works",                    runTest prop_union),
-    ("read/show",                      runTest prop_read),
-    ("mergeDiamonds works",            runTest prop_mergeDiamonds),
-    ("mergeAllDiamonds workds",        runTest prop_mergeAllDiamonds)
+    ("singleton taut is taut",          runTest prop_singletonTautGetTaut),
+    ("singleton invalid is taut",       runTest prop_singletonInvalidGetEmpty),
+    ("add a taut, get a taut",          runTest prop_addTautGetTaut),
+    ("isSafeToTestTrivTrue closed neg", runTest prop_neg_isSafeToTestTrivTrue),
+    ("add a trivial eq, get a taut",    runTest prop_addTrivEqGetTaut),
+    ("add invalid, get the same",       runTest prop_addInvalidGetSame),
+    ("add negation of prev, get taut",  runTest prop_addNegationOfSomeGetTaut),
+    ("union works",                     runTest prop_union),
+    ("read/show",                       runTest prop_read),
+    ("mergeDiamonds works",             runTest prop_mergeDiamonds),
+    ("mergeAllDiamonds workds",         runTest prop_mergeAllDiamonds)
   ]
