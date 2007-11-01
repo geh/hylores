@@ -57,7 +57,7 @@ import HyLoRes.Util ( commaSeparateHdr )
 import HyLoRes.Clause ( Clause(isEmpty) )
 import HyLoRes.Clause.BasicClause  ( BasicClause, singletonClause )
 
-import HyLoRes.Formula ( IsOrdering, NomSymbol, nnfAtFormula, inputNom )
+import HyLoRes.Formula ( IsOrdering, nnfAtFormula, fromSimpleSig )
 import HyLoRes.Formula.AdmLPO ( AdmLPO )
 
 import HyLoRes.ModelGen ( inducedModel, expand )
