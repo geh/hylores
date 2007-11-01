@@ -37,6 +37,7 @@ import System.CPUTime     ( getCPUTime )
 import System.Environment ( getProgName )
 
 import qualified Data.Set as Set
+import Data.Foldable ( foldMap )
 
 import Data.Version ( showVersion )
 
@@ -56,10 +57,10 @@ import HyLoRes.Util ( commaSeparateHdr )
 import HyLoRes.Clause ( Clause(isEmpty) )
 import HyLoRes.Clause.BasicClause  ( BasicClause, singletonClause )
 
-import HyLoRes.Formula ( IsOrdering, nnfAtFormula )
+import HyLoRes.Formula ( IsOrdering, NomSymbol, nnfAtFormula, inputNom )
 import HyLoRes.Formula.AdmLPO ( AdmLPO )
 
-import HyLoRes.ModelGen ( HerbrandModel, inducedModel )
+import HyLoRes.ModelGen ( inducedModel, expand )
 
 import HyLoRes.Config ( Params(..) )
 
@@ -124,7 +125,8 @@ runWithParams clp =
                           getContents
        fstr  <- maybe fromStdIn readFile (filename clp)
        --
-       let fs = parse . lexify $ fstr
+       let fs  = parse . lexify $ fstr
+       let sig = foldMap (getSignature . fromSimpleSig) fs
        --
        let inputClauses = map (singletonClause . nnfAtFormula) fs
        --
@@ -152,21 +154,29 @@ runWithParams clp =
                                           (return (TIMEOUT, Nothing))
                              else (runHyLoRes_smp inputClauses params clp)
                  --
-                 case result of
+                 r <- case result of
                      (SAT m,  Just stats) ->
                                do myPutStrLn "The formula is satisfiable"
                                   unless ( quietMode clp ) $
                                     printFinalStats  stats
-                                  --
-                                  saveGenModel clp m
+                                  -- HACK
+                                  -- the herbrand model is expanded to the
+                                  -- signature of the initial formulas, to
+                                  -- account for nominals that dissappeared
+                                  -- during conversion to NNF (e.g. N2:N1:P1)
+                                  let m' = expand sig m
+                                  saveGenModel m'
+                                  return (SAT m')
 
                      (UNSAT,  Just stats) ->
                                do myPutStrLn "The formula is unsatisfiable"
                                   unless (quietMode clp ) $
                                     printFinalStats stats
+                                  return UNSAT
 
                      (TIMEOUT,Nothing)    ->
                                do myPutStrLn "Timeout reached."
+                                  return TIMEOUT
 
                      _                    ->
                                do error $ "Unexpected response"
@@ -175,14 +185,15 @@ runWithParams clp =
                  let elapsed_time = fromInteger (end - start) / 1000000000000.0
                  myPutStrLn $ "Elapsed time: " ++ show (elapsed_time :: Double)
                  --
-                 return (fst result)
+                 return r
+
+    --
+    where saveGenModel m = maybe (return ()) doWrite (genModel clp)
+              where doWrite f = do writeFile f (show $ inducedModel m)
+                                   unless ( quietMode clp ) $
+                                          putStrLn $ "Model saved as " ++ f
+
 
 
 containsNoms :: IsOrdering cmp => BasicClause cmp -> Bool
 containsNoms = not . Set.null . nomSymbols . getSignature
-
-saveGenModel :: IsOrdering cmp => CmdLineParams -> HerbrandModel cmp -> IO ()
-saveGenModel clp m = maybe (return ()) doWrite (genModel clp)
-    where doWrite f = do writeFile f (show . inducedModel $ m)
-                         unless ( quietMode clp ) $
-                             putStrLn $ "Model saved as " ++ f

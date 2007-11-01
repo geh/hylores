@@ -1,4 +1,5 @@
-module HyLoRes.ModelGen ( HerbrandModel, buildHerbrandModel, inducedModel )
+module HyLoRes.ModelGen ( HerbrandModel, buildHerbrandModel,
+                          inducedModel, expand )
 
 where
 
@@ -19,7 +20,7 @@ import Data.Foldable ( foldMap )
 import Data.Maybe    ( fromJust )
 
 import HyLo.Model          ( (|/=) )
-import HyLo.Model.Herbrand ( inducedModel )
+import HyLo.Model.Herbrand ( inducedModel, expand )
 import qualified HyLo.Model          as M
 import qualified HyLo.Model.Herbrand as H
 
