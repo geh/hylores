@@ -535,11 +535,11 @@ prop_emptyness_box i r (a,c) (j,d) = testEmptynessBin main side (runB boxRule)
 prop_isSound_boxX :: NomSymbol Adm4Test
                   -> RelSymbol Adm4Test
                   -> (Formula Adm4Test Opaque, BasicClause Adm4Test)
-                  -> (Formula Adm4Test Nom, BasicClause Adm4Test)
+                  -> (NomSymbol Adm4Test, BasicClause Adm4Test)
                   -> Property
 prop_isSound_boxX i r (a,c) (j,d) = testSoundnessBin main side (runB boxXRule)
     where main = (at i $ box r a, c)
-          side = (at i $ diamond (inv r) j, d)
+          side = (at j $ diamond (inv r) (nom i), d)
 
 prop_subsIsSound_boxX :: NomSymbol Adm4Test
                       -> RelSymbol Adm4Test
