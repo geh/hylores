@@ -62,8 +62,7 @@ import HyLoRes.Core.SMP    ( runHyLoRes_smp )
 
 import HyLoRes.FrontEnd.PrettyPrint ( printFinalStats )
 
-import HyLoRes.FrontEnd.CommandLine ( CmdLineParams(..), usage,
-                                      getCmdLineParams, configureStats )
+import HyLoRes.FrontEnd.CommandLine ( CmdLineParams(..) )
 
 import HyLoRes.Util.Timeout ( timeout )
 
