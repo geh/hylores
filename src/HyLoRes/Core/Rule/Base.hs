@@ -192,9 +192,9 @@ par_unit :: IsAdmOrdering cmp
          -> BinRuleResult cmp
 
 par_unit          (mainF, c)   (sideF, _)   = -- ({sideF,_} is singleton,
-                ----------------------------  -- label(sideF) occurs {mainF,c})
- let consequent = doPar mainF `add` doPar_c
-     --
+                ----------------------------  --  label(sideF) occurs {mainF,c},
+ let consequent = doPar mainF `add` doPar_c   --  if {mainF,_} is singleton
+     --                                             mainF > sideF
      doPar_c = fromList [doPar (fromNF f) | f <- toFormulaList c]
      --
      -- killNom will remove all traces of the nominal

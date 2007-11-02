@@ -45,7 +45,7 @@ module HyLoRes.Formula(
   -- formula construction
   nnfAtFormula, fromSimpleSig,
   top, prop, nom, var, at, down, diamond, box, neg, takeConj, takeDisj,
-  opaque,
+  opaque, asAtOpaque,
   instanceFreeVar, replaceNom, killNom,
 
   -- formula manipulation
@@ -302,6 +302,9 @@ lift :: (   NNF.Formula (NomSymbol  cmp)
 lift fun (F f) = F (fun f)
 
 type AtFormula cmp = Formula cmp (At Nom Opaque)
+
+asAtOpaque :: Formula cmp (At Nom f) -> AtFormula cmp
+asAtOpaque = onSubf opaque
 
 instance NNF (Formula cmp f) (NomSymbol  cmp)
                              (PropSymbol cmp)

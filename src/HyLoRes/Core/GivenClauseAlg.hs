@@ -35,7 +35,7 @@ import Control.Monad.Fix ( fix )
 import Data.Set ( member )
 
 import HyLoRes.Formula ( IsOrdering, At, Nom, Opaque,
-                         symbol, label )
+                         symbol, label, asAtOpaque )
 
 import HyLoRes.Clause             ( size )
 import HyLoRes.Clause.FullClause  ( FullClause,
@@ -136,7 +136,8 @@ withGivenAsSide rule given =
 parUnit :: IsAdmOrdering cmp
         => RuleMatcher cmp (At Nom Nom)
 parUnit given =
-    do let i = symbol . label . distFormula $ given
+    do let eq = distFormula given
+       let i  = symbol . label $ eq
        --
        all_clauses <- liftClauseSet $ CS.getAllFullClauses
        --
@@ -147,7 +148,17 @@ parUnit given =
        --  b) if the formula turns out to be satisfiable, we still need
        --     this equality in order to build a proper herbrand model
        return $ [parUnitApp c given | c <- all_clauses,
-                                      i `member` occurringNoms c]
+                                      i `member` occurringNoms c,
+                                      size c > 1 ||
+                                      distFormula c > asAtOpaque eq]
+                                      -- when the main clause is a unit equality
+                                      -- we apply the side condition of
+                                      -- the par-@ rule. this is ok, it just
+                                      -- means that c will rewrite given in
+                                      -- due course. if this is not done,
+                                      -- the label of eq might actually
+                                      -- vanish from the clause set,
+                                      -- compromising completeness
                 ++
                 [return R{emptyClauseWasDerived  = False,
                           givenClauseWasSubsumed = False}]

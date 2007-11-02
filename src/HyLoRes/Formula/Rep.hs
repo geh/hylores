@@ -63,8 +63,7 @@ import HyLo.Test       ( UnitTest, runTest )
 import HyLoRes.Util( ($.), insertLookup )
 
 import HyLoRes.Formula ( AtFormula, Formula, At, Nom, Prop, Neg,
-                         IsOrdering,
-                         neg, opaque, onSubf )
+                         IsOrdering, neg, asAtOpaque )
 
 import HyLoRes.Formula.Util ( isAtNegLit )
 
@@ -136,9 +135,6 @@ prop_negNomsAreNeg f =  idx_f < 0 && idx_neg_f == negate idx_f
 prop_zeroNotAllowedAsVal :: [AtFormula Adm4Test] -> Bool
 prop_zeroNotAllowedAsVal fs = all (/= 0) (iFormulasFor fs)
     where iFormulasFor = fst . buildFromList
-
-asAtOpaque :: Formula cmp (At Nom f) -> AtFormula cmp
-asAtOpaque = onSubf opaque
 
 unit_tests :: UnitTest
 unit_tests = [
