@@ -1,18 +1,21 @@
-module Main ( HyLoRes.Main.main )
+module Main ( main )
 
 where
 
 import Prelude hiding ( catch )
 
-import System.IO         ( hPrint, stderr )
-import System.Exit       ( exitWith, ExitCode(ExitFailure) )
-import Control.Exception ( catch )
+import System.IO           ( hPrint, stderr )
+import System.Exit         ( exitWith, ExitCode(ExitFailure) )
+import System.Environment  ( getProgName )
+import Control.Exception   ( catch )
+import Control.Applicative ( (<$>) )
+import Data.Version        ( showVersion )
 
 import qualified HyLoRes.Main ( main )
-import HyLoRes.Core.Worker ( Result(SAT, UNSAT, TIMEOUT) )
+import HyLoRes.Core.GivenClauseAlg ( Result(SAT, UNSAT, TIMEOUT) )
 
 main :: IO ()
-main = do r <- HyLoRes.Main.main
+main = do r <- runCmdLineVersion
                 `catch` \e -> do
                     hPrint stderr (show e)
                     exit r_RUNTIME_ERROR
@@ -32,3 +35,33 @@ main = do r <- HyLoRes.Main.main
 exit :: Int -> IO a
 exit = exitWith . ExitFailure
 
+runCmdLineVersion :: IO (Maybe (Result AdmLPO))
+runCmdLineVersion =
+    do p_clp <- getCmdLineParams
+       case p_clp of
+         Left  err -> do putStrLn header
+                         putStrLn err
+                         hylores <- getProgName
+                         putStrLn $ "Try `" ++ hylores ++ " --help' " ++
+                                     "for more information"
+                         return Nothing
+         --
+         Right clp -> if showHelp clp
+                        then do putStrLn header
+                                hylores <- getProgName
+                                putStrLn $ usage (hylores ++ " [OPTIONS]")
+                                putStrLn gpl_tag
+                                return Nothing
+                        --
+                        else Just <$> runWithParams clp
+
+header :: String
+header = unlines ["HyLoRes " ++ showVersion version,
+                  "C. Areces, D.Gorin and J. Heguiabehere. (c) 2002-2007."]
+
+gpl_tag :: String
+gpl_tag = unlines [
+    "This program is distributed in the hope that it will be useful,",
+    "but WITHOUT ANY WARRANTY; without even the implied warranty of",
+    "MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the",
+    "GNU General Public License for more details."]

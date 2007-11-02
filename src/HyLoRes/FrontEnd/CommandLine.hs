@@ -26,7 +26,7 @@ USA.
 -}
 
 module HyLoRes.FrontEnd.CommandLine (
-    CmdLineParams, getCmdLineParams,
+    CmdLineParams, getCmdLineParams, defaultParams,
 
     usage,
 
