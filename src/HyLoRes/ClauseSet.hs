@@ -54,8 +54,6 @@ where
 import Control.Monad ( liftM )
 import Control.Monad.State ( MonadState, get, gets, put )
 
-import Data.List ( foldl' )
-
 import Data.Foldable (any)
 import qualified Data.Foldable as Foldable
 import Data.EnumMap ( EnumMap, (!) )
@@ -64,10 +62,9 @@ import Data.Map ( member, (!) )
 import qualified Data.Map as Map
 
 import HyLoRes.Formula ( IsOrdering, At, Nom, Opaque )
-import HyLoRes.Formula.NF ( fromNF )
 
 import HyLoRes.Clause             ( Clause(..) )
-import HyLoRes.Clause.BasicClause ( BasicClause, mergeAllDiamonds )
+import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.SelFunction ( SelFunc )
 import HyLoRes.Clause.FullClause  ( FullClause, ClauseId,
                                     clauseId, opaqueClause )

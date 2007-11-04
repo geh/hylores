@@ -2,7 +2,9 @@
 module HyLoRes.Core.Worker(
     Worker, WorkerId,
 
-    WorkerChans(..), MsgsToMain, MsgsToDispatcher, MsgsFromDispatcher,
+    WorkerChans(..), MsgsToMain, MsgsToDispatcher, MsgsFromDispatcher, ResultToDispatcher,
+   
+    MsgType(..),
 
     Result(..) ,
 
@@ -14,7 +16,7 @@ module HyLoRes.Core.Worker(
 
     liftClauseSet,
 
-    readFromDispatcher, sendToDispatcher, sendToMain
+    readFromDispatcher, sendToDispatcher, sendToMain, sendInUseToDispatcher
 )
 
 where
@@ -30,6 +32,7 @@ import HyLoRes.Clause.SelFunction ( SelFunc )
 import HyLoRes.Formula   ( IsOrdering, At, Nom, Opaque )
 import HyLoRes.ModelGen  ( HerbrandModel )
 import HyLoRes.ClauseSet ( CSRecord, initialClauseSetFor )
+import HyLoRes.ClauseSet.InUse  (InUseClauseSet, allClauses)  
 
 import HyLoRes.Config ( Params (..) )
 
@@ -40,18 +43,22 @@ import HyLoRes.Statistics ( StatisticsT, runStatisticsT,
 
 
 type MsgsToMain         cmp = Chan (Result cmp)
-type MsgsFromDispatcher cmp = Chan ([FullClause cmp (At Nom Opaque)])
+type MsgsFromDispatcher cmp = Chan (MsgType, [FullClause cmp (At Nom Opaque)])
 type MsgsToDispatcher   cmp = Chan (Int, [BasicClause cmp])
+type ResultToDispatcher cmp = Chan ([FullClause cmp (At Nom Opaque)])
 
 type CycleCount = Int -- Used for picking the oldest clause as given
 
 type WorkerId   = Int
 
+data MsgType = CLAUSES | GET_INUSE
+
 data Result cmp = SAT (HerbrandModel cmp) | UNSAT | TIMEOUT
 
-data WorkerChans cmp = WC {toMain         :: MsgsToMain cmp,
-                           fromDispatcher :: MsgsFromDispatcher cmp,
-                           toDispatcher   :: MsgsToDispatcher cmp}
+data WorkerChans cmp = WC {toMain             :: MsgsToMain cmp,
+                           fromDispatcher     :: MsgsFromDispatcher cmp,
+                           resultToDispatcher :: ResultToDispatcher cmp,
+                           toDispatcher       :: MsgsToDispatcher cmp}
 
 newtype Worker cmp a = WR {unWR :: ReaderT Params             (
                                    ReaderT (WorkerChans cmp ) (
@@ -66,18 +73,22 @@ newtype Worker cmp a = WR {unWR :: ReaderT Params             (
 
 readFromDispatcher :: IsOrdering cmp
                    => Bool
-                   -> Worker cmp ([FullClause cmp (At Nom Opaque)])
+                   -> Worker cmp (MsgType, [FullClause cmp (At Nom Opaque)])
 readFromDispatcher block =
     do chans     <- channels
        emptyChan <- liftIO $ isEmptyChan (fromDispatcher chans)
        if (block || not emptyChan)
-           then do cls <- liftIO $ readChan (fromDispatcher chans)
-                   return cls
-           else return ([])
+           then do (msgType, cls) <- liftIO $ readChan (fromDispatcher chans)
+                   return (msgType, cls)
+           else return (CLAUSES, [])
 
 sendToDispatcher :: IsOrdering cmp => Int -> [BasicClause cmp] -> Worker cmp ()
 sendToDispatcher processed new = do chans <- channels
                                     liftIO $ writeChan (toDispatcher chans) (processed, new)
+
+sendInUseToDispatcher :: IsOrdering cmp => InUseClauseSet cmp -> Worker cmp ()
+sendInUseToDispatcher inUse = do chans <- channels
+                                 liftIO $ writeChan (resultToDispatcher chans) (allClauses inUse)
 
 sendToMain :: Result cmp -> Worker cmp ()
 sendToMain result = do chans <- channels

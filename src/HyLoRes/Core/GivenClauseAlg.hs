@@ -43,7 +43,6 @@ import HyLoRes.Clause.FullClause  ( FullClause,
                                     doCase, AtFormulaCases(..) )
 
 import qualified HyLoRes.ClauseSet as CS
-import qualified HyLoRes.ClauseSet.Clauses as CSS
 
 import HyLoRes.Core.Rule.Base ( Rule, Binary, Unary,
                                 UnaRuleResult(..), BinRuleResult(..),
@@ -68,11 +67,12 @@ import HyLoRes.Util ( atLeastOne, sequenceUntil )
 import HyLoRes.Core.Worker ( Worker, liftClauseSet,
                             cycleCount, incCycleCount,
                             param, Result (..), readFromDispatcher,
-                            sendToDispatcher, sendToMain )
+                            sendToDispatcher, sendToMain, MsgType (..),
+                            sendInUseToDispatcher )
 
 import HyLoRes.Config ( actHybr, actModal )
 
-import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState, logPremiseSubsumption, logSubsumptions, logDuplicated)
+import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState, logPremiseSubsumption)
 
 import HyLoRes.Logger ( log, LoggerEvent(..) )
 
@@ -196,7 +196,7 @@ mkRuleMatcher :: IsAdmOrdering cmp
               -> RuleMatcher cmp (At Nom f)
 mkRuleMatcher modal hybr = \given ->
     doCase given Cases{
-        atNom     = cond (\c -> size c == 1) -- is it a unit equality clause?
+        atNom     = cond (\c -> size c == -1) -- is it a unit equality clause?
                      parUnit $
                      inOrder [(parNeqRule     `withGivenAsSide`),
                               (parEqRule      `withGivenAsMain`),
@@ -260,17 +260,6 @@ selectGiven =
         liftClauseSet $ if (count `mod` 6 == 0)
                           then CS.oldestInClauses
                           else CS.minInClauses
-
-
-removeSubsumed :: IsOrdering cmp => [FullClause cmp (At Nom Opaque) ] -> Worker cmp (Int)
-removeSubsumed subsumed = do 
-                            count <- liftClauseSet $ CS.removeAllFromClauses subsumed
-                            liftClauseSet $ CS.removeAllFromInUse subsumed
-                            Stats.recordLateSubsumedClause ((length subsumed) - count)
-                            log L_State $ concat ["Subsumed from Clauses: ", show count]
-                            logSubsumptions subsumed
-                            return count
-
     
 {----------------------------------------------------------------------}
 {- Here begins the main loop ------------------------------------------}
@@ -294,24 +283,28 @@ solve =
             --logSubsumptions subsInfo
             --
             block <- liftClauseSet CS.nothingInClauses
-            newClauses <- readFromDispatcher block
-            liftClauseSet $ CS.addAllToClauses (newClauses)
-            oldSize <- liftClauseSet CS.getClausesSize
-            log L_Comm $ concat ["Old Size : ", show oldSize] 
-            --
-            unsat <- workerInnerLoop 0
-            if unsat then
-                sendToMain UNSAT
-                else do
-                        new <- liftClauseSet CS.getNew
-                        log L_Comm $ concat ["New : ", show new]                       
-                        newSize <- liftClauseSet CS.getClausesSize  
-                        log L_Comm $ concat ["New Size : ", show newSize]
-                        let processed =  (oldSize - newSize)       
-                        sendToDispatcher processed new
-                        log L_Comm $ concat ["Processed : ", show processed]
-                        liftClauseSet CS.emptyNew
-                        tryNext
+            (msgType , newClauses) <- readFromDispatcher block
+            case msgType of
+                (GET_INUSE)  -> do inUse <- liftClauseSet $ CS.getInUse
+                                   sendInUseToDispatcher inUse
+                (_)          -> do
+                                   liftClauseSet $ CS.addAllToClauses (newClauses)
+                                   oldSize <- liftClauseSet CS.getClausesSize
+                                   log L_Comm $ concat ["Old Size : ", show oldSize] 
+                                   --
+                                   unsat <- workerInnerLoop 0
+                                   if unsat
+                                     then sendToMain UNSAT
+                                     else do
+                                             new <- liftClauseSet CS.getNew
+                                             log L_Comm $ concat ["New : ", show new]                       
+                                             newSize <- liftClauseSet CS.getClausesSize  
+                                             log L_Comm $ concat ["New Size : ", show newSize]
+                                             let processed =  (oldSize - newSize)       
+                                             sendToDispatcher processed new
+                                             log L_Comm $ concat ["Processed : ", show processed]
+                                             liftClauseSet CS.emptyNew
+                                             tryNext
 
 
 workerInnerLoop :: IsAdmOrdering cmp => Int -> Worker cmp (Bool)
