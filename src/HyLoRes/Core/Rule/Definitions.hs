@@ -67,9 +67,9 @@ import HyLoRes.Clause.FullClause  ( FullClause, distFormula )
 
 import HyLoRes.ClauseSet.InUse ( InUseClauseSet,
                                  clauses, clausesByNom,
-                                 atNomIdx,    atNegNomIdx,
-                                 atPropIdx,   atNegPropIdx,
-                                 atDiaNomIdx, atDiaNomRevIdx,
+                                 nonUnitEqIdx, atNegNomIdx,
+                                 atPropIdx,    atNegPropIdx,
+                                 atDiaNomIdx,  atDiaNomRevIdx,
                                  atBoxFIdx )
 
 import HyLoRes.Core.Rule.Base
@@ -281,14 +281,15 @@ parPropRule :: IsAdmOrdering cmp
             => Rule cmp (Binary (At Nom Prop) (At Nom Nom))
 parPropRule = BinRule R_ParP
                       par_p
-                      (\mainF -> clausesByNom (labelNom mainF) . atNomIdx)
+                      (\mainF -> clausesByNom (labelNom mainF) . nonUnitEqIdx)
                       (\sideF -> clausesByNom (labelNom sideF) . atPropIdx)
 
 parNegPropRule ::  IsAdmOrdering cmp
                => Rule cmp (Binary (At Nom (Neg Prop)) (At Nom Nom))
 parNegPropRule = BinRule R_ParNegP
                          par_p
-                         (\mainF -> clausesByNom (labelNom mainF) . atNomIdx)
+                         (\mainF -> clausesByNom (labelNom mainF) .
+                                    nonUnitEqIdx)
                          (\sideF -> clausesByNom (labelNom sideF) .
                                     atNegPropIdx)
 
@@ -317,7 +318,7 @@ parBoxRule :: IsAdmOrdering cmp
            => Rule cmp (Binary (At Nom (Box Opaque)) (At Nom Nom))
 parBoxRule = BinRule R_ParB
                      par_b
-                     (\mainF -> clausesByNom (labelNom mainF) . atNomIdx)
+                     (\mainF -> clausesByNom (labelNom mainF) . nonUnitEqIdx)
                      (\sideF -> clausesByNom (labelNom sideF) . atBoxFIdx)
 
 
@@ -349,10 +350,10 @@ parEqRule =
     BinRule R_ParEq
             par_eq
             (\mainF iu ->
-                 [c | c <- clausesByNom (labelNom mainF) . atNomIdx $ iu,
+                 [c | c <- clausesByNom (labelNom mainF) . nonUnitEqIdx $ iu,
                       mainF > distFormula c])
             (\sideF iu ->
-                 [c | c <- clausesByNom (labelNom sideF) . atNomIdx $ iu,
+                 [c | c <- clausesByNom (labelNom sideF) . nonUnitEqIdx $ iu,
                       distFormula c > sideF])
 
 {------------ Labelled paramodulation on inequalities ------------}
@@ -380,7 +381,7 @@ parNeqRule :: IsAdmOrdering cmp
            => Rule cmp (Binary (At Nom (Neg Nom)) (At Nom Nom))
 parNeqRule = BinRule R_ParNeq
                      par_neq
-                     (\mainF -> clausesByNom (labelNom mainF) . atNomIdx)
+                     (\mainF -> clausesByNom (labelNom mainF) . nonUnitEqIdx)
                      (\sideF -> clausesByNom (labelNom sideF) . atNegNomIdx)
 
 
@@ -436,7 +437,7 @@ parRelRule = BinRule R_ParR
                      (\(mainF,c) -> if not . isSkolemNom . targetNomR $ mainF
                                       then par_rel_2 (mainF, c)
                                       else par_rel_1 (mainF, c))
-                     (\mainF -> clausesByNom (labelNom mainF) . atNomIdx)
+                     (\mainF -> clausesByNom (labelNom mainF) . nonUnitEqIdx)
                      (\sideF -> clausesByNom (labelNom sideF) . atDiaNomIdx)
 
 

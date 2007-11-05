@@ -35,12 +35,13 @@ import Control.Monad.Fix ( fix )
 import Data.Set ( member )
 
 import HyLoRes.Formula ( IsOrdering, At, Nom, Opaque,
-                         symbol, label, asAtOpaque )
+                         symbol, label )
+import qualified HyLoRes.Formula as F ( doCase )
 
 import HyLoRes.Clause             ( size )
 import HyLoRes.Clause.FullClause  ( FullClause,
                                     clauseId, distFormula, occurringNoms,
-                                    doCase, AtFormulaCases(..) )
+                                    doCase, defaultIs, AtFormulaCases(..) )
 
 import qualified HyLoRes.ClauseSet as CS
 
@@ -133,37 +134,32 @@ withGivenAsSide rule given =
               return R{emptyClauseWasDerived  = emptyClauseWasDerivedB r,
                        givenClauseWasSubsumed = sidePremiseWasSubsumed r}
 
-parUnit :: IsAdmOrdering cmp
+-- par-unit with given as side premise
+parUnitS :: IsAdmOrdering cmp
         => RuleMatcher cmp (At Nom Nom)
-parUnit given =
-    do let eq = distFormula given
-       let i  = symbol . label $ eq
+parUnitS given =
+    do let i  = symbol . label . distFormula $ given
        --
-       all_clauses <- liftClauseSet $ CS.getAllFullClauses
+       all_clauses <- liftClauseSet CS.getAllFullClauses
        --
        -- Apply parUnit to every clause containing the reducing nominal.
        -- IMPORTANT: The given clause must be kept after this. There are
-       -- two reasons for this:
+       -- three reasons for this:
        --  a) if the label is an skolem nom, it may be generated again!
-       --  b) if the formula turns out to be satisfiable, we still need
+       --  b) due to the side-conditions of the par rule, the replacing
+       --     nominal might not disappear completely (it may occur in
+       --     another unit-equality in clauses)
+       --  c) if the formula turns out to be satisfiable, we still need
        --     this equality in order to build a proper herbrand model
-       return $ [parUnitApp c given | c <- all_clauses,
-                                      i `member` occurringNoms c,
-                                      size c > 1 ||
-                                      distFormula c > asAtOpaque eq]
-                                      -- when the main clause is a unit equality
-                                      -- we apply the side condition of
-                                      -- the par-@ rule. this is ok, it just
-                                      -- means that c will rewrite given in
-                                      -- due course. if this is not done,
-                                      -- the label of eq might actually
-                                      -- vanish from the clause set,
-                                      -- compromising completeness
+       return $ [parUnitAppS c given | c <- all_clauses,
+                                       i `member` occurringNoms c,
+                                       --
+                                       safeToApplyParUnit c given]
                 ++
                 [return R{emptyClauseWasDerived  = False,
                           givenClauseWasSubsumed = False}]
     --
-    where parUnitApp c d =
+    where parUnitAppS c d =
               do r <- runParUnitRule c d
                  --
                  logPremiseSubsumption c
@@ -173,6 +169,55 @@ parUnit given =
                  return R{emptyClauseWasDerived  = emptyClauseWasDerivedB r,
                           givenClauseWasSubsumed = False}
 
+-- par-unit with given as main
+parUnitM :: IsAdmOrdering cmp
+        => RuleMatcher cmp (At Nom f)
+parUnitM given =
+    do let noms_given = occurringNoms given
+       --
+       iu <- liftClauseSet CS.getInUse
+       --
+       return $ [parUnitAppM given c | c <- allClausesIdx (unitEqIdx iu),
+                                       let eq = distFormula c,
+                                       let i  = symbol . label $ eq,
+                                       i `member` noms_given,
+                                       safeToApplyParUnit given c]
+    --
+    where parUnitAppM c d =
+              do r <- runParUnitRule c d
+                 --
+                 return R{emptyClauseWasDerived  = emptyClauseWasDerivedB r,
+                          givenClauseWasSubsumed = True}
+
+safeToApplyParUnit :: IsOrdering cmp
+                   => FullClause cmp (At Nom f)
+                   -> FullClause cmp (At Nom Nom)
+                   -> Bool
+safeToApplyParUnit main side = F.doCase main_f (defaultIs (const True)) {
+                                   atNom = \main_eq -> let
+                                              i  = symbol . label $ main_f
+                                              i' = symbol . label $ side_f
+                                            in
+                                              size main > 1 || -- (a)
+                                              (i /= i')     || -- (b)
+                                              main_eq > side_f
+                               } -- when the main premise is a unit equality
+                                 -- such that it could be also used to
+                                 -- rewrite the side clause, we must
+                                 -- be careful to check the main premise
+                                 -- to be larger (i.e. to observe the side
+                                 -- condition of the  par-@ rule).
+                                 -- if this is not done, the label of the side
+                                 -- might end-up vanishing from the clause set,
+                                 -- compromising completeness.
+                                 -- observe that if condition (b) above
+                                 -- is true then, either i' matches the target
+                                 -- nom of main_f and, thus, main > side,
+                                 -- or else i only occurs inside a tonom
+                                 -- and should be replaced too.
+    --
+    where main_f = distFormula main
+          side_f = distFormula side
 
 noApp :: RuleMatcher cmp a
 noApp = \_     -> return []
@@ -197,8 +242,9 @@ mkRuleMatcher :: IsAdmOrdering cmp
 mkRuleMatcher modal hybr = \given ->
     doCase given Cases{
         atNom     = cond (\c -> size c == -1) -- is it a unit equality clause?
-                     parUnit $
-                     inOrder [(parNeqRule     `withGivenAsSide`),
+                     parUnitS $
+                     inOrder [ parUnitM,
+                              (parNeqRule     `withGivenAsSide`),
                               (parEqRule      `withGivenAsMain`),
                               (parEqRule      `withGivenAsSide`),
                               (parPropRule    `withGivenAsSide`),
@@ -206,30 +252,39 @@ mkRuleMatcher modal hybr = \given ->
                               (parBoxRule     `withGivenAsSide`)`onlyIf` modal,
                               (parRelRule     `withGivenAsSide`)`onlyIf` modal],
         --
-        atNegNom  = (parNeqRule `withGivenAsMain`),
+        atNegNom  = inOrder [ parUnitM,
+                              (parNeqRule `withGivenAsMain`)],
         --
-        atProp    = inOrder [(resPropRule `withGivenAsSide`),
+        atProp    = inOrder [ parUnitM,
+                             (resPropRule `withGivenAsSide`),
                              (parPropRule `withGivenAsMain`) `onlyIf` hybr],
         --
-        atNegProp = inOrder [(resPropRule    `withGivenAsMain`),
+        atNegProp = inOrder [ parUnitM,
+                             (resPropRule    `withGivenAsMain`),
                              (parNegPropRule `withGivenAsMain`) `onlyIf` hybr],
         --
-        atDiamNom = inOrder [(boxRule    `withGivenAsSide`),
+        atDiamNom = inOrder [ parUnitM,
+                             (boxRule    `withGivenAsSide`),
                              (boxXRule   `withGivenAsSide`), -- onlyIf hasPast
                              (parRelRule `withGivenAsMain`) `onlyIf` hybr],
         --
-        atDiamF   = inOrder [(resBoxRule `withGivenAsSide`),
+        atDiamF   = inOrder [ parUnitM,
+                             (resBoxRule `withGivenAsSide`),
                              (diaRule    `withNoSidePremise`)],
         --
-        atBoxF    = inOrder [(boxRule    `withGivenAsMain`),
+        atBoxF    = inOrder [ parUnitM,
+                             (boxRule    `withGivenAsMain`),
                              (boxXRule   `withGivenAsMain`), -- onlyIf hasPast
                              (parBoxRule `withGivenAsMain`)],
         --
-        atConj    = (conjRule `withNoSidePremise`),
+        atConj    = inOrder [ parUnitM,
+                              (conjRule `withNoSidePremise`)],
         --
-        atDisj    = (disjRule `withNoSidePremise`),
+        atDisj    = inOrder [ parUnitM,
+                              (disjRule `withNoSidePremise`)],
         --
-        atDownF   = (downRule `withNoSidePremise`),
+        atDownF   = inOrder [ parUnitM,
+                              (downRule `withNoSidePremise`)],
         --
         atTop     = \_ -> return [return R{emptyClauseWasDerived  = False,
                                            givenClauseWasSubsumed = True}],

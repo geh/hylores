@@ -25,7 +25,8 @@ import qualified HyLo.Model          as M
 import qualified HyLo.Model.Herbrand as H
 
 import HyLoRes.ClauseSet.InUse ( InUseClauseSet, allClausesOpaquedIdx,
-                                 atNomIdx, atPropIdx, atDiaNomIdx )
+                                 unitEqIdx, nonUnitEqIdx,
+                                 atPropIdx, atDiaNomIdx )
 
 import HyLo.Signature ( getSignature, nomSymbols )
 
@@ -53,9 +54,10 @@ buildHerbrandModel inputClauses iu = evalState go (nextNomId, Map.empty)
         all_noms   = Set.toList . nomSymbols $ foldMap getSignature inputClauses
         --
         (es,ps,rs) = execState (mapM_ eps cls) (ids, Set.empty, Set.empty)
-        cls        = sort $ concat [allClausesOpaquedIdx (atNomIdx    iu),
-                                    allClausesOpaquedIdx (atPropIdx   iu),
-                                    allClausesOpaquedIdx (atDiaNomIdx iu)]
+        cls        = sort $ concat [allClausesOpaquedIdx (unitEqIdx    iu),
+                                    allClausesOpaquedIdx (nonUnitEqIdx iu),
+                                    allClausesOpaquedIdx (atPropIdx    iu),
+                                    allClausesOpaquedIdx (atDiaNomIdx  iu)]
         ids        = Set.fromList [unHLR $ at i (nom i) | i <- all_noms]
         --
         f s        = Set.fromList <$> mapM useInputNoms (Set.toList s)

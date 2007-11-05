@@ -39,7 +39,7 @@ module HyLoRes.ClauseSet.InUse(
     allClausesByFamily, allClausesIdx, allClausesOpaquedIdx,
 
     -- indexes
-    atNomIdx,    atNegNomIdx,
+    unitEqIdx, nonUnitEqIdx, atNegNomIdx,
     atPropIdx,   atNegPropIdx,
     atDiaNomIdx, atDiaNomRevIdx,
     atBoxFIdx,
@@ -61,13 +61,15 @@ import HyLoRes.Formula ( IsOrdering, NomSymbol, PropSymbol, RelSymbol,
 import HyLoRes.Util          ( filterFirst, ShowRight(..) )
 import HyLoRes.Util.Classify ( classifyBy )
 
+import HyLoRes.Clause            ( size )
 import HyLoRes.Clause.FullClause ( FullClause, clauseId, distFormula,
                                    opaqueClause, showPretty,
                                    doCase, defaultIs, AtFormulaCases(..) )
 
 
 data InUseClauseSet cmp =
-    IU {atNomIdx       :: InUseIdx cmp (At Nom Nom)          (NomSymbol  cmp),
+    IU {unitEqIdx      :: InUseIdx cmp (At Nom Nom)          (NomSymbol  cmp),
+        nonUnitEqIdx   :: InUseIdx cmp (At Nom Nom)          (NomSymbol  cmp),
         atNegNomIdx    :: InUseIdx cmp (At Nom (Neg Nom))    (NomSymbol  cmp),
         atPropIdx      :: InUseIdx cmp (At Nom Prop)         (PropSymbol cmp),
         atNegPropIdx   :: InUseIdx cmp (At Nom (Neg Prop))   (PropSymbol cmp),
@@ -87,7 +89,8 @@ mkIdx f g = InUseIdx {asMap = Map.empty, nomPicker = f, keyPicker = g}
 
 newSet :: InUseClauseSet cmp
 newSet =
-    IU{atNomIdx = mkIdx (fst  . flatten . distF) (snd  . flatten . distF),
+    IU{unitEqIdx      = mkIdx (fst  . flatten . distF) (snd  . flatten . distF),
+       nonUnitEqIdx   = mkIdx (fst  . flatten . distF) (snd  . flatten . distF),
        atNegNomIdx    = mkIdx (fst  . flatten . distF) (snd  . flatten . distF),
        atPropIdx      = mkIdx (fst  . flatten . distF) (snd  . flatten . distF),
        atNegPropIdx   = mkIdx (fst  . flatten . distF) (snd  . flatten . distF),
@@ -114,7 +117,9 @@ add :: IsOrdering cmp
     => FullClause cmp (At Nom f) -> InUseClauseSet cmp -> InUseClauseSet cmp
 add cl iu =
   doCase cl (defaultIs (\c -> error $ "InUse.add: can't store " ++ show c)){
-              atNom     = \c -> iu{atNomIdx       = addI c (atNomIdx      iu)},
+              atNom     = \c -> if size c == 1
+                            then iu{unitEqIdx     = addI c (unitEqIdx      iu)}
+                            else iu{nonUnitEqIdx  = addI c (nonUnitEqIdx   iu)},
               atNegNom  = \c -> iu{atNegNomIdx    = addI c (atNegNomIdx    iu)},
               atProp    = \c -> iu{atPropIdx      = addI c (atPropIdx      iu)},
               atNegProp = \c -> iu{atNegPropIdx   = addI c (atNegPropIdx   iu)},
@@ -136,7 +141,9 @@ remove :: IsOrdering cmp
        => FullClause cmp (At Nom f) -> InUseClauseSet cmp -> InUseClauseSet cmp
 remove cl iu =
     doCase cl (defaultIs (\_ -> iu)){
-           atNom     = \c -> iu{atNomIdx       = removeI c (atNomIdx       iu)},
+           atNom     = \c -> if size c == 1
+                        then  iu{unitEqIdx     = removeI c (unitEqIdx      iu)}
+                        else  iu{nonUnitEqIdx  = removeI c (nonUnitEqIdx   iu)},
            atNegNom  = \c -> iu{atNegNomIdx    = removeI c (atNegNomIdx    iu)},
            atProp    = \c -> iu{atPropIdx      = removeI c (atPropIdx      iu)},
            atNegProp = \c -> iu{atNegPropIdx   = removeI c (atNegPropIdx   iu)},
@@ -149,7 +156,8 @@ remove cl iu =
 allClauses :: InUseClauseSet cmp -> [FullClause cmp (At Nom Opaque)]
 allClauses iu =  concat [allClausesOpaquedIdx . atPropIdx    $ iu,
                          allClausesOpaquedIdx . atNegPropIdx $ iu,
-                         allClausesOpaquedIdx . atNomIdx     $ iu,
+                         allClausesOpaquedIdx . unitEqIdx    $ iu,
+                         allClausesOpaquedIdx . nonUnitEqIdx $ iu,
                          allClausesOpaquedIdx . atNegNomIdx  $ iu,
                          allClausesOpaquedIdx . atBoxFIdx    $ iu,
                          allClausesOpaquedIdx . atDiaNomIdx  $ iu]
@@ -174,7 +182,10 @@ clauses nom k index = fromMaybe [] $ do m <- Map.lookup nom (asMap index)
 
 allClausesByFamily :: InUseClauseSet cmp
                    -> [(String, [FullClause cmp (At Nom Opaque)])]
-allClausesByFamily iu = [("AtN"   , allClausesOpaquedIdx . atNomIdx     $ iu),
+allClausesByFamily iu = [("AtN"   , concat[
+                                     allClausesOpaquedIdx . unitEqIdx    $ iu,
+                                     allClausesOpaquedIdx . nonUnitEqIdx $ iu
+                                    ]),
                          ("At!N"  , allClausesOpaquedIdx . atNegNomIdx  $ iu),
                          ("AtP"   , allClausesOpaquedIdx . atPropIdx    $ iu),
                          ("At!P"  , allClausesOpaquedIdx . atNegPropIdx $ iu),
