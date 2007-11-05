@@ -308,6 +308,7 @@ prop_addNegationOfSomeGetTaut :: BasicClause Adm4Test
                               -> Bool
 prop_addNegationOfSomeGetTaut c f
     | isSafeToTestTrivTrue f = add (neg f) (add f c) == TrivTaut
+    | isTrivTrue (neg f)     = add (neg f) (add f c) == TrivTaut
     | otherwise              = (add (neg f) (add f c) == TrivTaut) ==
                                             (add f c  == TrivTaut)
 
