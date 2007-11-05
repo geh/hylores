@@ -8,7 +8,7 @@ import Control.Applicative ( (<$>) )
 import Control.Monad.State ( State, get, put, evalState, execState,
                              foldM, ap, when )
 
-import Data.List ( sort )
+import Data.List ( sortBy )
 
 import Data.Set ( Set )
 import qualified Data.Set as Set
@@ -30,7 +30,7 @@ import HyLoRes.ClauseSet.InUse ( InUseClauseSet, allClausesOpaquedIdx,
 
 import HyLo.Signature ( getSignature, nomSymbols )
 
-import HyLoRes.Clause             ( toFormulaList )
+import HyLoRes.Clause             ( toFormulaList, toAscFormulaList )
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause  ( FullClause, distFormula, splitAtDist,
                                     doCase, AtFormulaCases(..) , defaultIs )
@@ -54,7 +54,8 @@ buildHerbrandModel inputClauses iu = evalState go (nextNomId, Map.empty)
         all_noms   = Set.toList . nomSymbols $ foldMap getSignature inputClauses
         --
         (es,ps,rs) = execState (mapM_ eps cls) (ids, Set.empty, Set.empty)
-        cls        = sort $ concat [allClausesOpaquedIdx (unitEqIdx    iu),
+        cls        = sortBy liftedOrdering $
+                            concat [allClausesOpaquedIdx (unitEqIdx    iu),
                                     allClausesOpaquedIdx (nonUnitEqIdx iu),
                                     allClausesOpaquedIdx (atPropIdx    iu),
                                     allClausesOpaquedIdx (atDiaNomIdx  iu)]
@@ -89,6 +90,17 @@ eps c =
 -- (which seems to be quite lost without it)
 anyValFor :: FullClause cmp f ->  M.Valuation (VarSymbol cmp) (NomSymbol cmp)
 anyValFor _ = M.newVal (error "buildHerbrandModel: anyValFor")
+
+
+-- this is the admissible formula ordering lifted to the clause level
+-- (it wasn't implemented in BasicClause because Data.Set idiotically does
+-- not provide toDescList....)
+liftedOrdering :: IsOrdering cmp
+               => FullClause cmp f
+               -> FullClause cmp f
+               -> Ordering
+liftedOrdering c d = compare (reverse $ toAscFormulaList c)
+                             (reverse $ toAscFormulaList d)
 
 maxNomId :: IsOrdering cmp => [NomSymbol cmp] -> NomId
 maxNomId ns = fromJust . maximum $ Just 0 : [nomId i | i <- ns]
