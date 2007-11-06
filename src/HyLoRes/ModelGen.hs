@@ -77,10 +77,16 @@ eps c =
        --
        let weak_reduced f = let i = symbol . label $ f
                             in  i == M.valN i_c i
+           tr_false f     = NNF.doCase f (NNF.defaultIs (\_ -> (i_c, g) |/= f)){
+                   NNF.atNom     = \f' -> not $ f' `Set.member` es,
+                   NNF.atDiamNom = \f' -> (i_c,g) |/= f'
+                      -- in this context, i think it suffices
+                      -- to test for false, and by
+                      -- construction it will imply tr-false
+                 }
        --
-       when ( weak_reduced (distFormula c) &&
-              and [(i_c, g) |/= f | f <- rest c] ) $
-          doCase c (defaultIs err){
+       when ( weak_reduced (distFormula c) && all tr_false (rest c) ) $
+         doCase c (defaultIs err){
            atNom     = \cl -> put (Set.insert (distF cl) es, ps, rs),
            atProp    = \cl -> when ( (i_c, g) |/= distF cl ) $
                                 put (es,  Set.insert (distF cl) ps, rs),
@@ -90,7 +96,7 @@ eps c =
     where g       = anyValFor c
           err     = error "buildHerbrandModel: unexpected distFormula type"
           distF   = unHLR . distFormula
-          rest    = map (unHLR . fromNF). toFormulaList . snd . splitAtDist
+          rest    = map (unHLR . fromNF) . toFormulaList . snd . splitAtDist
 
 
 -- this is only to provide a type witness to guide ghc 6.6.1's type checker
