@@ -44,6 +44,7 @@ import HyLoRes.Clause.FullClause  ( FullClause,
                                     doCase, defaultIs, AtFormulaCases(..) )
 
 import qualified HyLoRes.ClauseSet as CS
+import HyLoRes.ClauseSet.InUse ( allClausesIdx, unitEqIdx )
 
 import HyLoRes.Core.Rule.Base ( Rule, Binary, Unary,
                                 UnaRuleResult(..), BinRuleResult(..),
@@ -241,7 +242,7 @@ mkRuleMatcher :: IsAdmOrdering cmp
               -> RuleMatcher cmp (At Nom f)
 mkRuleMatcher modal hybr = \given ->
     doCase given Cases{
-        atNom     = cond (\c -> size c == -1) -- is it a unit equality clause?
+        atNom     = cond (\c -> size c == 1) -- is it a unit equality clause?
                      parUnitS $
                      inOrder [ parUnitM,
                               (parNeqRule     `withGivenAsSide`),
