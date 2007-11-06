@@ -37,7 +37,8 @@ import HyLoRes.Clause.FullClause  ( FullClause, distFormula, splitAtDist,
 
 import HyLoRes.Formula    ( IsOrdering, At, Nom, Prop, Diam, Opaque,
                             NomSymbol, RelSymbol, PropSymbol, VarSymbol, NomId,
-                            unHLR, isSkolemNom, inputNom, nomId, at, nom )
+                            unHLR, isSkolemNom, inputNom, nomId, at, nom,
+                            symbol, label )
 import HyLoRes.Formula.NF ( fromNF )
 import qualified HyLo.Formula.NNF as NNF
 
@@ -72,19 +73,25 @@ eps :: IsOrdering cmp
 eps c =
     do (es,ps,rs) <- get
        --
-       let i_c    = H.herbrand es ps rs
+       let i_c    = inducedModel $ H.herbrand es ps rs
        --
-       doCase c (defaultIs err){
+       let weak_reduced f = let i = symbol . label $ f
+                            in  i == M.valN i_c i
+       --
+       when ( weak_reduced (distFormula c) &&
+              and [(i_c, g) |/= f | f <- rest c] ) $
+          doCase c (defaultIs err){
            atNom     = \cl -> put (Set.insert (distF cl) es, ps, rs),
-           atProp    = \cl -> when ( and [(i_c ,g) |/= f' | f' <- rest cl] ) $
+           atProp    = \cl -> when ( (i_c, g) |/= distF cl ) $
                                 put (es,  Set.insert (distF cl) ps, rs),
-           atDiamNom = \cl -> when ( and [(i_c ,g) |/= f' | f' <- rest cl] ) $
+           atDiamNom = \cl -> when ( (i_c, g) |/= distF cl ) $
                                 put (es, ps, Set.insert (distF cl) rs)
               }
     where g       = anyValFor c
           err     = error "buildHerbrandModel: unexpected distFormula type"
           distF   = unHLR . distFormula
           rest    = map (unHLR . fromNF). toFormulaList . snd . splitAtDist
+
 
 -- this is only to provide a type witness to guide ghc 6.6.1's type checker
 -- (which seems to be quite lost without it)
