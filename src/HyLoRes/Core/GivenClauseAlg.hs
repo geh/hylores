@@ -335,8 +335,8 @@ solve =
          --       La idea es eliminar completamente todas las aparciciones
          --       del target nom y poder tirar a la mierda la clausula
          --
-         do --subsInfo <- liftClauseSet CS.newToClauses
-            --logSubsumptions subsInfo
+         do subsInfo <- liftClauseSet CS.newToClauses
+            logSubsumptions subsInfo
             --
             block <- liftClauseSet CS.nothingInClauses
             msgData <- readFromDispatcher block
