@@ -65,7 +65,6 @@ connectParts n sf input_clauses p build_stats =
        --
        d2w <- listArray (0, n-1) `liftM` sequence [newChan | _ <- [1..n]]
        w2d <- newChan
-       wr2d <- newChan
        d2s <- newChan
        s2d <- newChan
        --
@@ -74,8 +73,7 @@ connectParts n sf input_clauses p build_stats =
           --
           let chans = WC {toMain         = chanToMain,
                           WK.fromDispatcher = d2w ! i,
-                          WK.toDispatcher   = w2d,
-                          WK.resultToDispatcher = wr2d}
+                          WK.toDispatcher   = w2d}
           --
           threadId <- forkIO $ runWorker p chans i sf stats solve
 
@@ -84,7 +82,6 @@ connectParts n sf input_clauses p build_stats =
        let dc = DC{dtoMain           = chanToMain,
                    toWorkers         = d2w,
                    fromWorkers       = w2d,
-                   fromWorkersResult = wr2d,
                    toSubsumer        = d2s,
                    fromSubsumer      = s2d}
        let sch = CH{SS.fromDispatcher = d2s,

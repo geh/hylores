@@ -42,7 +42,6 @@ import HyLoRes.ModelGen ( buildHerbrandModel )
 type MsgsToMain         cmp = Chan (Worker.Result cmp)
 type MsgsToWorker       cmp = Worker.MsgsFromDispatcher cmp
 type MsgsFromWorker     cmp = Worker.MsgsToDispatcher cmp
-type ResultFromWorker   cmp = Worker.ResultToDispatcher cmp
 type WorkerCount            = Int
 type MsgsToSubsumer     cmp = Subsumer.MsgsFromDispatcher cmp
 type MsgsFromSubsumer   cmp = Subsumer.MsgsToDispatcher cmp
@@ -51,7 +50,6 @@ type MsgsFromSubsumer   cmp = Subsumer.MsgsToDispatcher cmp
 data DispatcherChans cmp = DC{dtoMain            :: MsgsToMain cmp,
                               toWorkers          :: Array WorkerId (MsgsToWorker cmp),
                               fromWorkers        :: MsgsFromWorker  cmp,
-                              fromWorkersResult  :: ResultFromWorker  cmp,
                               toSubsumer         :: MsgsToSubsumer  cmp,
                               fromSubsumer       :: MsgsFromSubsumer cmp}
 
@@ -61,8 +59,7 @@ newtype Dispatcher cmp a = D{unD :: ReaderT (DispatcherChans cmp) (
                                     StateT  [BasicClause cmp]     (
                                     StateT  ClauseId              (
                                     StateT  (FormRep  cmp)        (
-                                    StateT  (InUseClauseSet cmp)  (
-                                    IO))))))) a}
+                                    IO)))))) a}
     deriving (Functor, Monad, MonadLogger, MonadIO)
 
 
@@ -75,8 +72,7 @@ runDispatcher :: IsOrdering cmp
               -> SelFunc cmp
               -> [BasicClause cmp]
               -> IO ()
-runDispatcher chans lc sf init_cls = (`evalStateT` newSet)
-                                   . (`evalStateT` emptyFR)
+runDispatcher chans lc sf init_cls = (`evalStateT` emptyFR)
                                    . (`evalStateT` 0)
                                    . (`evalStateT` [])
                                    . (`runLoggerT` ("[D]: ", lc))
@@ -139,7 +135,7 @@ w ::  IsOrdering cmp
   -> Dispatcher cmp ()
 w (n,clauses)  =
     do workers <- channel toWorkers
-       liftIO $ writeChan (workers ! n) (Worker.CLAUSES, clauses )
+       liftIO $ writeChan (workers ! n) (Worker.CLAUSES clauses )
 
 mkFullClause :: IsOrdering cmp
              => SelFunc cmp
@@ -152,7 +148,7 @@ mkFullClause sf cl = do newClauseId <- nextClauseId
 
 readWorkerMsgs ::  IsOrdering cmp => Dispatcher cmp (Int, [BasicClause cmp])
 readWorkerMsgs = do workerChan <- channel fromWorkers
-                    (p, n) <- liftIO $ readChan workerChan
+                    Worker.NEW (p, n) <- liftIO $ readChan workerChan
                     return (p,n)
 
 addToNew :: IsOrdering cmp => BasicClause cmp -> Dispatcher cmp ()
@@ -183,20 +179,21 @@ sendStopToWorkers :: Dispatcher cmp ()
 sendStopToWorkers = do n <- workerCount                     
                        forM_ [0..n-1] $ \workerId -> do
                             workers <- channel toWorkers
-                            liftIO $ writeChan (workers ! workerId) (Worker.GET_INUSE, [])
+                            liftIO $ writeChan (workers ! workerId) (Worker.GET_INUSE)
 
 getInUseFromWorkers :: IsOrdering cmp => Dispatcher cmp (InUseClauseSet cmp)
 getInUseFromWorkers = do n <- workerCount
-                         workerChan <- channel fromWorkersResult
+                         workerChan <- channel fromWorkers
                          clauses <- forM [1..n] $ \_ -> do
-                                         liftIO $ readChan workerChan
+                                         Worker.INUSE cls <- liftIO $ readChan workerChan
+                                         return cls
                          let cls = foldl (++) [] clauses
-                         mapM_ addToInUse cls
-                         inUse
+                         return $ execState(mapM_ addToInUse cls) newSet
+                         
 
-addToInUse :: IsOrdering cmp => FullClause cmp (At Nom Opaque) -> Dispatcher cmp ()
-addToInUse cl = do iu <- inUse
-                   putInUse $ IU.add cl iu
+addToInUse :: IsOrdering cmp => FullClause cmp (At Nom Opaque) -> State (InUseClauseSet cmp) ()
+addToInUse cl = do iu <- get
+                   put $ IU.add cl iu
 {- nextClauseId:
   returns the next clause Id from the Dispatcher -}
 nextClauseId :: Dispatcher cmp ClauseId
@@ -213,12 +210,6 @@ formRep =  D . lift . lift . lift . lift . lift $ get
 
 putFormRep :: FormRep cmp -> Dispatcher cmp ()
 putFormRep = D . lift . lift . lift . lift . lift . put
-
-inUse :: Dispatcher cmp (InUseClauseSet cmp)
-inUse =  D . lift . lift . lift . lift . lift . lift $ get
-
-putInUse :: InUseClauseSet cmp -> Dispatcher cmp ()
-putInUse = D . lift . lift . lift . lift . lift . lift . put
 
 newClauses :: Dispatcher cmp [BasicClause cmp]
 newClauses = D . lift . lift . lift $ get

@@ -2,9 +2,11 @@
 module HyLoRes.Core.Worker(
     Worker, WorkerId,
 
-    WorkerChans(..), MsgsToMain, MsgsToDispatcher, MsgsFromDispatcher, ResultToDispatcher,
+    WorkerChans(..), MsgsToMain, MsgsToDispatcher, MsgsFromDispatcher,
    
-    MsgType(..),
+    MsgData(..),
+
+    MsgToData(..),
 
     Result(..) ,
 
@@ -43,21 +45,21 @@ import HyLoRes.Statistics ( StatisticsT, runStatisticsT,
 
 
 type MsgsToMain         cmp = Chan (Result cmp)
-type MsgsFromDispatcher cmp = Chan (MsgType, [FullClause cmp (At Nom Opaque)])
-type MsgsToDispatcher   cmp = Chan (Int, [BasicClause cmp])
-type ResultToDispatcher cmp = Chan ([FullClause cmp (At Nom Opaque)])
+type MsgsFromDispatcher cmp = Chan (MsgData cmp)
+type MsgsToDispatcher   cmp = Chan (MsgToData cmp)
 
 type CycleCount = Int -- Used for picking the oldest clause as given
 
 type WorkerId   = Int
 
-data MsgType = CLAUSES | GET_INUSE
+data MsgData cmp = CLAUSES ([FullClause cmp (At Nom Opaque)]) | GET_INUSE
+
+data MsgToData cmp = NEW (Int, [BasicClause cmp])| INUSE ([FullClause cmp (At Nom Opaque)])
 
 data Result cmp = SAT (HerbrandModel cmp) | UNSAT | TIMEOUT
 
 data WorkerChans cmp = WC {toMain             :: MsgsToMain cmp,
                            fromDispatcher     :: MsgsFromDispatcher cmp,
-                           resultToDispatcher :: ResultToDispatcher cmp,
                            toDispatcher       :: MsgsToDispatcher cmp}
 
 newtype Worker cmp a = WR {unWR :: ReaderT Params             (
@@ -73,22 +75,22 @@ newtype Worker cmp a = WR {unWR :: ReaderT Params             (
 
 readFromDispatcher :: IsOrdering cmp
                    => Bool
-                   -> Worker cmp (MsgType, [FullClause cmp (At Nom Opaque)])
+                   -> Worker cmp (MsgData cmp)
 readFromDispatcher block =
     do chans     <- channels
        emptyChan <- liftIO $ isEmptyChan (fromDispatcher chans)
        if (block || not emptyChan)
-           then do (msgType, cls) <- liftIO $ readChan (fromDispatcher chans)
-                   return (msgType, cls)
-           else return (CLAUSES, [])
+           then do msgData <- liftIO $ readChan (fromDispatcher chans)
+                   return msgData
+           else return (CLAUSES ([]))
 
 sendToDispatcher :: IsOrdering cmp => Int -> [BasicClause cmp] -> Worker cmp ()
 sendToDispatcher processed new = do chans <- channels
-                                    liftIO $ writeChan (toDispatcher chans) (processed, new)
+                                    liftIO $ writeChan (toDispatcher chans) (NEW (processed, new))
 
 sendInUseToDispatcher :: IsOrdering cmp => InUseClauseSet cmp -> Worker cmp ()
 sendInUseToDispatcher inUse = do chans <- channels
-                                 liftIO $ writeChan (resultToDispatcher chans) (allClauses inUse)
+                                 liftIO $ writeChan (toDispatcher chans) (INUSE (allClauses inUse))
 
 sendToMain :: Result cmp -> Worker cmp ()
 sendToMain result = do chans <- channels
