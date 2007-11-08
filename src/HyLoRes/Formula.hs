@@ -34,7 +34,7 @@ module HyLoRes.Formula(
   level, isSkolemNom, onInvToNom, nomId,
 
   -- relation symbols
-  inv,
+  invRel,
 
   -- Formula types
   Formula, AtFormula,
@@ -43,7 +43,7 @@ module HyLoRes.Formula(
   IsOrdering(..), HsOrd,
 
   -- formula construction
-  nnfAtFormula, fromSimpleSig,
+  nnfAtFormula,
   top, prop, nom, var, at, down, diamond, box, neg, takeConj, takeDisj,
   opaque, asAtOpaque,
   instanceFreeVar, replaceNom, killNom,
@@ -66,9 +66,10 @@ module HyLoRes.Formula(
 
 where
 
-import Test.QuickCheck ( Arbitrary(..), Gen, Property,
-                         oneof, variant, sized, resize )
-import HyLo.Test       ( UnitTest, runTest )
+import Test.QuickCheck       ( Arbitrary(..), Gen, Property,
+                               oneof, variant, sized, resize )
+import Test.QuickCheck.Utils ( isTotalOrder )
+import HyLo.Test             ( UnitTest, runTest )
 
 import Control.Monad ( liftM )
 
@@ -83,7 +84,6 @@ import HyLoRes.Util.Ordering ( metap_trichotomy,
                                metap_transitive )
 
 import qualified HyLo.Formula as F
-import qualified HyLo.Signature.Simple as S
 
 import HyLo.Formula.NNF ( NNF(..),
                           HasSubformula(..), HasSubformulas(..),
@@ -104,7 +104,7 @@ import HyLo.Model     ( ModelsRel(..) )
 
 import Text.Read ( Read(..) )
 import qualified Text.ParserCombinators.ReadPrec as P ( lift )
-import           Text.ParserCombinators.ReadPrec      ( get, choice, (+++) )
+import           Text.ParserCombinators.ReadPrec      ( get, choice )
 import           Text.ParserCombinators.ReadP         ( string )
 
 -- =============================== Signature ============================ --
@@ -135,11 +135,7 @@ instance Read (PropSymbol cmp) where
     readPrec = do 'P' <- get; Prop `liftM` readPrec
 
 
-data RelSymbol cmp = Rel Int | RelInv Int deriving(Eq)
-
-inv :: RelSymbol cmp -> RelSymbol cmp
-inv (Rel r)    = RelInv r
-inv (RelInv r) = Rel r
+data RelSymbol cmp = Rel Int | RelInv Int | Univ deriving(Eq)
 
 instance IsOrdering cmp => Ord (RelSymbol cmp) where
     compare = compareR
@@ -147,13 +143,18 @@ instance IsOrdering cmp => Ord (RelSymbol cmp) where
 instance Show (RelSymbol cmp) where
     show (Rel r)    = 'R' : show r
     show (RelInv r) = '-' : show (Rel r)
+    show  Univ      = "U"
 
 instance Read (RelSymbol cmp) where
-    readPrec = (do 'R' <- get; Rel `liftM` readPrec) +++
-               (do '-' <- get; Rel r <- readPrec; return $ RelInv r)
+    readPrec = choice [do 'R' <- get; Rel `liftM` readPrec,
+                       do '-' <- get; Rel r <- readPrec; return $ RelInv r,
+                       do 'U' <- get; return Univ]
 
 instance IsOrdering cmp => IsRelSym (RelSymbol cmp) where
-    invRel = Just . inv
+    invRel (Rel r)    = Just (RelInv r)
+    invRel (RelInv r) = Just (Rel r)
+    invRel Univ       = Nothing
+
 
 {- Nominals are split in "Input-Nominals" (N_i) and "Calculus-Nominals" (N_c) -}
 
@@ -264,21 +265,13 @@ newtype Formula cmp f = F{unF :: NNF.Formula (NomSymbol  cmp)
                                              (RelSymbol  cmp)
                                              (VarSymbol  cmp)
                                              f}
-nnfAtFormula :: F.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar
+nnfAtFormula :: F.Formula (NomSymbol  cmp)
+                          (PropSymbol cmp)
+                          (RelSymbol  cmp)
+                          (VarSymbol  cmp)
              -> Formula cmp (At Nom Opaque)
-nnfAtFormula = F . NNF.nnfAtFormula evalPoint . fromSimpleSig
+nnfAtFormula = F . NNF.nnfAtFormula evalPoint
 
-fromSimpleSig :: F.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar
-              -> F.Formula (NomSymbol  cmp)
-                           (PropSymbol cmp)
-                           (RelSymbol  cmp)
-                           (VarSymbol  cmp)
-fromSimpleSig = F.mapSig mapNom mapProp mapRel mapVar
-    where mapNom  (S.NomSymbol    i)  = inputNom (NomId i)
-          mapProp (S.PropSymbol   p) = Prop p
-          mapRel  (   S.RelSymbol r) = Rel r
-          mapRel  (S.InvRelSymbol r) = RelInv r
-          mapVar  (S.StateVar     x) = Var x
 
 unHLR :: Formula cmp f -> NNF.Formula (NomSymbol  cmp)
                                       (PropSymbol cmp)
@@ -515,6 +508,10 @@ instance IsOrdering HsOrd where
     compareR (RelInv r) (RelInv s) = compare r s
     compareR (RelInv _) (Rel    _) = GT
     compareR (Rel    _) (RelInv _) = LT
+    compareR (Rel    _)  Univ      = GT
+    compareR (RelInv _)  Univ      = GT
+    compareR  Univ       Univ      = EQ
+    compareR  Univ       _         = LT
     compareF f1         f2         = compare (unNNF f1) (unNNF f2)
 
 -- =============== Public constructors for formulas ================= --
@@ -621,10 +618,12 @@ instance Arbitrary (NNF.Formula (NomSymbol  cmp)
 
 instance Arbitrary (RelSymbol cmp) where
     arbitrary = oneof [liftM Rel    arbitrary,
-                       liftM RelInv arbitrary]
+                       liftM RelInv arbitrary,
+                       return Univ]
 
     coarbitrary (Rel    r) = variant 0 . coarbitrary r
     coarbitrary (RelInv r) = variant 1 . coarbitrary r
+    coarbitrary  Univ      = variant 3
 
 instance Arbitrary (NomSymbol cmp) where
     arbitrary = sized arb
@@ -687,6 +686,17 @@ prop_ord_transitive_NomSymbol :: NomSymbol HsOrd
                               -> Property
 prop_ord_transitive_NomSymbol = metap_transitive compare
 
+prop_ord_isTotalOrder_RelSymbol :: RelSymbol HsOrd
+                                -> RelSymbol HsOrd
+                                -> Property
+prop_ord_isTotalOrder_RelSymbol = isTotalOrder
+
+prop_ord_transitive_RelSymbol :: RelSymbol HsOrd
+                                -> RelSymbol HsOrd
+                                -> RelSymbol HsOrd
+                                -> Property
+prop_ord_transitive_RelSymbol = metap_transitive compare
+
 prop_killNom_kills :: NomSymbol HsOrd
                    -> NomSymbol HsOrd
                    -> Formula HsOrd Opaque
@@ -712,6 +722,8 @@ unit_tests = [
     ("ord irreflexive   - NomSymbol", runTest prop_ord_irreflexive_NomSymbol),
     ("ord antisymmetric - NomSymbol", runTest prop_ord_antisymmetric_NomSymbol),
     ("ord transitive    - NomSymbol", runTest prop_ord_transitive_NomSymbol),
-  --
+    ("total order - RelSymbol",       runTest prop_ord_isTotalOrder_RelSymbol),
+    ("transitive  - RelSymbol",       runTest prop_ord_transitive_RelSymbol),
+    --
     ("killNom removes in to_nom",     runTest prop_killNom_kills)
   ]

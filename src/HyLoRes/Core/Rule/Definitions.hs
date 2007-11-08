@@ -56,7 +56,7 @@ import HyLoRes.Formula ( Formula, NomSymbol, RelSymbol,
                          at, nom, neg, diamond, opaque, onSubf, box,
                          instanceFreeVar, replaceNom,
                          label, boundVar, subf, subfs, flatten,
-                         symbol, relSym, inv,
+                         symbol, relSym, invRel,
                          isSkolemNom, toNom, onInvToNom )
 
 import HyLoRes.Formula.Util ( isTrivFalse )
@@ -76,7 +76,7 @@ import HyLoRes.Core.Rule.Base
 import HyLoRes.Core.Rule.Metadata ( RuleId(..) )
 
 import HyLo.Model     ( (|=), modelFor, valuationFor, worldOf )
-import HyLo.Signature ( getSignature )
+import HyLo.Signature ( getSignature, hasInv )
 
 labelNom :: Formula cmp (At Nom f) -> NomSymbol cmp
 labelNom = symbol . label
@@ -154,12 +154,16 @@ boxXRule :: IsAdmOrdering cmp
          => Rule cmp (Binary (At Nom (Box Opaque)) (At Nom (Diam Nom)))
 boxXRule = BinRule R_BoxX
                    (boxUsing labelNom)
-                   (\mainF -> clauses (labelNom   mainF)
-                                      (inv . relSym . subf $ mainF) .
+                   (\mainF -> maybe (const [])
+                                    (\invR -> clauses (labelNom   mainF) invR)
+                                    (invRel . relSym . subf $ mainF) .
                               atDiaNomRevIdx)
-                      (\sideF -> clauses (targetNomR sideF)
-                                         (inv . relSym . subf $ sideF) .
-                                 atBoxFIdx)
+
+
+                   (\sideF -> maybe (const [])
+                                    (\invR -> clauses (targetNomR sideF) invR)
+                                    (invRel . relSym . subf $ sideF) .
+                              atBoxFIdx)
 
 
 {------------- The rule for splitting diamonds -----------}
@@ -538,27 +542,33 @@ prop_isSound_boxX :: NomSymbol Adm4Test
                   -> (Formula Adm4Test Opaque, BasicClause Adm4Test)
                   -> (NomSymbol Adm4Test, BasicClause Adm4Test)
                   -> Property
-prop_isSound_boxX i r (a,c) (j,d) = testSoundnessBin main side (runB boxXRule)
-    where main = (at i $ box r a, c)
-          side = (at j $ diamond (inv r) (nom i), d)
+prop_isSound_boxX i r (a,c) (j,d) = hasInv r ==>
+                                    testSoundnessBin main side (runB boxXRule)
+    where main        = (at i $ box r a, c)
+          side        = (at j $ diamond inv_r (nom i), d)
+          Just inv_r  = invRel r
 
 prop_subsIsSound_boxX :: NomSymbol Adm4Test
                       -> RelSymbol Adm4Test
                       -> (Formula Adm4Test Opaque, BasicClause Adm4Test)
                       -> (Formula Adm4Test Nom, BasicClause Adm4Test)
                       -> Property
-prop_subsIsSound_boxX i r (a,c) (j,d) = testSubsBin main side (runB boxXRule)
-    where main = (at i $ box r a, c)
-          side = (at i $ diamond (inv r) j, d)
+prop_subsIsSound_boxX i r (a,c) (j,d) = hasInv r ==>
+                                        testSubsBin main side (runB boxXRule)
+    where main       = (at i $ box r a, c)
+          side       = (at i $ diamond inv_r j, d)
+          Just inv_r = invRel r
 
 prop_emptyness_boxX :: NomSymbol Adm4Test
                     -> RelSymbol Adm4Test
                     -> (Formula Adm4Test Opaque, BasicClause Adm4Test)
                     -> (Formula Adm4Test Nom, BasicClause Adm4Test)
-                    -> Bool
-prop_emptyness_boxX i r (a,c) (j,d) = testEmptynessBin main side (runB boxXRule)
-    where main = (at i $ box r a, c)
-          side = (at i $ diamond (inv r) j, d)
+                    -> Property
+prop_emptyness_boxX i r (a,c) (j,d) = hasInv r ==>
+                                      testEmptynessBin main side (runB boxXRule)
+    where main       = (at i $ box r a, c)
+          side       = (at i $ diamond inv_r j, d)
+          Just inv_r = invRel r
 
 prop_emptyness_dia :: Formula Adm4Test (At Nom (Diam Opaque))
                    -> BasicClause Adm4Test

@@ -36,8 +36,12 @@ instance IsOrdering AdmLPO where
 
     compareR (Rel r)    (Rel s)    = compare r s
     compareR (Rel _)    (RelInv _) = LT
+    compareR (Rel    _)  Univ      = GT
     compareR (RelInv _) (Rel _)    = GT
     compareR (RelInv r) (RelInv s) = compare r s
+    compareR (RelInv _)  Univ      = GT
+    compareR  Univ       Univ      = EQ
+    compareR  Univ       _         = LT
 
     compareF f1 f2 = case compareWeight (unNNF f1) (unNNF f2) of
                         EQ  -> (asLPOTerm f1) `lpo_5` (asLPOTerm f2)

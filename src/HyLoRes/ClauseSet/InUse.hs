@@ -43,20 +43,32 @@ module HyLoRes.ClauseSet.InUse(
     atPropIdx,   atNegPropIdx,
     atDiaNomIdx, atDiaNomRevIdx,
     atBoxFIdx,
+
+    -- unit tests
+    unit_tests
 )
 
 where
 
-import Data.Maybe ( fromMaybe )
+import Debug.Trace
+
+import Test.QuickCheck          ( Arbitrary(..), sized, resize )
+import HyLo.Test                ( UnitTest, runTest )
+import HyLoRes.Test.AdmOrdering ( Adm4Test )
+import Control.Monad            ( replicateM )
+
+import Data.Maybe ( fromMaybe         )
+import Data.List  ( sort, nub, foldl' )
 
 import Data.Map ( Map )
 import qualified Data.Map as Map
 
-import Data.Foldable ( foldMap )
+import HyLoRes.Util(filterFirst)
 
 import HyLoRes.Formula ( IsOrdering, NomSymbol, PropSymbol, RelSymbol,
                          At, Nom, Prop, Neg, Box, Diam, Opaque,
                          label, symbol, relSym, flatten, subf )
+import HyLo.Signature  ( hasInv )
 
 import HyLoRes.Util          ( filterFirst, ShowRight(..) )
 import HyLoRes.Util.Classify ( classifyBy )
@@ -102,10 +114,7 @@ newSet =
           thd3 (_,_,x) = x
           distF        = distFormula
 
-addI :: (Ord k, IsOrdering cmp)
-     => FullClause cmp f
-     -> InUseIdx cmp f k
-     -> InUseIdx cmp f k
+addI :: (Ord k, IsOrdering cmp) => FullClause cmp f -> InUseIdx cmp f k -> InUseIdx cmp f k
 addI cl idx = idx{asMap = addToMap (nomPicker idx cl)
                                    (keyPicker idx)
                                    (asMap idx)}
@@ -118,13 +127,15 @@ add :: IsOrdering cmp
 add cl iu =
   doCase cl (defaultIs (\c -> error $ "InUse.add: can't store " ++ show c)){
               atNom     = \c -> if size c == 1
-                            then iu{unitEqIdx     = addI c (unitEqIdx      iu)}
-                            else iu{nonUnitEqIdx  = addI c (nonUnitEqIdx   iu)},
+                           then iu{unitEqIdx     = addI c (unitEqIdx      iu)}
+                           else iu{nonUnitEqIdx  = addI c (nonUnitEqIdx   iu)},
               atNegNom  = \c -> iu{atNegNomIdx    = addI c (atNegNomIdx    iu)},
               atProp    = \c -> iu{atPropIdx      = addI c (atPropIdx      iu)},
               atNegProp = \c -> iu{atNegPropIdx   = addI c (atNegPropIdx   iu)},
-              atDiamNom = \c -> iu{atDiaNomIdx    = addI c (atDiaNomIdx    iu),
-                                   atDiaNomRevIdx = addI c (atDiaNomRevIdx iu)},
+              atDiamNom = \c -> if hasInv (relSym . subf $ distFormula c)
+                           then iu{atDiaNomIdx    = addI c (atDiaNomIdx    iu),
+                                   atDiaNomRevIdx = addI c (atDiaNomRevIdx iu)}
+                           else iu{atDiaNomIdx    = addI c (atDiaNomIdx    iu)},
               atBoxF    = \c -> iu{atBoxFIdx      = addI c (atBoxFIdx      iu)}
                }
 
@@ -142,13 +153,15 @@ remove :: IsOrdering cmp
 remove cl iu =
     doCase cl (defaultIs (\_ -> iu)){
            atNom     = \c -> if size c == 1
-                        then  iu{unitEqIdx     = removeI c (unitEqIdx      iu)}
-                        else  iu{nonUnitEqIdx  = removeI c (nonUnitEqIdx   iu)},
+                       then  iu{unitEqIdx     = removeI c (unitEqIdx      iu)}
+                       else  iu{nonUnitEqIdx  = removeI c (nonUnitEqIdx   iu)},
            atNegNom  = \c -> iu{atNegNomIdx    = removeI c (atNegNomIdx    iu)},
            atProp    = \c -> iu{atPropIdx      = removeI c (atPropIdx      iu)},
            atNegProp = \c -> iu{atNegPropIdx   = removeI c (atNegPropIdx   iu)},
-           atDiamNom = \c -> iu{atDiaNomIdx    = removeI c (atDiaNomIdx    iu),
-                                atDiaNomRevIdx = removeI c (atDiaNomRevIdx iu)},
+           atDiamNom = \c -> if hasInv (relSym . subf $ distFormula c)
+                        then iu{atDiaNomIdx    = removeI c (atDiaNomIdx    iu),
+                                atDiaNomRevIdx = removeI c (atDiaNomRevIdx iu)}
+                        else iu{atDiaNomIdx    = removeI c (atDiaNomIdx    iu)},
            atBoxF    = \c -> iu{atBoxFIdx      = removeI c (atBoxFIdx      iu)}
            }
 --    where errMsg c = error $ "InUse.remove: Can't remove " ++ show c
@@ -194,20 +207,3 @@ allClausesByFamily iu = [("AtN"   , concat[
 
 keys :: InUseIdx cmp f k -> [(NomSymbol cmp, k)]
 keys  idx = [(i,k) | (i,m) <- Map.toList (asMap idx), k <- Map.keys m]
-
-instance IsOrdering cmp => Show (InUseClauseSet cmp) where
-    showsPrec _ iu = showString "InUse: {\n" .
-                     foldMap (uncurry showsFamily) (allClausesByFamily iu) .
-                     showChar '}'
-
-showsFamily :: IsOrdering cmp
-            => String
-            -> [FullClause cmp (At Nom f)]
-            -> ShowS
-showsFamily _   [] = id
-showsFamily fam cs = showString "    "
-                   . shows (ShowRight fam)
-                   . showString ": { "
-                   . foldMap (\cl -> showString $ showPretty cl ++ lf_indent) cs
-                   . showString "}\n"
-    where lf_indent = "\n            "

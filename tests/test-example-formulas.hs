@@ -15,8 +15,8 @@ import HyLo.Model.Herbrand
 import HyLo.Formula.Lexer
 import HyLo.Formula.Parser
 
-import HyLoRes.Formula
 import HyLoRes.Formula.AdmLPO
+import HyLoRes.Formula.Transformations
 import HyLoRes.Util
 import HyLoRes.Core.Worker ( Result(..) )
 import HyLoRes.FrontEnd.CommandLine

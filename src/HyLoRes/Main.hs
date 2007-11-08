@@ -35,24 +35,23 @@ where
 import System.IO          ( hSetBuffering, stdin, BufferMode(LineBuffering) )
 import System.CPUTime     ( getCPUTime )
 
-import qualified Data.Set as Set
 import Data.Foldable ( foldMap )
 
 import Control.Monad       ( unless )
 
-import HyLo.Formula.Lexer ( lexify )
+import HyLo.Formula.Lexer  ( lexify )
 import HyLo.Formula.Parser ( parse )
-
-import HyLo.Signature ( HasSignature(getSignature), nomSymbols )
 
 import HyLoRes.Util ( commaSeparateHdr )
 
 import HyLoRes.Clause ( Clause(isEmpty) )
 import HyLoRes.Clause.BasicClause  ( BasicClause, singletonClause )
+import HyLoRes.Clause.SelFunction ( fromSelFuncString )
 
-import HyLoRes.Formula ( IsOrdering, nnfAtFormula, fromSimpleSig )
+import HyLoRes.Formula ( IsOrdering, NomSymbol, nnfAtFormula, inputNom )
 import HyLoRes.Formula.AdmLPO ( AdmLPO )
 
+import HyLo.Signature   ( getSignature )
 import HyLoRes.ModelGen ( inducedModel, expand )
 
 import HyLoRes.Config ( Params(..) )
@@ -67,9 +66,6 @@ import HyLoRes.FrontEnd.CommandLine ( CmdLineParams(..) )
 import HyLoRes.Util.Timeout ( timeout )
 
 import HyLoRes.Logger ( LoggerCfg(..) )
-
-
-
 
 runWithParams :: CmdLineParams -> IO (Result AdmLPO)
 runWithParams clp =
@@ -86,7 +82,9 @@ runWithParams clp =
        let fs  = parse . lexify $ fstr
        let sig = foldMap (getSignature . fromSimpleSig) fs
        --
-       let inputClauses = map (singletonClause . nnfAtFormula) fs
+       let inputClauses = map (singletonClause . nnfAtFormula) .
+                          embedUnivMod                         .
+                          map (fromSimpleSig) $ fs
        --
        fs `seq` do myPutStrLn "\nInput:"
                    myPutStrLn  $ commaSeparateHdr " { " inputClauses
@@ -95,15 +93,12 @@ runWithParams clp =
        if any isEmpty inputClauses
          then do myPutStrLn "The formula is unsatisfiable\nClauses generated: 0"
                  return UNSAT
-         else do let params  = P{loggerCfg  = LoggerCfg{
-                                                logState = mustLogState clp,
-                                                logRules = mustLogRules clp,
-                                                logComm  = mustLogComm  clp
-                                              },
-                                 clausesOrd = complexityStr clp,
-                                 timeoutVal = maxtimeout clp,
-                                 actModal   = True, -- TODO: FIXME
-                                 actHybr    = any containsNoms inputClauses}
+         else do let params  = P{mustLogState  = logState clp,
+                                 mustLogRules  = logRules clp,
+                                 clausesOrd    = complexityStr clp,
+                                 timeoutVal    = maxtimeout clp,
+                                 actModal      = True, -- FIXME
+                                 actHybr       = any containsNoms inputClauses}
                  result <- if (maxtimeout clp) /= 0
                              then timeout (maxtimeout clp)
                                           (runHyLoRes_smp inputClauses
@@ -153,5 +148,3 @@ runWithParams clp =
 
 
 
-containsNoms :: IsOrdering cmp => BasicClause cmp -> Bool
-containsNoms = not . Set.null . nomSymbols . getSignature

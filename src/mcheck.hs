@@ -12,8 +12,8 @@ import HyLo.Model ( Model, (|=), newVal, worlds )
 import HyLo.Formula.Lexer  ( lexify )
 import HyLo.Formula.Parser ( parse )
 
-import HyLoRes.Formula ( NomSymbol, PropSymbol, RelSymbol, HsOrd,
-                         fromSimpleSig )
+import HyLoRes.Formula ( NomSymbol, PropSymbol, RelSymbol, HsOrd )
+import HyLoRes.Formula.Transformations ( fromSimpleSig )
 
 main :: IO ()
 main =
