@@ -20,7 +20,7 @@ import Data.Foldable ( foldMap )
 import Data.Maybe    ( fromJust )
 
 import HyLo.Model          ( (|/=) )
-import HyLo.Model.Herbrand ( inducedModel, expand )
+import HyLo.Model.Herbrand ( inducedModel, expand, removeWorld )
 import qualified HyLo.Model          as M
 import qualified HyLo.Model.Herbrand as H
 
@@ -38,7 +38,7 @@ import HyLoRes.Clause.FullClause  ( FullClause, distFormula, splitAtDist,
 import HyLoRes.Formula    ( IsOrdering, At, Nom, Prop, Diam, Opaque,
                             NomSymbol, RelSymbol, PropSymbol, VarSymbol, NomId,
                             unHLR, isSkolemNom, inputNom, nomId, at, nom,
-                            symbol, label )
+                            symbol, label, spyU )
 import HyLoRes.Formula.NF ( fromNF )
 import qualified HyLo.Formula.NNF as NNF
 
@@ -50,7 +50,8 @@ buildHerbrandModel :: IsOrdering cmp
                    => [BasicClause cmp]
                    -> InUseClauseSet cmp
                    -> HerbrandModel cmp
-buildHerbrandModel inputClauses iu = evalState go (nextNomId, Map.empty)
+buildHerbrandModel inputClauses iu = removeWorld spyU $
+                                        evalState go (nextNomId, Map.empty)
   where nextNomId  = 1 + maxNomId all_noms
         all_noms   = Set.toList . nomSymbols $ foldMap getSignature inputClauses
         --
