@@ -45,11 +45,12 @@ import HyLo.Formula.Parser ( parse )
 import HyLoRes.Util ( commaSeparateHdr )
 
 import HyLoRes.Clause ( Clause(isEmpty) )
-import HyLoRes.Clause.BasicClause  ( BasicClause, singletonClause )
-import HyLoRes.Clause.SelFunction ( fromSelFuncString )
 
-import HyLoRes.Formula ( IsOrdering, NomSymbol, nnfAtFormula, inputNom )
-import HyLoRes.Formula.AdmLPO ( AdmLPO )
+import HyLoRes.Clause.BasicClause ( singletonClause )
+
+import HyLoRes.Formula                 ( nnfAtFormula )
+import HyLoRes.Formula.Transformations ( fromSimpleSig, embedUnivMod )
+import HyLoRes.Formula.AdmLPO          ( AdmLPO )
 
 import HyLo.Signature   ( getSignature )
 import HyLoRes.ModelGen ( inducedModel, expand )
@@ -93,12 +94,19 @@ runWithParams clp =
        if any isEmpty inputClauses
          then do myPutStrLn "The formula is unsatisfiable\nClauses generated: 0"
                  return UNSAT
-         else do let params  = P{mustLogState  = logState clp,
-                                 mustLogRules  = logRules clp,
-                                 clausesOrd    = complexityStr clp,
-                                 timeoutVal    = maxtimeout clp,
-                                 actModal      = True, -- FIXME
-                                 actHybr       = any containsNoms inputClauses}
+         else do let params  = P{loggerCfg  = LoggerCfg{
+                                                logState = mustLogState clp,
+                                                logRules = mustLogRules clp,
+                                                logComm  = mustLogComm  clp
+                                              },
+                                 clausesOrd = complexityStr clp,
+                                 timeoutVal = maxtimeout clp,
+                                 actModal   = True, -- TODO: FIXME
+                                 actHybr    = True  -- FIXME
+                                                    -- (must test for
+                                                    --  input nominals or
+                                                    --  state variables)
+                                }
                  result <- if (maxtimeout clp) /= 0
                              then timeout (maxtimeout clp)
                                           (runHyLoRes_smp inputClauses

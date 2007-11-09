@@ -44,6 +44,9 @@ module HyLoRes.ClauseSet.InUse(
     atDiaNomIdx, atDiaNomRevIdx,
     atBoxFIdx,
 
+    -- show
+    showPretty,
+
     -- unit tests
     unit_tests
 )
@@ -63,20 +66,23 @@ import Data.List  ( sort, nub, foldl' )
 import Data.Map ( Map )
 import qualified Data.Map as Map
 
-import HyLoRes.Util(filterFirst)
+import Text.Read                       ( Read(..) )
+import Text.ParserCombinators.ReadP    ( string, skipSpaces )
+import Text.ParserCombinators.ReadPrec ( lift )
 
 import HyLoRes.Formula ( IsOrdering, NomSymbol, PropSymbol, RelSymbol,
                          At, Nom, Prop, Neg, Box, Diam, Opaque,
                          label, symbol, relSym, flatten, subf )
 import HyLo.Signature  ( hasInv )
 
-import HyLoRes.Util          ( filterFirst, ShowRight(..) )
+import HyLoRes.Util          ( filterFirst )
 import HyLoRes.Util.Classify ( classifyBy )
 
 import HyLoRes.Clause            ( size )
 import HyLoRes.Clause.FullClause ( FullClause, clauseId, distFormula,
-                                   opaqueClause, showPretty,
+                                   opaqueClause,
                                    doCase, defaultIs, AtFormulaCases(..) )
+import qualified HyLoRes.Clause.FullClause as FC
 
 
 data InUseClauseSet cmp =
@@ -114,7 +120,10 @@ newSet =
           thd3 (_,_,x) = x
           distF        = distFormula
 
-addI :: (Ord k, IsOrdering cmp) => FullClause cmp f -> InUseIdx cmp f k -> InUseIdx cmp f k
+addI :: (Ord k, IsOrdering cmp)
+     => FullClause cmp f
+     -> InUseIdx cmp f k
+     -> InUseIdx cmp f k
 addI cl idx = idx{asMap = addToMap (nomPicker idx cl)
                                    (keyPicker idx)
                                    (asMap idx)}
@@ -207,3 +216,118 @@ allClausesByFamily iu = [("AtN"   , concat[
 
 keys :: InUseIdx cmp f k -> [(NomSymbol cmp, k)]
 keys  idx = [(i,k) | (i,m) <- Map.toList (asMap idx), k <- Map.keys m]
+
+showPretty :: IsOrdering cmp => InUseClauseSet cmp -> String
+showPretty iu = unlines . concat $ [["InUse: {"],
+                                    map (uncurry showF) (allClausesByFamily iu),
+                                    ["}"]
+                                   ]
+    where showF _  []    = ""
+          showF f [c]    = concat  ["    ", f, ": { ", FC.showPretty c, "}\n"] 
+          showF f (c:cs) = unlines . concat $ [
+                              [concat ["    ", f, ": { ", FC.showPretty c]],
+                                       map ((indent ++) . FC.showPretty) cs,
+                                       ["    }"]
+                                    ]
+          indent = "            "
+
+-- ----------------------
+-- QuickCheck stuff
+-- ----------------------
+
+instance IsOrdering cmp => Arbitrary (InUseClauseSet cmp) where
+    arbitrary = sized $ \n ->
+                  do cs <- replicateM n (simpleClause (n `div` 2))
+                     return $ fromClauseList (filter isSimple cs)
+        where simpleClause n = do c <- resize n arbitrary
+                                  if isSimple c
+                                    then (return c)
+                                    else simpleClause n
+              isSimple c = doCase c (defaultIs (const False)) {
+                               atNom     = const True,
+                               atNegNom  = const True,
+                               atProp    = const True,
+                               atNegProp = const True,
+                               atDiamNom = const True,
+                               atBoxF    = const True
+                           }
+
+
+    coarbitrary = coarbitrary . allClauses
+
+fromClauseList :: IsOrdering cmp
+               => [FullClause cmp (At Nom Opaque)]
+               -> InUseClauseSet cmp
+fromClauseList = foldl' (flip add) newSet
+
+instance IsOrdering cmp => Eq (InUseClauseSet cmp) where
+    iu == iu' = if map sort (toList iu) == map sort (toList iu')
+                    then True
+                    else trace (show (toList iu, toList iu')) False
+        where toList x = [allClausesOpaquedIdx $ unitEqIdx      x,
+                          allClausesOpaquedIdx $ nonUnitEqIdx   x,
+                          allClausesOpaquedIdx $ atNegNomIdx    x,
+                          allClausesOpaquedIdx $ atPropIdx      x,
+                          allClausesOpaquedIdx $ atNegPropIdx   x,
+                          allClausesOpaquedIdx $ atBoxFIdx      x,
+                          allClausesOpaquedIdx $ atDiaNomIdx    x,
+                          allClausesOpaquedIdx $ atDiaNomRevIdx x]
+
+instance IsOrdering cmp => Show (InUseClauseSet cmp) where
+    show iu = unlines [
+                "IU {",
+                "  unitEqIdx      = " ++ showIdx unitEqIdx      iu,
+                "  nonUnitEqIdx   = " ++ showIdx nonUnitEqIdx   iu,
+                "  atNegNomIdx    = " ++ showIdx atNegNomIdx    iu,
+                "  atPropIdx      = " ++ showIdx atPropIdx      iu,
+                "  atNegPropIdx   = " ++ showIdx atNegPropIdx   iu,
+                "  atBoxFIdx      = " ++ showIdx atBoxFIdx      iu,
+                "  atDiaNomIdx    = " ++ showIdx atDiaNomIdx    iu,
+                "  atDiaNomRevIdx = " ++ showIdx atDiaNomRevIdx iu,
+                "}"
+               ]
+              where showIdx idx = show . allClausesIdx . idx
+
+instance IsOrdering cmp => Read (InUseClauseSet cmp) where
+    readPrec =
+        do str "IU {"
+           unit_eqs     <- readIdx "unitEqIdx"
+           non_unit_eqs <- readIdx "nonUnitEqIdx"
+           neqs         <- readIdx "atNegNomIdx"
+           props        <- readIdx "atPropIdx"
+           negProps     <- readIdx "atNegPropIdx"
+           boxes        <- readIdx "atBoxFIdx"
+           rels         <- readIdx "atDiaNomIdx"
+           relsInv      <- readIdx "atDiaNomRevIdx"
+           str "}"
+           return . fromClauseList $ concat [unit_eqs,
+                                             non_unit_eqs,
+                                             neqs,
+                                             props,
+                                             negProps,
+                                             boxes,
+                                             nub (rels ++ relsInv)]
+      where readIdx s = do str s; str "="; r <- readPrec; return r
+            str     s = lift (skipSpaces >> string s >> skipSpaces)
+
+prop_readShow :: InUseClauseSet Adm4Test -> Bool
+prop_readShow iu = iu == (read . show $ iu)
+
+prop_unitEqs :: InUseClauseSet Adm4Test -> Bool
+prop_unitEqs iu = all (\c -> size c == 1) (allClausesIdx $ unitEqIdx    iu) &&
+                  all (\c -> size c  > 1) (allClausesIdx $ nonUnitEqIdx iu)
+
+prop_relsAndInvs :: InUseClauseSet Adm4Test -> Bool
+prop_relsAndInvs iu = all (match atDiaNomRevIdx) (cls atDiaNomIdx) &&
+                      all (match atDiaNomIdx)    (cls atDiaNomRevIdx)
+    where match idx c
+            | hasInv (relSym . subf $ distFormula c) = c `elem` (cls idx)
+            | otherwise                        = not $ c `elem` (cls idx)
+          cls idx = allClausesIdx (idx iu)
+
+unit_tests :: UnitTest
+unit_tests = [
+    ("read/show - InUseClauseSet",  runTest prop_readShow),
+    ("unit eqs where they belong",  runTest prop_unitEqs),
+    ("atDiaNomRevIdx has inverses", runTest prop_relsAndInvs)
+  ]

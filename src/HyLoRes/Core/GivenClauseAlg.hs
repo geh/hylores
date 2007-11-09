@@ -316,7 +316,7 @@ selectGiven =
         liftClauseSet $ if (count `mod` 6 == 0)
                           then CS.oldestInClauses
                           else CS.minInClauses
-    
+
 {----------------------------------------------------------------------}
 {- Here begins the main loop ------------------------------------------}
 {----------------------------------------------------------------------}
@@ -328,72 +328,66 @@ selectGiven =
 -}
 solve :: IsAdmOrdering cmp => Worker cmp ()
 solve =
-    do --
+    do modal <- param actModal
+       hybr  <- param actHybr
+       let rules = mkRuleMatcher modal hybr
        --
        fix $ \tryNext ->
-         -- TODO: Tratar UnitParamodulation como un caso particular
-         --       La idea es eliminar completamente todas las aparciciones
-         --       del target nom y poder tirar a la mierda la clausula
-         --
-         do subsInfo <- liftClauseSet CS.newToClauses
-            logSubsumptions subsInfo
-            --
-            block <- liftClauseSet CS.nothingInClauses
+         do block <- liftClauseSet CS.nothingInClauses
             msgData <- readFromDispatcher block
             case msgData of
-                (GET_INUSE)  -> do inUse <- liftClauseSet $ CS.getInUse
-                                   sendInUseToDispatcher inUse
-                (CLAUSES newClauses)          -> do
-                                   liftClauseSet $ CS.addAllToClauses (newClauses)
-                                   oldSize <- liftClauseSet CS.getClausesSize
-                                   log L_Comm $ concat ["Old Size : ", show oldSize] 
-                                   --
-                                   unsat <- workerInnerLoop 0
-                                   if unsat
-                                     then sendToMain UNSAT
-                                     else do
-                                             new <- liftClauseSet CS.getNew
-                                             log L_Comm $ concat ["New : ", show new]                       
-                                             newSize <- liftClauseSet CS.getClausesSize  
-                                             log L_Comm $ concat ["New Size : ", show newSize]
-                                             let processed =  (oldSize - newSize)       
-                                             sendToDispatcher processed new
-                                             log L_Comm $ concat ["Processed : ", show processed]
-                                             liftClauseSet CS.emptyNew
-                                             tryNext
+                (GET_INUSE)          ->
+                    do inUse <- liftClauseSet $ CS.getInUse
+                       sendInUseToDispatcher inUse
+                (CLAUSES newClauses) ->
+                    do liftClauseSet $ CS.addAllToClauses (newClauses)
+                       oldSize <- liftClauseSet CS.getClausesSize
+                       log L_Comm $ concat ["Old Size : ", show oldSize]
+                       --
+                       let go = workerInnerLoop rules 0
+                       unsat <- go
+                       if unsat
+                         then sendToMain UNSAT
+                         else do new <- liftClauseSet CS.getNew
+                                 log L_Comm $ concat ["New : ", show new]
+                                 --
+                                 newSize <- liftClauseSet CS.getClausesSize
+                                 log L_Comm $ concat ["New Size : ", show newSize]
+                                 let processed =  (oldSize - newSize)
+                                 sendToDispatcher processed new
+                                 log L_Comm $ concat ["Processed : ", show processed]
+                                 liftClauseSet CS.emptyNew
+                                 tryNext
 
 
-workerInnerLoop :: IsAdmOrdering cmp => Int -> Worker cmp (Bool)
-workerInnerLoop iter = do 
-                          modal <- param actModal
-                          hybr  <- param actHybr
-                          let ruleAppsFor = mkRuleMatcher modal hybr
-                          emptyCS <- liftClauseSet CS.nothingInClauses 
-                          if (not emptyCS && iter < 1)
-                            then do
-                                   logState
-                                   givenClause <- selectGiven
-                                   logGivenClause givenClause   
-                                   Stats.recordGivenClause givenClause
-                                   rule_apps <- ruleAppsFor givenClause
-            
-                                   rs <- sequenceUntil noNeedToContinue rule_apps
-                                   let last_res = last rs
-                                   case (null rs,
-                                         emptyClauseWasDerived  last_res,
-                                         givenClauseWasSubsumed last_res) of
-              
-                                        (True,_,_) -> do liftClauseSet (CS.addToInUse givenClause)
-                                                         workerInnerLoop (iter + 1)
-                                                                   
-                                        --
-                                        (_,True,_) -> return True
-                                        --
-                                        (_,_,True) -> do logPremiseSubsumption givenClause
-                                                         Stats.recordSubsumedPremise
-                                                         workerInnerLoop (iter + 1)
-                                        --
-                                        _          -> do liftClauseSet (CS.addToInUse givenClause)
-                                                         workerInnerLoop (iter + 1)
-                            else
-                                 return False      
+workerInnerLoop :: IsAdmOrdering cmp
+                => RuleMatcher cmp (At Nom Opaque)
+                -> Int
+                -> Worker cmp (Bool)
+workerInnerLoop ruleAppsFor iter =
+    do emptyCS <- liftClauseSet CS.nothingInClauses
+       if (not emptyCS && iter < 1)
+         then do logState
+                 givenClause <- selectGiven
+                 logGivenClause givenClause
+                 Stats.recordGivenClause givenClause
+                 rule_apps <- ruleAppsFor givenClause
+                 --
+                 rs <- sequenceUntil noNeedToContinue rule_apps
+                 let last_res = last rs
+                 case (null rs,
+                       emptyClauseWasDerived  last_res,
+                       givenClauseWasSubsumed last_res) of
+                   --
+                   (True,_,_) -> do liftClauseSet (CS.addToInUse givenClause)
+                                    workerInnerLoop ruleAppsFor (iter + 1)
+                   --
+                   (_,True,_) -> return True
+                   --
+                   (_,_,True) -> do logPremiseSubsumption givenClause
+                                    Stats.recordSubsumedPremise
+                                    workerInnerLoop ruleAppsFor (iter + 1)
+                   --
+                   _          -> do liftClauseSet (CS.addToInUse givenClause)
+                                    workerInnerLoop ruleAppsFor (iter + 1)
+         else return False

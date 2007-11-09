@@ -362,6 +362,6 @@ removeClauseById clId =
 -------------------------------------------------------------------------------
 
 showClauseSet :: IsOrdering cmp => ClauseSet cmp String
-showClauseSet  = do clausesAsStr <- (show . clauses) `liftM` get
-                    inUseAsStr   <- (show . inUse)   `liftM` get
+showClauseSet  = do clausesAsStr <- (show          . clauses) `liftM` get
+                    inUseAsStr   <- (IU.showPretty . inUse)   `liftM` get
                     return $ unlines [clausesAsStr, "", inUseAsStr]
