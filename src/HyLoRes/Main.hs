@@ -88,8 +88,8 @@ runWithParams clp =
                           map (fromSimpleSig) $ fs
        --
        fs `seq` do myPutStrLn "\nInput:"
-                   myPutStrLn  $ commaSeparateHdr " { " inputClauses
-                   myPutStrLn " }\nEnd of input\n"
+                   myPutStrLn  $ commaSeparateHdr "   " inputClauses
+                   myPutStrLn "End of input\n"
        --
        if any isEmpty inputClauses
          then do myPutStrLn "The formula is unsatisfiable\nClauses generated: 0"
