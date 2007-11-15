@@ -64,7 +64,8 @@ import HyLoRes.AdmOrdering ( IsAdmOrdering )
 
 import qualified HyLoRes.Statistics as Stats
 
-import HyLoRes.Util ( atLeastOne, sequenceUntil )
+import HyLo.Util    ( sequenceUntil )
+import HyLoRes.Util ( atLeastOne    )
 
 import HyLoRes.Core.Worker ( Worker, liftClauseSet,
                             cycleCount, incCycleCount,

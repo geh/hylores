@@ -4,6 +4,7 @@ import Data.List ( tails )
 import qualified Data.Set as Set
 
 import Control.Applicative ( (<$>) )
+import HyLo.Util           ( sequenceUntil )
 
 import System.Exit        ( exitFailure          )
 import System.FilePath    ( (</>)                )
@@ -18,7 +19,7 @@ import HyLo.Formula.Parser
 import HyLoRes.Formula.AdmLPO
 import HyLoRes.Formula.Transformations
 import HyLoRes.Util
-import HyLoRes.Core.Worker ( Result(..) )
+import HyLoRes.Core.GivenClauseAlg ( Result(..) )
 import HyLoRes.FrontEnd.CommandLine
 import qualified HyLoRes.Main as HyLoRes
 
