@@ -2,9 +2,11 @@ module Main ( main )
 
 where
 
-import Control.Monad ( forM_, when )
+import Control.Monad ( when )
+import System.Exit   ( exitFailure )
 
-import HyLo.Test ( TestResult(OK), UnitTest, ModuleName, testSuite )
+import HyLo.Test ( TestResult(OK), UnitTest, ModuleName,
+                   stopOnError, testSuite )
 
 import qualified HyLoRes.Util.LPO                              ( unit_tests )
 import qualified HyLoRes.Formula                               ( unit_tests )
@@ -35,6 +37,7 @@ all_tests = [
   ]
 
 main :: IO ()
-main = do rs <- testSuite all_tests
-          when (not . all (== OK) . concatMap snd $ rs) $
-               fail "Some tests did not pass!"
+main = do rs <- stopOnError testSuite all_tests
+          when (not $ all (== OK) rs) $ do
+               putStrLn "Some tests did not pass!"
+               exitFailure
