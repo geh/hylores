@@ -118,7 +118,7 @@ dispatchClauses sf =
         fullCls <- mapM (mkFullClause sf) sortedNew
         n <- workerCount
         ts <- channel toSubsumer
-        liftIO $ writeChan ts fullCls
+        liftIO $ writeChan ts (Subsumer.CLAUSES (fullCls))
         fs <- channel fromSubsumer
         emptyChan <- return False --liftIO $ isEmptyChan fs
         checked  <- do if (not emptyChan)

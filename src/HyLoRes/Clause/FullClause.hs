@@ -36,11 +36,12 @@ module HyLoRes.Clause.FullClause(FullClause, ClauseId, IFormula,
                                  --
                                  doCase, defaultIs, AtFormulaCases(..),
                                  --
+                                 randomList,
                                  unit_tests)
 
 where
 
-import Test.QuickCheck ( Arbitrary(..), sized, elements )
+import Test.QuickCheck ( Arbitrary(..), sized, elements, Gen )
 import HyLo.Test       ( UnitTest, runTest )
 
 import Data.List ( foldl' )
@@ -51,7 +52,7 @@ import Data.Set ( Set )
 import Text.Read                    ( Read(..), get, lift, (+++) )
 import Text.ParserCombinators.ReadP ( char, string, (<++) )
 
-import Control.Monad ( liftM2, guard )
+import Control.Monad ( liftM2, guard)
 import Control.Applicative ( (<$>) )
 
 import HyLoRes.Util( compareUsing, showListWith )
@@ -64,12 +65,11 @@ import qualified HyLoRes.Formula as F ( doCase )
 
 import HyLoRes.Formula.NF ( AtFormulaNF, nf, fromNF )
 
-
 import HyLoRes.Clause ( Clause(..) )
 import HyLoRes.Clause.BasicClause ( BasicClause,
                                     delete, fromList, singletonClause )
 
-import HyLoRes.Clause.SelFunction( SelFunc, isSelectable, nil )
+import HyLoRes.Clause.SelFunction( SelFunc, isSelectable, nil, fromSelFuncString )
 
 import HyLoRes.Formula.Rep ( IFormula, FormRep, getIndex, insertInRep, emptyFR )
 
@@ -241,6 +241,32 @@ doCase cl cases = F.doCase (distFormula cl) Cases {
 splitAtDist :: FullClause cmp t -> (Formula cmp t, BasicClause cmp)
 splitAtDist cl = (distFormula cl, restOfClause cl)
 
+
+-----------------------------------------------------
+-- Random List Generator
+-----------------------------------------------------
+
+randomList :: Int ->  Gen ([FullClause Adm4Test (At Nom Opaque)])
+randomList size = do
+                   
+                   let fr = emptyFR
+                   let sf = fromSelFuncString $ "dboan"
+                   l <- createList 0 size fr sf  []
+                   return $ l
+
+                    where createList counter s formRep selFunc list = 
+                                        if counter == s 
+                                            then return $ list
+                                            else do aBasicClause <- arbitrary
+                                                    let clId = ClauseId counter
+                                                    let loadFR   =  foldl' (\r f -> insertInRep r (fromNF f)) formRep
+                                                    if not . isEmpty $ aBasicClause
+                                                       then do
+                                                              let fr' = (loadFR $ toFormulaList aBasicClause)
+                                                              let fcl = makeFullClause fr' selFunc clId aBasicClause
+                                                              createList (counter+1) s fr' selFunc (fcl : list)
+                                                       else createList counter s formRep selFunc list
+                    
 -----------------------------------------------------
 -- QuickCheck stuff
 -----------------------------------------------------
