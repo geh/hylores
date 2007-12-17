@@ -747,7 +747,7 @@ testSoundnessUna :: MainPremiseF Adm4Test (At Nom f)
                  -> Property
 testSoundnessUna mp rule =
       forAll (modelFor sig) $ \m ->
-       forAll (valuationFor m) $ \g ->
+       forAll (valuationFor m main) $ \g ->
          forAll (worldOf m) $ \w ->
 --             (trace (show (m,g,w,main)) $
            (m,g,w) |= main ==> and [(m,g,w) |= e | e <- cons]
@@ -765,7 +765,7 @@ testSoundnessBin :: MainPremiseF Adm4Test (At Nom f)
                  -> Property
 testSoundnessBin mp sp rule =
       forAll (modelFor sig) $ \m ->
-       forAll (valuationFor m) $ \g ->
+       forAll (valuationFor m main) $ \g ->
          forAll (worldOf m) $ \w ->
            (m,g,w) |= side && (m,g,w) |= main ==> and [(m,g,w) |= e | e <- cons]
   where
@@ -790,7 +790,7 @@ testSubsBin mp sp rule =
       classify (sidePremiseWasSubsumed result) "side premise subs" $
       --
       forAll (modelFor sig) $ \m ->
-       forAll (valuationFor m) $ \g ->
+       forAll (valuationFor m main) $ \g ->
          forAll (worldOf m) $ \w ->
            if mainPremiseWasSubsumed result
              then (m,g,w) |= side && and [(m,g,w) |= e | e <- cons] ==>

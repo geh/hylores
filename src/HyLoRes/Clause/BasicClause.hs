@@ -71,7 +71,8 @@ import HyLoRes.Clause ( Clause(..) )
 
 import HyLoRes.Test.AdmOrdering ( Adm4Test )
 
-import HyLo.Signature ( HasSignature(..), emptySignature, merge )
+import HyLo.Signature ( HasSignature(..), HasVariables(..),
+                        emptySignature, merge )
 import HyLo.Model     ( ModelsRel(..) )
 
 data BasicClause cmp = TrivTaut
@@ -124,6 +125,9 @@ instance IsOrdering cmp
                                         (PropSymbol cmp)
                                         (RelSymbol  cmp) where
     getSignature = foldr merge emptySignature . map getSignature . toFormulaList
+
+instance IsOrdering cmp => HasVariables (BasicClause cmp) (VarSymbol cmp) where
+    getVariables = foldr Set.union Set.empty . map getVariables . toFormulaList
 
 instance (IsOrdering cmp, ModelsRel m (AtFormulaNF cmp) (NomSymbol  cmp)
                                                         (PropSymbol cmp)

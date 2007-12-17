@@ -10,7 +10,7 @@ import HyLo.Test       ( UnitTest, runTest )
 
 import Text.Read ( Read(readPrec) )
 
-import HyLo.Signature ( HasSignature (..) )
+import HyLo.Signature ( HasSignature (..), HasVariables(..) )
 import HyLo.Model     ( ModelsRel(..) )
 
 import HyLoRes.Formula ( Formula, At, Nom, Neg, Opaque,
@@ -60,6 +60,9 @@ instance IsOrdering cmp
                                         (PropSymbol cmp)
                                         (RelSymbol  cmp) where
     getSignature (NF f) = getSignature f
+
+instance IsOrdering cmp => HasVariables (AtFormulaNF cmp) (VarSymbol cmp) where
+    getVariables (NF f) = getVariables f
 
 instance (ModelsRel m (Formula cmp (At Nom Opaque)) (NomSymbol  cmp)
                                                     (PropSymbol cmp)

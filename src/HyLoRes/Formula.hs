@@ -99,7 +99,8 @@ import HyLo.Formula.NNF.TypeLevel ( Top, Prop, Nom, SVar,
                                     Diam, Box, At, Down,
                                     Opaque )
 
-import HyLo.Signature ( HasSignature(..), nomSymbols, merge, IsRelSym(..) )
+import HyLo.Signature ( HasSignature(..), nomSymbols, merge,
+                        HasVariables(..), IsRelSym(..) )
 import HyLo.Model     ( ModelsRel(..) )
 
 import Text.Read ( Read(..) )
@@ -326,7 +327,8 @@ instance IsOrdering cmp
               skNomSig (Nc _ f') = Just (getSignature f')
               skNomSig _         = Nothing
 
-
+instance IsOrdering cmp => HasVariables (Formula cmp f) (VarSymbol cmp) where
+    getVariables (F f) = getVariables f
 
 data AtFormulaCases f r = Cases{
     atTop     :: f (At Nom Top)           -> r,
