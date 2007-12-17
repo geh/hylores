@@ -46,7 +46,7 @@ import HyLoRes.Clause.FullClause  ( FullClause,
 import qualified HyLoRes.ClauseSet as CS
 import HyLoRes.ClauseSet.InUse ( allClausesIdx, unitEqIdx )
 
-import HyLoRes.Core.Rule.Base ( Rule, Binary, Unary,
+import HyLoRes.Core.Rule.Base ( Rule, Binary, Unary, Subsumption(..),
                                 UnaRuleResult(..), BinRuleResult(..),
                                 runUnaryRule, runParUnitRule,
                                 runBinaryRule, mainPremises, sidePremises )
@@ -75,7 +75,8 @@ import HyLoRes.Core.Worker ( Worker, liftClauseSet,
 
 import HyLoRes.Config ( actHybr, actModal )
 
-import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState, logPremiseSubsumption)
+import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState,
+                                      logPremiseSubsumption, logSubsumptions)
 
 import HyLoRes.Logger ( log, LoggerEvent(..) )
 
