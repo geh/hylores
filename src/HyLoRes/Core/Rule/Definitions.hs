@@ -77,7 +77,7 @@ import HyLoRes.ClauseSet.InUse ( InUseClauseSet,
 import HyLoRes.Core.Rule.Base
 import HyLoRes.Core.Rule.Metadata ( RuleId(..) )
 
-import HyLo.Model     ( (|=), modelFor, valuationFor, worldOf )
+import HyLo.Model     ( (|=), modelFor, valuationFor )
 import HyLo.Signature ( getSignature, hasInv )
 
 labelNom :: Formula cmp (At Nom f) -> NomSymbol cmp
@@ -757,9 +757,7 @@ testSoundnessUna :: MainPremiseF Adm4Test (At Nom f)
 testSoundnessUna mp rule =
       forAll (modelFor sig) $ \m ->
        forAll (valuationFor m main) $ \g ->
-         forAll (worldOf m) $ \w ->
---             (trace (show (m,g,w,main)) $
-           (m,g,w) |= main ==> and [(m,g,w) |= e | e <- cons]
+         (m,g) |= main ==> and [(m,g) |= e | e <- cons]
   where main   = uncurry add mp
         sig    = getSignature $ foldr1 union (main:cons)
         cons   = consequentsU result
@@ -775,8 +773,7 @@ testSoundnessBin :: MainPremiseF Adm4Test (At Nom f)
 testSoundnessBin mp sp rule =
       forAll (modelFor sig) $ \m ->
        forAll (valuationFor m main) $ \g ->
-         forAll (worldOf m) $ \w ->
-           (m,g,w) |= side && (m,g,w) |= main ==> and [(m,g,w) |= e | e <- cons]
+         (m,g) |= side && (m,g) |= main ==> and [(m,g) |= e | e <- cons]
   where
         main   = uncurry add mp
         side   = uncurry add sp
@@ -821,10 +818,9 @@ testSubsBin (f,c) (f',d) rule =
                     Semantic  -> QC.label "semantic(main)" $
                                    forAll (modelFor sig) $ \m ->
                                      forAll (valuationFor m main) $ \g ->
-                                       forAll (worldOf m) $ \w ->
-                                          (m,g,w) |= side &&
-                                            and [(m,g,w) |= e | e <- cons] ==>
-                                              (m,g,w) |= main
+                                        (m,g) |= side &&
+                                          and [(m,g) |= e | e <- cons] ==>
+                                            (m,g) |= main
                     ByParUnit -> QC.label "parunit(main)" False
         --
         side_ok = case subs_side of
@@ -835,10 +831,9 @@ testSubsBin (f,c) (f',d) rule =
                     Semantic  -> QC.label "semantic(side)" $
                                    forAll (modelFor sig) $ \m ->
                                      forAll (valuationFor m main) $ \g ->
-                                       forAll (worldOf m) $ \w ->
-                                         (m,g,w) |= main &&
-                                           and [(m,g,w) |= e | e <- cons] ==>
-                                             (m,g,w) |= side
+                                       (m,g) |= main &&
+                                         and [(m,g) |= e | e <- cons] ==>
+                                           (m,g) |= side
                     ByParUnit -> QC.label "parunit(side)" False
 
 testEmptynessUna :: MainPremiseF Adm4Test (At Nom f)

@@ -76,7 +76,7 @@ import HyLoRes.Formula.Rep ( IFormula, FormRep, getIndex, insertInRep, emptyFR )
 import HyLoRes.Test.AdmOrdering ( Adm4Test )
 
 import HyLo.Signature ( HasSignature(..), HasVariables(..), nomSymbols )
-import HyLo.Model     ( ModelsRel(..) )
+import HyLo.Model     ( ModelsRel(..), Model, Valuation )
 
 data FullClause cmp dist = FullClause {clauseId       :: ClauseId,
                                        distFormula    :: Formula cmp dist,
@@ -180,15 +180,14 @@ instance IsOrdering cmp
 instance IsOrdering cmp => HasVariables (FullClause cmp f) (VarSymbol cmp) where
     getVariables = getVariables. toBasicClause
 
-instance (IsOrdering cmp, ModelsRel m (BasicClause cmp) (NomSymbol  cmp)
-                                                        (PropSymbol cmp)
-                                                        (RelSymbol  cmp)
-                                                        (VarSymbol  cmp))
-      => ModelsRel m (FullClause cmp f) (NomSymbol cmp)
-                                        (PropSymbol cmp)
-                                        (RelSymbol  cmp)
-                                        (VarSymbol  cmp) where
-    m |= cl = m |= toBasicClause cl
+instance (IsOrdering cmp, Ord w)
+      => ModelsRel (Model w (NomSymbol cmp) (PropSymbol cmp) (RelSymbol cmp),
+                    Valuation (VarSymbol cmp) w)
+                   (FullClause cmp f) (NomSymbol  cmp)
+                                      (PropSymbol cmp)
+                                      (RelSymbol  cmp)
+                                      (VarSymbol  cmp) where
+    (m,g) |= cl = (m,g) |= toBasicClause cl
 
 makeFullClause :: IsOrdering cmp => FormRep cmp
                                  -> SelFunc cmp

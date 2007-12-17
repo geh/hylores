@@ -1,4 +1,4 @@
-{-# OPTIONS_GHC -fglasgow-exts -fallow-undecidable-instances #-}
+{-# OPTIONS_GHC -fglasgow-exts #-}
 module HyLoRes.Formula.NF( AtFormulaNF, fromNF, nf,
                            --
                            unit_tests )
@@ -11,7 +11,7 @@ import HyLo.Test       ( UnitTest, runTest )
 import Text.Read ( Read(readPrec) )
 
 import HyLo.Signature ( HasSignature (..), HasVariables(..) )
-import HyLo.Model     ( ModelsRel(..) )
+import HyLo.Model     ( ModelsRel(..), Model, Valuation )
 
 import HyLoRes.Formula ( Formula, At, Nom, Neg, Opaque,
                          NomSymbol, PropSymbol, RelSymbol, VarSymbol,
@@ -64,16 +64,14 @@ instance IsOrdering cmp
 instance IsOrdering cmp => HasVariables (AtFormulaNF cmp) (VarSymbol cmp) where
     getVariables (NF f) = getVariables f
 
-instance (ModelsRel m (Formula cmp (At Nom Opaque)) (NomSymbol  cmp)
-                                                    (PropSymbol cmp)
-                                                    (RelSymbol  cmp)
-                                                    (VarSymbol  cmp))
-      => ModelsRel m (AtFormulaNF cmp) (NomSymbol cmp)
-                                       (PropSymbol cmp)
-                                       (RelSymbol  cmp)
-                                       (VarSymbol  cmp) where
-    m |= (NF f) = m |= f
-
+instance (IsOrdering cmp, Ord w)
+      => ModelsRel (Model w (NomSymbol cmp) (PropSymbol cmp) (RelSymbol cmp),
+                    Valuation (VarSymbol cmp) w)
+                   (AtFormulaNF cmp) (NomSymbol cmp)
+                                     (PropSymbol cmp)
+                                     (RelSymbol  cmp)
+                                     (VarSymbol  cmp) where
+    (m,g) |= (NF f) = (m,g) |= f
 
 -- ---------------------------
 -- QuickCheck stuff

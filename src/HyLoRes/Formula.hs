@@ -101,7 +101,7 @@ import HyLo.Formula.NNF.TypeLevel ( Top, Prop, Nom, SVar,
 
 import HyLo.Signature ( HasSignature(..), nomSymbols, merge,
                         HasVariables(..), IsRelSym(..) )
-import HyLo.Model     ( ModelsRel(..) )
+import HyLo.Model     ( ModelsRel(..), Model, Valuation )
 
 import Text.Read ( Read(..) )
 import qualified Text.ParserCombinators.ReadPrec as P ( lift )
@@ -375,21 +375,26 @@ doCase (F f) cases =
         NNF.atDownF   = atDownF   cases . onSubf (onSubf opaque) . F
     }
 
-instance ModelsRel m
-                  (NNF.Formula (NomSymbol  cmp)
-                               (PropSymbol cmp)
-                               (RelSymbol  cmp)
-                               (VarSymbol  cmp)
-                               f)
-                  (NomSymbol  cmp)
-                  (PropSymbol cmp)
-                  (RelSymbol  cmp)
-                  (VarSymbol  cmp)
-      => ModelsRel m (Formula cmp f) (NomSymbol  cmp)
-                                     (PropSymbol cmp)
-                                     (RelSymbol  cmp)
-                                     (VarSymbol  cmp) where
-    m |= (F f) = m |= f
+instance (IsOrdering cmp, Ord w)
+      => ModelsRel (Model w (NomSymbol cmp) (PropSymbol cmp) (RelSymbol cmp),
+                    Valuation (VarSymbol cmp) w,
+                    w)
+                   (Formula cmp f)
+                   (NomSymbol  cmp)
+                   (PropSymbol cmp)
+                   (RelSymbol  cmp)
+                   (VarSymbol  cmp) where
+    (m,g,w) |= (F f) = (m,g,w) |= f
+
+instance (IsOrdering cmp, Ord w)
+      => ModelsRel (Model w (NomSymbol cmp) (PropSymbol cmp) (RelSymbol cmp),
+                    Valuation (VarSymbol cmp) w)
+                   (Formula cmp (At Nom f))
+                   (NomSymbol  cmp)
+                   (PropSymbol cmp)
+                   (RelSymbol  cmp)
+                   (VarSymbol  cmp) where
+    (m,g) |= (F f) = (m,g) |= f
 
 instance HasLabel (NNF.Formula (NomSymbol  cmp)
                                (PropSymbol cmp)

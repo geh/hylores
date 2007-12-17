@@ -73,7 +73,7 @@ import HyLoRes.Test.AdmOrdering ( Adm4Test )
 
 import HyLo.Signature ( HasSignature(..), HasVariables(..),
                         emptySignature, merge )
-import HyLo.Model     ( ModelsRel(..) )
+import HyLo.Model     ( ModelsRel(..), Model, Valuation )
 
 data BasicClause cmp = TrivTaut
                      | BC (Set (AtFormulaNF cmp))
@@ -129,16 +129,14 @@ instance IsOrdering cmp
 instance IsOrdering cmp => HasVariables (BasicClause cmp) (VarSymbol cmp) where
     getVariables = foldr Set.union Set.empty . map getVariables . toFormulaList
 
-instance (IsOrdering cmp, ModelsRel m (AtFormulaNF cmp) (NomSymbol  cmp)
-                                                        (PropSymbol cmp)
-                                                        (RelSymbol  cmp)
-                                                        (VarSymbol  cmp))
-      => ModelsRel m (BasicClause cmp) (NomSymbol  cmp)
-                                       (PropSymbol cmp)
-                                       (RelSymbol  cmp)
-                                       (VarSymbol  cmp) where
-    m |= cl = or [m |= f | f <- toFormulaList cl]
-
+instance (IsOrdering cmp, Ord w)
+      => ModelsRel (Model w (NomSymbol cmp) (PropSymbol cmp) (RelSymbol cmp),
+                    Valuation (VarSymbol cmp) w)
+                   (BasicClause cmp) (NomSymbol  cmp)
+                                     (PropSymbol cmp)
+                                     (RelSymbol  cmp)
+                                     (VarSymbol  cmp) where
+    (m,g) |= cl = or [(m,g) |= f | f <- toFormulaList cl]
 
 emptyClause :: BasicClause cmp
 emptyClause   = BC Set.empty
