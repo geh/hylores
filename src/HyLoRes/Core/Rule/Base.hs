@@ -36,6 +36,7 @@ module HyLoRes.Core.Rule.Base (
     -- Rule results
     BinRuleResult(..),
     UnaRuleResult(..),
+    Subsumption(..), iff,
 
     ruleId,
     runB, runBinaryRule, mainPremises,sidePremises,
@@ -45,7 +46,7 @@ module HyLoRes.Core.Rule.Base (
 
 where
 
-import HyLoRes.Core.Rule.Metadata ( RuleId(..) )
+import HyLoRes.Core.Rule.Metadata ( RuleId(..), Subsumption(..) )
 
 import HyLoRes.Formula    ( IsOrdering, Formula, At, Nom, killNom, flatten )
 import HyLoRes.Formula.NF ( fromNF )
@@ -78,6 +79,8 @@ type Consequent   cmp   = BasicClause cmp
 data Unary  main
 data Binary main side
 
+iff :: Subsumption -> Bool -> Subsumption
+iff s b = if b then s else None
 
 data Rule cmp t where
     UnaryRule  :: RuleId
@@ -99,8 +102,8 @@ data UnaRuleResult cmp  = UR{consequentsU           :: [Consequent cmp],
                              emptyClauseWasDerivedU :: Bool}
 
 data BinRuleResult cmp  = BR{consequentsB           :: [Consequent cmp],
-                             mainPremiseWasSubsumed :: Bool,
-                             sidePremiseWasSubsumed :: Bool,
+                             mainPremiseSubsumption :: Subsumption,
+                             sidePremiseSubsumption :: Subsumption,
                              emptyClauseWasDerivedB :: Bool}
 
 ruleId :: Rule cmp t -> RuleId
@@ -202,6 +205,6 @@ par_unit          (mainF, c)   (sideF, _)   = -- ({sideF,_} is singleton,
      doPar = uncurry killNom (flatten sideF)
  in
      BR{consequentsB = [consequent],
-        mainPremiseWasSubsumed = True,
-        sidePremiseWasSubsumed = False,
+        mainPremiseSubsumption = ByParUnit,
+        sidePremiseSubsumption = None,
         emptyClauseWasDerivedB = isEmpty consequent}

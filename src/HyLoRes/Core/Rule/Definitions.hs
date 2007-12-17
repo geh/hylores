@@ -43,8 +43,9 @@ module HyLoRes.Core.Rule.Definitions (
 
 where
 
-import Test.QuickCheck ( Property, forAll, (==>), classify )
-import HyLo.Test       ( UnitTest, runTest, runTestWith,
+import qualified Test.QuickCheck as QC ( label )
+import Test.QuickCheck ( Property, Testable, forAll, (==>), arbitrary )
+import HyLo.Test       ( UnitTest, TestCase, runTest, runTestWith,
                          Config(..), defaultConfig )
 import HyLoRes.Test.AdmOrdering ( Adm4Test )
 
@@ -61,8 +62,9 @@ import HyLoRes.Formula ( Formula, NomSymbol, RelSymbol,
 
 import HyLoRes.Formula.Util ( isTrivFalse )
 
-import HyLoRes.Clause             ( Clause(isEmpty, subsetEq, contains) )
-import HyLoRes.Clause.BasicClause ( BasicClause, union, add, fromList )
+import HyLoRes.Clause             ( Clause(..) )
+import HyLoRes.Clause.BasicClause ( BasicClause, union, add, delete, fromList,
+                                    isTrivTaut )
 import HyLoRes.Clause.FullClause  ( FullClause, distFormula )
 
 import HyLoRes.ClauseSet.InUse ( InUseClauseSet,
@@ -97,8 +99,8 @@ res             (_, c)     (_, d)      =
  let resolvent =  c `union` d
  in
      BR{consequentsB           = [resolvent],
-        mainPremiseWasSubsumed = d `subsetEq` c,
-        sidePremiseWasSubsumed = c `subsetEq` d,
+        mainPremiseSubsumption = IsSubset `iff` (d `subsetEq` c),
+        sidePremiseSubsumption = IsSubset `iff` (c `subsetEq` d),
         emptyClauseWasDerivedB = isEmpty resolvent}
 
 
@@ -136,8 +138,10 @@ boxUsing f          (mainF, c) (sideF, d)     =
      newF       = at (f sideF) (subf . subf $ mainF)
  in
      BR{consequentsB            = [consequent],
-        mainPremiseWasSubsumed = c `contains` newF && d `subsetEq` c,
-        sidePremiseWasSubsumed = d `contains` newF && c `subsetEq` d,
+        mainPremiseSubsumption = IsSubset `iff` (c `contains` newF &&
+                                                 d `subsetEq` c),
+        sidePremiseSubsumption = IsSubset `iff` (d `contains` newF &&
+                                                 c `subsetEq` d),
         emptyClauseWasDerivedB = isEmpty c && isEmpty d && isTrivFalse newF}
 
 
@@ -276,8 +280,8 @@ par_p                (mainF, c)   (sideF, d)     =
      newF = at (targetNomE sideF)  (subf mainF)
  in
      BR{consequentsB = [consequent],
-        mainPremiseWasSubsumed = d `subsetEq` c,
-        sidePremiseWasSubsumed = False,
+        mainPremiseSubsumption = Semantic `iff` (d `subsetEq` c),
+        sidePremiseSubsumption = None,
         emptyClauseWasDerivedB = False }
 
 
@@ -313,8 +317,8 @@ par_b                (mainF, c)   (sideF, d)     =
      newF = replaceNom (labelNom sideF) (targetNomE sideF) mainF
  in
      BR{consequentsB           = [consequent],
-        mainPremiseWasSubsumed = d `subsetEq` c,
-        sidePremiseWasSubsumed = False,
+        mainPremiseSubsumption = Semantic `iff` (d `subsetEq` c),
+        sidePremiseSubsumption = None,
         emptyClauseWasDerivedB = False}
 
 
@@ -342,9 +346,14 @@ par_eq              (mainF, c) (sideF, d)         =
      i = targetNomE sideF
  in
     BR{consequentsB           = [consequent],
-       mainPremiseWasSubsumed = d `subsetEq` c,
-       sidePremiseWasSubsumed = d `contains` newF &&
-                                c `subsetEq` d,
+                                -- it makes sense to make this distinction
+                                -- only for the paramodulation of equalities
+       mainPremiseSubsumption = case (d `subsetEq` c, c `contains` newF) of
+                                  (True, False) -> Semantic
+                                  (True, True)  -> IsSubset
+                                  _             -> None,
+       sidePremiseSubsumption = IsSubset `iff` (d `contains` newF &&
+                                                c `subsetEq` d),
        emptyClauseWasDerivedB = False}
 
 
@@ -376,9 +385,9 @@ par_neq            (mainF, c)   (sideF, d)     =
      i = targetNomE sideF
  in
     BR{consequentsB           = [consequent],
-       mainPremiseWasSubsumed = d `subsetEq` c,
-       sidePremiseWasSubsumed = isTrivFalse newF &&
-                                c `subsetEq` d,
+       mainPremiseSubsumption = Semantic `iff` (d `subsetEq` c),
+       sidePremiseSubsumption = IsSubset `iff` (isTrivFalse newF &&
+                                                c `subsetEq` d),
        emptyClauseWasDerivedB = isEmpty consequent}
 
 parNeqRule :: IsAdmOrdering cmp
@@ -411,9 +420,9 @@ par_rel_1             (mainF, c)   (sideF, d)      =
      Just l = onInvToNom k (\atj_diam_f -> toNom $ at i (subf atj_diam_f))
  in
     BR{consequentsB           = [consequent1, consequent2],
-       mainPremiseWasSubsumed = d `subsetEq` c,
-       sidePremiseWasSubsumed = d `contains` newEq &&
-                                c `subsetEq` d,
+       mainPremiseSubsumption = Semantic `iff` (d `subsetEq` c),
+       sidePremiseSubsumption = IsSubset `iff` (d `contains` newEq &&
+                                                c `subsetEq` d),
        emptyClauseWasDerivedB = False}
 
 
@@ -430,8 +439,8 @@ par_rel_2             (mainF, c)   (sideF, d)      =
      (i,j) = flatten sideF
  in
      BR{consequentsB           = [consequent],
-        mainPremiseWasSubsumed = d `subsetEq` c,
-        sidePremiseWasSubsumed = False,
+        mainPremiseSubsumption = Semantic `iff` (d `subsetEq` c),
+        sidePremiseSubsumption = None,
         emptyClauseWasDerivedB = False
      }
 
@@ -782,27 +791,55 @@ testSubsBin :: MainPremiseF Adm4Test (At Nom f)
              -> SidePremiseF Adm4Test (At Nom g)
              -> BinRuleResult Adm4Test)
             -> Property
-testSubsBin mp sp rule =
-    (  mainPremiseWasSubsumed result
-    || sidePremiseWasSubsumed result ) ==>
-      --
-      classify (mainPremiseWasSubsumed result) "main premise subs" $
-      classify (sidePremiseWasSubsumed result) "side premise subs" $
-      --
-      forAll (modelFor sig) $ \m ->
-       forAll (valuationFor m main) $ \g ->
-         forAll (worldOf m) $ \w ->
-           if mainPremiseWasSubsumed result
-             then (m,g,w) |= side && and [(m,g,w) |= e | e <- cons] ==>
-                      (m,g,w) |= main
-             else (m,g,w) |= main && and [(m,g,w) |= e | e <- cons] ==>
-                      (m,g,w) |= side
-  where
-        main   = uncurry add mp
-        side   = uncurry add sp
-        sig    = getSignature $ foldr1 union (main:side:cons)
-        cons   = consequentsB result
-        result = rule mp sp
+testSubsBin (f,c) (f',d) rule =
+    (not $ isTrivTaut main) && (not $ isTrivTaut side) &&
+    (subs_main /= None || subs_side /= None) ==>
+    --
+    case (subs_main, subs_side) of
+      (None, _) -> side_ok
+      (_, None) -> main_ok
+      _         -> forAll arbitrary $ \b -> pickPremise b
+    --
+  where mp        = (f, delete f c)
+        sp        = (f', delete f' d)
+        main      = uncurry add mp
+        side      = uncurry add sp
+        sig       = getSignature $ foldr1 union (main:side:cons)
+        cons      = consequentsB result
+        result    = rule mp sp
+        subs_main = mainPremiseSubsumption result
+        subs_side = sidePremiseSubsumption result
+        --
+        pickPremise True  = main_ok
+        pickPremise False = side_ok
+        --
+        main_ok = case subs_main of
+                    None      -> QC.label "none(main)" $
+                                   not (any (`subset` main) cons)
+                    IsSubset  -> QC.label "subset(main)" $
+                                   any (`subset` main) cons
+                    Semantic  -> QC.label "semantic(main)" $
+                                   forAll (modelFor sig) $ \m ->
+                                     forAll (valuationFor m main) $ \g ->
+                                       forAll (worldOf m) $ \w ->
+                                          (m,g,w) |= side &&
+                                            and [(m,g,w) |= e | e <- cons] ==>
+                                              (m,g,w) |= main
+                    ByParUnit -> QC.label "parunit(main)" False
+        --
+        side_ok = case subs_side of
+                    None      -> QC.label "none(side)" $
+                                   not $ any (`subset` side) cons
+                    IsSubset  -> QC.label "subset(side)" $
+                                   any (`subset` side) cons
+                    Semantic  -> QC.label "semantic(side)" $
+                                   forAll (modelFor sig) $ \m ->
+                                     forAll (valuationFor m main) $ \g ->
+                                       forAll (worldOf m) $ \w ->
+                                         (m,g,w) |= main &&
+                                           and [(m,g,w) |= e | e <- cons] ==>
+                                             (m,g,w) |= side
+                    ByParUnit -> QC.label "parunit(side)" False
 
 testEmptynessUna :: MainPremiseF Adm4Test (At Nom f)
                  -> (MainPremiseF Adm4Test (At Nom f) -> UnaRuleResult Adm4Test)
@@ -834,11 +871,11 @@ unit_tests = [
     ("resB rule emptyness test",         runTest prop_emptyness_resB),
     --
     ("box rule is sound",                runTest prop_isSound_box),
-    ("box rule subsumption is sound",    runHardTest prop_subsIsSound_box),
+    ("box rule subsumption is sound",    runHardestTest prop_subsIsSound_box),
     ("box rule emptyness test",          runTest prop_emptyness_box),
     --
     ("boxX rule is sound",               runTest prop_isSound_boxX),
-    ("boxX rule subsumption is sound",   runHardTest prop_subsIsSound_boxX),
+    ("boxX rule subsumption is sound",   runHardestTest prop_subsIsSound_boxX),
     ("boxX rule emptyness test ",        runTest prop_emptyness_boxX),
     --
     -- diam is not sound, but satisfiability preserving. how can we test it?
@@ -855,15 +892,15 @@ unit_tests = [
     ("disj rule emptyness test",         runTest prop_emptyness_disj),
     --
     ("parP rule is sound",               runTest prop_isSound_parP),
-    ("parP rule subsumption is sound",   runTest prop_subsIsSound_parP),
+    ("parP rule subsumption is sound",   runHarderTest prop_subsIsSound_parP),
     ("parP rule emptyness test",         runTest prop_emptyness_parP),
     --
     ("parNP rule is sound",              runTest prop_isSound_parNP),
-    ("parNP rule subsumption is sound",  runTest prop_subsIsSound_parNP),
+    ("parNP rule subsumption is sound",  runHarderTest prop_subsIsSound_parNP),
     ("parNP rule emptyness test",        runTest prop_emptyness_parNP),
     --
     ("parB rule is sound",               runTest prop_isSound_parB),
-    ("parB rule subsumption is sound",   runTest prop_subsIsSound_parB),
+    ("parB rule subsumption is sound",   runHarderTest prop_subsIsSound_parB),
     ("parB rule emptyness test",         runTest prop_emptyness_parB),
     --
     -- parRel is not sound, but satisfiability preserving (at least
@@ -872,16 +909,20 @@ unit_tests = [
     ("parR rule emptyness test",         runTest prop_emptyness_parR),
     --
     ("parEq rule is sound",              runTest prop_isSound_parEq),
-    ("parEq rule subsumption is sound",  runTest prop_subsIsSound_parEq),
+    ("parEq rule subsumption is sound",  runHarderTest prop_subsIsSound_parEq),
     ("parEq rule emptyness test",        runTest prop_emptyness_parEq),
     --
     ("parNeq rule is sound",             runTest prop_isSound_parNeq),
-    ("parNeq rule subsumption is sound", runTest prop_subsIsSound_parNeq),
+    ("parNeq rule subsumption is sound", runHarderTest prop_subsIsSound_parNeq),
     ("parNeq rule emptyness test",       runTest prop_emptyness_parNeq)
   ]
-    where runHardTest = runTestWith defaultConfig{configMaxFail = 500000,
-                                                  configMaxTest = 50,
-                                                  configSize = f}
-          f = (1 +) . round . (log :: Float -> Float) . fromIntegral
 
+runHardestTest :: Testable a => a -> TestCase
+runHardestTest = runTestWith defaultConfig{configMaxFail = 500000,
+                                        configMaxTest = 50,
+                                        configSize = f}
+    where f = (1 +) . round . (log :: Float -> Float) . fromIntegral
+
+runHarderTest :: Testable a => a -> TestCase
+runHarderTest = runTestWith defaultConfig{configMaxFail = 10000}
 
