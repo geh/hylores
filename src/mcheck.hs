@@ -11,16 +11,14 @@ import HyLo.Model ( Model, (|=), newVal, worlds )
 
 import HyLo.InputFile ( parse )
 
-import HyLoRes.Formula ( NomSymbol, PropSymbol, RelSymbol, HsOrd )
-import HyLoRes.Formula.Transformations ( fromSimpleSig )
+import HyLo.Signature.Simple ( NomSymbol, PropSymbol, RelSymbol )
 
 main :: IO ()
 main =
     do args <- getArgs
        case args of
-         [mf, ff] -> do let readForms = map fromSimpleSig . parse
-                        m  <-      read <$> readFile mf :: IO M
-                        fs <- readForms <$> readFile ff
+         [mf, ff] -> do m  <- read <$> readFile mf :: IO M
+                        fs <- parse <$> readFile ff
                         --
                         let ws = Set.toList (worlds m)
                         let g = newVal (head ws)
@@ -29,9 +27,4 @@ main =
          --
          _        -> putStrLn "Usage: mcheck <model> <formulas>"
 
-
-type N = NomSymbol  HsOrd
-type P = PropSymbol HsOrd
-type R = RelSymbol  HsOrd
-
-type M = Model N N P R
+type M = Model NomSymbol NomSymbol PropSymbol RelSymbol

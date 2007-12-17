@@ -1,5 +1,13 @@
-module HyLoRes.Formula.Transformations ( fromSimpleSig, embedUnivMod )
-
+module HyLoRes.Formula.Transformations ( fromSimpleSig, toSimpleSig,
+                                         --
+                                         fromHyLoResNom,  toHyLoResNom,
+                                         fromHyLoResProp, toHyLoResProp,
+                                         fromHyLoResRel,  toHyLoResRel,
+                                         fromHyLoResVar,  toHyLoResVar,
+                                         --
+                                         embedUnivMod,
+                                         --
+                                         unit_tests)
 where
 
 import Control.Applicative ( (<$>) )
@@ -10,8 +18,10 @@ import qualified Data.Set as Set
 import qualified HyLo.Formula          as F
 import qualified HyLo.Signature.Simple as S
 
+import HyLo.Test ( UnitTest, runTest )
+
 import HyLoRes.Formula ( IsOrdering,
-                         NomSymbol, inputNom, evalPoint, spyU,
+                         NomSymbol, inputNom, nomId, evalPoint, spyU,
                          PropSymbol(..),
                          RelSymbol(..),
                          VarSymbol(..) )
@@ -21,12 +31,47 @@ fromSimpleSig :: F.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar
                            (PropSymbol cmp)
                            (RelSymbol  cmp)
                            (VarSymbol  cmp)
-fromSimpleSig = F.mapSig mapNom mapProp mapRel mapVar
-    where mapNom  (S.NomSymbol    i)  = inputNom (fromIntegral i)
-          mapProp (S.PropSymbol   p) = Prop p
-          mapRel  (   S.RelSymbol r) = Rel r
-          mapRel  (S.InvRelSymbol r) = RelInv r
-          mapVar  (S.StateVar     x) = Var x
+fromSimpleSig = F.mapSig toHyLoResNom toHyLoResProp toHyLoResRel toHyLoResVar
+
+toSimpleSig :: F.Formula (NomSymbol  cmp)
+                         (PropSymbol cmp)
+                         (RelSymbol  cmp)
+                         (VarSymbol  cmp)
+            -> F.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar
+toSimpleSig = F.mapSig fromHyLoResNom
+                       fromHyLoResProp
+                       fromHyLoResRel
+                       fromHyLoResVar
+
+
+toHyLoResNom :: S.NomSymbol -> NomSymbol cmp
+toHyLoResNom  (S.NomSymbol i) = inputNom (fromIntegral i)
+
+fromHyLoResNom :: NomSymbol cmp -> S.NomSymbol
+fromHyLoResNom i = maybe (error "fromHyLoResNom: non-input nom")
+                         (S.NomSymbol . fromIntegral)
+                         (nomId i)
+
+toHyLoResProp :: S.PropSymbol -> PropSymbol cmp
+toHyLoResProp (S.PropSymbol p) = Prop p
+
+fromHyLoResProp :: PropSymbol cmp -> S.PropSymbol
+fromHyLoResProp (Prop p) = S.PropSymbol p
+
+toHyLoResRel :: S.RelSymbol -> RelSymbol cmp
+toHyLoResRel  (   S.RelSymbol r) = Rel r
+toHyLoResRel  (S.InvRelSymbol r) = RelInv r
+
+fromHyLoResRel :: RelSymbol cmp -> S.RelSymbol
+fromHyLoResRel  (Rel    r) = S.RelSymbol    r
+fromHyLoResRel  (RelInv r) = S.InvRelSymbol r
+fromHyLoResRel   Univ      = error "fromHyLoResRel: universal mod"
+
+toHyLoResVar :: S.StateVar -> VarSymbol cmp
+toHyLoResVar  (S.StateVar x) = Var x
+
+fromHyLoResVar :: VarSymbol cmp -> S.StateVar
+fromHyLoResVar (Var x) = S.StateVar x
 
 embedUnivMod :: IsOrdering cmp
              => [F.Formula (NomSymbol  cmp)
@@ -61,7 +106,7 @@ embedUnivMod fs = case runState (mapM embed fs) (Set.empty,Set.empty,False) of
          embed (F.Atv x f)    = F.Atv x <$> embed f
          embed (F.At  n f)    = do addNom n; F.At  n <$> embed f
          --
-         embed (F.A f)        = do univHit; F.At spyU . F.Box  Univ <$> embed f 
+         embed (F.A f)        = do univHit; F.At spyU . F.Box  Univ <$> embed f
          embed (F.E f)        = do univHit; F.At spyU . F.Diam Univ <$> embed f
          --
          embed (F.Down x f)   = F.Down x <$> embed f
@@ -74,4 +119,16 @@ embedUnivMod fs = case runState (mapM embed fs) (Set.empty,Set.empty,False) of
          mkAxiomsR rs = [F.At spyU . F.Box Univ . F.Box r $ reachable | r <- rs]
              where reachable = F.Down x . F.At spyU . F.Diam Univ $ F.SVar x
                        where x = Var 1
+
+
+-- -----------------------------
+-- QuickCheck stuff
+-- -----------------------------
+
+prop_simpleSig :: F.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar
+               -> Bool
+prop_simpleSig f = f == (toSimpleSig . fromSimpleSig $ f)
+
+unit_tests :: UnitTest
+unit_tests = [("toSimpleSig/fromSimpleSig inverses", runTest prop_simpleSig)]
 

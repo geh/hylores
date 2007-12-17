@@ -78,7 +78,8 @@ import HyLoRes.Config ( actHybr, actModal )
 import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState,
                                       logPremiseSubsumption )
 
-import HyLoRes.Logger ( log, LoggerEvent(..) )
+data Result cmp = SAT (HerbrandModel cmp) | UNSAT | TIMEOUT
+
 
 type GivenClause cmp t = FullClause cmp t
 
@@ -329,8 +330,8 @@ selectGiven =
    Determines the rules needed and saturates the clauses set. Returns
    True iff the set is satisfiable
 -}
-solve :: IsAdmOrdering cmp => Worker cmp ()
-solve =
+solve :: IsAdmOrdering cmp => [BasicClause cmp] -> HLRMonad cmp (Result cmp)
+solve inputClauses=
     do modal <- param actModal
        hybr  <- param actHybr
        let rules = mkRuleMatcher modal hybr

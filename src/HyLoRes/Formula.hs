@@ -31,7 +31,7 @@ module HyLoRes.Formula(
 
   -- nominals
   NomId, spyU, evalPoint, inputNom, toNom,
-  level, isSkolemNom, onInvToNom, nomId,
+  level, isSkolemNom, isInputNom, onInvToNom, nomId,
 
   -- relation symbols
   invRel,
@@ -160,8 +160,7 @@ instance IsOrdering cmp => IsRelSym (RelSymbol cmp) where
 {- Nominals are split in "Input-Nominals" (N_i) and "Calculus-Nominals" (N_c) -}
 
 type    Level  = Int
-newtype NomId  = NomId Int deriving(Eq, Ord, Show, Num, Enum, Real, Integral,
-                                    Arbitrary)
+newtype NomId  = NomId Int deriving(Eq, Ord, Show, Num, Arbitrary)
 
 data NomSymbol cmp where
     NspyU :: NomSymbol cmp
@@ -238,6 +237,10 @@ inputNom n = Ni n
 isSkolemNom :: NomSymbol cmp -> Bool
 isSkolemNom (Nc _ _) = True
 isSkolemNom  _      = False
+
+isInputNom :: NomSymbol cmp -> Bool
+isInputNom (Ni _) = True
+isInputNom _      = False
 
 nomId :: NomSymbol cmp -> Maybe NomId
 nomId (Ni i) = Just i

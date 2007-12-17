@@ -17,7 +17,8 @@ import HyLo.InputFile
 
 import HyLoRes.Formula.AdmLPO
 import HyLoRes.Formula.Transformations
-import HyLoRes.Core.Worker ( Result(..) )
+import HyLoRes.Util
+import HyLoRes.Core.GivenClauseAlg ( Result(..) )
 import HyLoRes.FrontEnd.CommandLine
 import qualified HyLoRes.Main as HyLoRes
 
@@ -48,7 +49,7 @@ frmFiles dir = map (dir </>) . filter (endsWith ".frm") <$>
 endsWith :: String -> String -> Bool
 endsWith t s = t `elem` (tails s)
 
-runHyLoRes :: FilePath -> IO (Result AdmLPO)
+runHyLoRes :: FilePath -> IO Result
 runHyLoRes f = HyLoRes.runWithParams clp
     where clp = defaultParams{filename   = Just f,
                               maxtimeout = 20,
@@ -74,10 +75,9 @@ runExpecting exp_result file =
          (TIMEOUT, _)   -> putStrLn "FAILED! (timeout)" >> return False
     --
     where isASatisfyingModel m =
-              do let readForms = map fromSimpleSig . parse
-                 fs <- readForms <$> readFile file
-                 --
-                 let ws = Set.toList (worlds m)
-                 let g  = newVal (head ws)
-                 --
-                 return $ any (\w -> and [(m,g,w) |= f | f <- fs]) ws
+            do fs <- parse <$> readFile file
+               --
+               let ws = Set.toList (worlds m)
+               let g  = newVal (head ws)
+               --
+               return $ any (\w -> and [(m,g,w) |= f | f <- fs]) ws

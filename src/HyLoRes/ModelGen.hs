@@ -6,7 +6,7 @@ where
 import Control.Applicative ( (<$>) )
 
 import Control.Monad.State ( State, get, put, evalState, execState,
-                             foldM, ap, when )
+                             foldM, when )
 
 import Data.List ( sortBy )
 
@@ -29,29 +29,31 @@ import HyLoRes.ClauseSet.InUse ( InUseClauseSet, allClausesOpaquedIdx,
                                  atPropIdx, atDiaNomIdx )
 
 import HyLo.Signature ( getSignature, nomSymbols )
+import qualified HyLo.Signature.Simple as S
 
 import HyLoRes.Clause             ( toFormulaList, toAscFormulaList )
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause  ( FullClause, distFormula, splitAtDist,
                                     doCase, AtFormulaCases(..) , defaultIs )
 
-import HyLoRes.Formula    ( IsOrdering, At, Nom, Prop, Diam, Opaque,
-                            NomSymbol, RelSymbol, PropSymbol, VarSymbol, NomId,
-                            unHLR, isSkolemNom, inputNom, nomId, at, nom,
-                            symbol, label, spyU )
+import HyLoRes.Formula ( IsOrdering, At, Nom, Prop, Diam, Opaque,
+                         NomSymbol, RelSymbol(..), PropSymbol, VarSymbol, NomId,
+                         unHLR, isInputNom, inputNom, nomId, at, nom,
+                         symbol, label, relSym, subf, spyU )
 import HyLoRes.Formula.NF ( fromNF )
 import qualified HyLo.Formula.NNF as NNF
 
-type HerbrandModel cmp = H.HerbrandModel (NomSymbol  cmp)
-                                         (PropSymbol cmp)
-                                         (RelSymbol  cmp)
+import HyLoRes.Formula.Transformations ( fromHyLoResNom, fromHyLoResProp,
+                                         fromHyLoResRel, fromHyLoResVar )
+
+
+type HerbrandModel = H.HerbrandModel S.NomSymbol S.PropSymbol S.RelSymbol
 
 buildHerbrandModel :: IsOrdering cmp
                    => [BasicClause cmp]
                    -> InUseClauseSet cmp
-                   -> HerbrandModel cmp
-buildHerbrandModel inputClauses iu = removeWorld spyU $
-                                        evalState go (nextNomId, Map.empty)
+                   -> HerbrandModel
+buildHerbrandModel inputClauses iu = evalState go (nextNomId, Map.empty)
   where nextNomId  = 1 + maxNomId all_noms
         all_noms   = Set.toList . nomSymbols $ foldMap getSignature inputClauses
         --
@@ -63,14 +65,22 @@ buildHerbrandModel inputClauses iu = removeWorld spyU $
                                     allClausesOpaquedIdx (atDiaNomIdx  iu)]
         ids        = Set.fromList [unHLR $ at i (nom i) | i <- all_noms]
         --
-        f s        = Set.fromList <$> mapM useInputNoms (Set.toList s)
-        go         = return H.herbrand `ap` (f es) `ap` (f ps) `ap` (f rs)
+        hasUnivMod  = (Univ ==) . relSym . subf
+        simpler_sig = fmap toSimpleSig . useInputNoms
+        f s          = Set.fromList <$> mapM simpler_sig (Set.toList s)
+        go           = do es'   <- f es
+                          ps'   <- f ps
+                          rs'   <- f (Set.filter (not . hasUnivMod) rs)
+                          spyU' <- fromHyLoResNom <$> mapNom spyU
+                          return $  removeWorld spyU' (H.herbrand es' ps' rs')
+
+
 
 eps :: IsOrdering cmp
     => FullClause cmp (At Nom Opaque)
-    -> State (Set (NNF_Form cmp (At Nom Nom)),
-              Set (NNF_Form cmp (At Nom Prop)),
-              Set (NNF_Form cmp (At Nom (Diam Nom)))) ()
+    -> State (Set (NNF_FormHLR cmp (At Nom Nom)),
+              Set (NNF_FormHLR cmp (At Nom Prop)),
+              Set (NNF_FormHLR cmp (At Nom (Diam Nom)))) ()
 eps c =
     do (es,ps,rs) <- get
        --
@@ -120,28 +130,38 @@ maxNomId :: IsOrdering cmp => [NomSymbol cmp] -> NomId
 maxNomId ns = fromJust . maximum $ Just 0 : [nomId i | i <- ns]
 
 type NomCleaner cmp  = State (NomId, Map (NomSymbol cmp) (NomSymbol cmp))
-type NNF_Form cmp f  = NNF.Formula (NomSymbol  cmp)
-                                   (PropSymbol cmp)
-                                   (RelSymbol  cmp)
-                                   (VarSymbol  cmp)
-                                   f
+type NNF_Form f = NNF.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar f
+type NNF_FormHLR cmp f = NNF.Formula (NomSymbol  cmp)
+                                     (PropSymbol cmp)
+                                     (RelSymbol  cmp)
+                                     (VarSymbol  cmp)
+                                     f
 
 useInputNoms :: IsOrdering cmp
-             => NNF_Form cmp f
-             -> NomCleaner cmp (NNF_Form cmp f)
+             => NNF_FormHLR cmp f
+             -> NomCleaner cmp (NNF_FormHLR cmp f)
 useInputNoms f = foldM useInputNomFor f noms
     where noms = Set.toList . nomSymbols . getSignature $ f
 
 useInputNomFor :: IsOrdering cmp
-               => NNF_Form cmp f
+               => NNF_FormHLR cmp f
                -> NomSymbol cmp
-               -> NomCleaner cmp (NNF_Form cmp f)
+               -> NomCleaner cmp (NNF_FormHLR cmp f)
 useInputNomFor f i
-    | not $ isSkolemNom i = return f
-    | otherwise     = do (next, m) <- get
-                         case Map.lookup i m of
-                           Nothing -> do let j = inputNom next
-                                         put (next+1, Map.insert i j m)
-                                         return $ NNF.replaceNom i j f
-                           --
-                           Just j  -> do return $ NNF.replaceNom i j f
+    | isInputNom i = return f
+    | otherwise    = do j <- mapNom i
+                        return $ NNF.replaceNom i j f
+
+mapNom :: IsOrdering cmp => NomSymbol cmp -> NomCleaner cmp (NomSymbol cmp)
+mapNom i = do (next, m) <- get
+              case Map.lookup i m of
+                Nothing -> do let j = inputNom next
+                              put (next+1, Map.insert i j m)
+                              return j
+                Just j  -> return j
+
+toSimpleSig :: NNF_FormHLR cmp f -> NNF_Form f
+toSimpleSig = NNF.mapSig fromHyLoResNom
+                         fromHyLoResProp
+                         fromHyLoResRel
+                         fromHyLoResVar

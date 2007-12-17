@@ -68,7 +68,7 @@ import HyLoRes.Util.Timeout ( timeout )
 
 import HyLoRes.Logger ( LoggerCfg(..) )
 
-runWithParams :: CmdLineParams -> IO (Result AdmLPO)
+runWithParams :: CmdLineParams -> IO Result
 runWithParams clp =
     do start <- getCPUTime
        --
@@ -80,7 +80,7 @@ runWithParams clp =
                           getContents
        fs  <- parse <$> maybe fromStdIn readFile (filename clp)
        --
-       let sig = foldMap (getSignature . fromSimpleSig) fs
+       let sig = foldMap getSignature fs
        --
        let inputClauses = map (singletonClause . nnfAtFormula) .
                           embedUnivMod                         .
@@ -154,4 +154,16 @@ runWithParams clp =
                                           putStrLn $ "Model saved as " ++ f
 
 
+runHyLoRes :: [BasicClause AdmLPO]
+           -> Params
+           -> CmdLineParams
+           -> IO (Result AdmLPO, Maybe StatsValues)
+runHyLoRes inputClauses params clp =
+    do statsValues <- configureStats clp
+       --
+       let selFunc = fromSelFuncString (selFuncStr clp)
+       runHLR params selFunc statsValues $
+           do result <- solve inputClauses selFunc
+              --
+              return (result, Just statsValues)
 

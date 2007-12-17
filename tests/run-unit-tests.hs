@@ -13,6 +13,7 @@ import qualified HyLoRes.Formula                               ( unit_tests )
 import qualified HyLoRes.Formula.NF                            ( unit_tests )
 import qualified HyLoRes.Formula.AdmLPO                        ( unit_tests )
 import qualified HyLoRes.Formula.Rep                           ( unit_tests )
+import qualified HyLoRes.Formula.Transformations               ( unit_tests )
 import qualified HyLoRes.Clause.BasicClause                    ( unit_tests )
 import qualified HyLoRes.Clause.FullClause                     ( unit_tests )
 import qualified HyLoRes.ClauseSet.Clauses                     ( unit_tests )
@@ -27,6 +28,8 @@ all_tests = [
     ("HyLoRes.Formula.NF",            HyLoRes.Formula.NF.unit_tests),
     ("HyLoRes.Formula.AdmLPO",        HyLoRes.Formula.AdmLPO.unit_tests),
     ("HyLoRes.Formula.Rep",           HyLoRes.Formula.Rep.unit_tests),
+    ("HyLoRes.Formula.Transformations",
+                      HyLoRes.Formula.Transformations.unit_tests),
     ("HyLoRes.Clause.BasicClause",    HyLoRes.Clause.BasicClause.unit_tests),
     ("HyLoRes.Clause.FullClause",     HyLoRes.Clause.FullClause.unit_tests),
     ("HyLoRes.ClauseSet.Clauses",     HyLoRes.ClauseSet.Clauses.unit_tests),
