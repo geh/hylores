@@ -13,8 +13,7 @@ import System.Environment ( getArgs              )
 
 import HyLo.Model
 import HyLo.Model.Herbrand
-import HyLo.Formula.Lexer
-import HyLo.Formula.Parser
+import HyLo.InputFile
 
 import HyLoRes.Formula.AdmLPO
 import HyLoRes.Formula.Transformations
@@ -75,7 +74,7 @@ runExpecting exp_result file =
          (TIMEOUT, _)   -> putStrLn "FAILED! (timeout)" >> return False
     --
     where isASatisfyingModel m =
-              do let readForms = map fromSimpleSig . parse . lexify
+              do let readForms = map fromSimpleSig . parse
                  fs <- readForms <$> readFile file
                  --
                  let ws = Set.toList (worlds m)

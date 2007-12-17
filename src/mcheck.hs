@@ -9,8 +9,7 @@ import qualified Data.Set as Set
 
 import HyLo.Model ( Model, (|=), newVal, worlds )
 
-import HyLo.Formula.Lexer  ( lexify )
-import HyLo.Formula.Parser ( parse )
+import HyLo.InputFile ( parse )
 
 import HyLoRes.Formula ( NomSymbol, PropSymbol, RelSymbol, HsOrd )
 import HyLoRes.Formula.Transformations ( fromSimpleSig )
@@ -19,7 +18,7 @@ main :: IO ()
 main =
     do args <- getArgs
        case args of
-         [mf, ff] -> do let readForms = map fromSimpleSig . parse . lexify
+         [mf, ff] -> do let readForms = map fromSimpleSig . parse
                         m  <-      read <$> readFile mf :: IO M
                         fs <- readForms <$> readFile ff
                         --

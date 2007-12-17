@@ -38,9 +38,9 @@ import System.CPUTime     ( getCPUTime )
 import Data.Foldable ( foldMap )
 
 import Control.Monad       ( unless )
+import Control.Applicative ( (<$>) )
 
-import HyLo.Formula.Lexer  ( lexify )
-import HyLo.Formula.Parser ( parse )
+import HyLo.InputFile ( parse )
 
 import HyLoRes.Util ( commaSeparateHdr )
 
@@ -78,9 +78,8 @@ runWithParams clp =
                                        "`--help' for usage options)"
                           hSetBuffering stdin LineBuffering
                           getContents
-       fstr  <- maybe fromStdIn readFile (filename clp)
+       fs  <- parse <$> maybe fromStdIn readFile (filename clp)
        --
-       let fs  = parse . lexify $ fstr
        let sig = foldMap (getSignature . fromSimpleSig) fs
        --
        let inputClauses = map (singletonClause . nnfAtFormula) .
