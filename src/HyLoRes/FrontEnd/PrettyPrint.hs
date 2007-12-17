@@ -69,14 +69,11 @@ logGivenClause cl = log L_Rules $ concat ["Given: ", showPretty cl, "\n"]
 
 -- Subsumption logging
 
-logPremiseSubsumption :: FullClause cmp f -> HLRMonad cmp ()
-logPremiseSubsumption cl =
-    do
-        shouldLogState <- param mustLogState
-        when shouldLogState $ do
-            mOut "Premise "
-            mOut . show . clauseId $ cl
-            mOut " was subsumed!\n\n"
+logPremiseSubsumption :: FullClause cmp f -> Subsumption -> Worker cmp ()
+logPremiseSubsumption cl s = log L_State $ concat ["Premise ",
+                                                   show (clauseId cl),
+                                                   " was subsumed!",
+                                                   " (", show s, ")\n"]
 
 logSubsumptions :: IsOrdering cmp => [FullClause cmp (At Nom Opaque)] -> Worker cmp ()
 logSubsumptions fcls = log L_State $ concatMap showSubsumption fcls
