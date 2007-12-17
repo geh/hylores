@@ -29,6 +29,7 @@ module HyLoRes.Clause.BasicClause(BasicClause,
                                   emptyClause, singletonClause,
                                   add, delete, union,
                                   fromList, mergeAllDiamonds,
+                                  isTrivTaut,
                                   --
                                   unit_tests)
 
@@ -83,6 +84,10 @@ tautSet = Set.singleton . nf $ at (inputNom 0) top
 toFormulaSet :: IsOrdering cmp => BasicClause cmp -> Set (AtFormulaNF cmp)
 toFormulaSet TrivTaut = tautSet
 toFormulaSet (BC set) = set
+
+isTrivTaut :: BasicClause cmp -> Bool
+isTrivTaut TrivTaut = True
+isTrivTaut _        = False
 
 instance IsOrdering cmp => Clause (BasicClause cmp) cmp where
     isEmpty       = Set.null . toFormulaSet
@@ -277,7 +282,7 @@ instance (Arbitrary (AtFormulaNF cmp), IsOrdering cmp)
     coarbitrary = coarbitrary . toFormulaList
 
 prop_singletonTautGetTaut :: Formula Adm4Test (At Nom Top) -> Bool
-prop_singletonTautGetTaut f = singletonClause f == TrivTaut
+prop_singletonTautGetTaut f = isTrivTaut $ singletonClause f
 
 prop_singletonInvalidGetEmpty :: NomSymbol Adm4Test -> Bool
 prop_singletonInvalidGetEmpty i = isEmpty $ singletonClause trivFalse
@@ -286,12 +291,12 @@ prop_singletonInvalidGetEmpty i = isEmpty $ singletonClause trivFalse
 prop_addTautGetTaut :: BasicClause Adm4Test
                     -> Formula Adm4Test (At Nom Top)
                     -> Bool
-prop_addTautGetTaut c f = add f c == TrivTaut
+prop_addTautGetTaut c f = isTrivTaut $ add f c
 
 prop_addTrivEqGetTaut :: BasicClause Adm4Test
                       -> NomSymbol Adm4Test
                       -> Bool
-prop_addTrivEqGetTaut c i = add trivEq c == TrivTaut
+prop_addTrivEqGetTaut c i = isTrivTaut $ add trivEq c
     where trivEq = at i (nom i)
 
 prop_addInvalidGetSame :: BasicClause Adm4Test -> NomSymbol Adm4Test -> Bool
@@ -307,10 +312,10 @@ prop_addNegationOfSomeGetTaut :: BasicClause Adm4Test
                               -> Formula Adm4Test (At Nom Opaque)
                               -> Bool
 prop_addNegationOfSomeGetTaut c f
-    | isSafeToTestTrivTrue f = add (neg f) (add f c) == TrivTaut
-    | isTrivTrue (neg f)     = add (neg f) (add f c) == TrivTaut
-    | otherwise              = (add (neg f) (add f c) == TrivTaut) ==
-                                            (add f c  == TrivTaut)
+    | isSafeToTestTrivTrue f = isTrivTaut $ add (neg f) (add f c)
+    | isTrivTrue (neg f)     = isTrivTaut $ add (neg f) (add f c)
+    | otherwise              = (isTrivTaut $ add (neg f) (add f c)) ==
+                               (isTrivTaut $ add f c)
 
 
 prop_union :: [AtFormulaNF Adm4Test] -> [AtFormulaNF Adm4Test] -> Bool
