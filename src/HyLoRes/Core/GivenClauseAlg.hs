@@ -284,14 +284,15 @@ mkRuleMatcher modal hybr = \given ->
                               (downRule `withNoSidePremise`)],
         --
         atTop     = \_ -> return [return R{emptyClauseWasDerived  = False,
-                                           givenClauseWasSubsumed = True}],
+                                           givenClauseSubsumption = Semantic}],
         --
         atNegTop = error "Given clause contains a false formula!"
     }
 
 
 disableSubsumedPremise :: IsOrdering cmp
-                       => FullClause cmp (At Nom f)
+                       => Subsumption
+                       -> FullClause cmp (At Nom f)
                        -> Worker cmp ()
 disableSubsumedPremise c =  do logPremiseSubsumption c
                                Stats.recordSubsumedPremise
