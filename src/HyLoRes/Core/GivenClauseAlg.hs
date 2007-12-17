@@ -134,7 +134,7 @@ withGivenAsSide rule given =
                   disableSubsumedPremise (mainPremiseSubsumption r) main
               --
               return R{emptyClauseWasDerived  = emptyClauseWasDerivedB r,
-                       givenClauseWasSubsumed = sidePremiseWasSubsumed r}
+                       givenClauseSubsumption = sidePremiseSubsumption r}
 
 -- par-unit with given as side premise
 parUnitS :: IsAdmOrdering cmp
@@ -157,19 +157,14 @@ parUnitS given =
                                        i `member` occurringNoms c,
                                        --
                                        safeToApplyParUnit c given]
-                ++
-                [return R{emptyClauseWasDerived  = False,
-                          givenClauseWasSubsumed = False}]
     --
     where parUnitAppS c d =
               do r <- runParUnitRule c d
                  --
-                 logPremiseSubsumption c
-                 Stats.recordSubsumedPremise
-                 liftClauseSet $ CS.removeClauseById (clauseId c)
+                 disableSubsumedPremise ByParUnit c
                  --
                  return R{emptyClauseWasDerived  = emptyClauseWasDerivedB r,
-                          givenClauseWasSubsumed = False}
+                          givenClauseSubsumption = None}
 
 -- par-unit with given as main
 parUnitM :: IsAdmOrdering cmp
@@ -189,7 +184,7 @@ parUnitM given =
               do r <- runParUnitRule c d
                  --
                  return R{emptyClauseWasDerived  = emptyClauseWasDerivedB r,
-                          givenClauseWasSubsumed = True}
+                          givenClauseSubsumption = ByParUnit}
 
 safeToApplyParUnit :: IsOrdering cmp
                    => FullClause cmp (At Nom f)
