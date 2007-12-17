@@ -27,7 +27,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module HyLoRes.Core.Rule.Metadata( RuleId(..), PremiseType(..), opposite )
+module HyLoRes.Core.Rule.Metadata( RuleId(..), PremiseType(..), opposite,
+                                   Subsumption(..) )
 
 where
 
@@ -65,3 +66,12 @@ data PremiseType = Main | Side deriving (Show)
 opposite :: PremiseType -> PremiseType
 opposite Main = Side
 opposite Side = Main
+
+-- Ways in which a premise may get subsumed:
+data Subsumption = None      -- no subsumption at all,
+                 | IsSubset  -- using the standard redundancy criteria
+                 | ByParUnit -- ParUnit-rule was applied
+                 | Semantic  -- the clause is redundant because of "semantic"
+                             -- reasons (the other premise and/or the consequent
+                             -- carry the same information)
+                 deriving ( Eq, Show, Read )
