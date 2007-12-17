@@ -76,7 +76,7 @@ import HyLoRes.Core.Worker ( Worker, liftClauseSet,
 import HyLoRes.Config ( actHybr, actModal )
 
 import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState,
-                                      logPremiseSubsumption, logSubsumptions)
+                                      logPremiseSubsumption )
 
 import HyLoRes.Logger ( log, LoggerEvent(..) )
 
@@ -380,17 +380,17 @@ workerInnerLoop ruleAppsFor iter =
                  let last_res = last rs
                  case (null rs,
                        emptyClauseWasDerived  last_res,
-                       givenClauseWasSubsumed last_res) of
+                       givenClauseSubsumption last_res) of
                    --
                    (True,_,_) -> do liftClauseSet (CS.addToInUse givenClause)
                                     workerInnerLoop ruleAppsFor (iter + 1)
                    --
                    (_,True,_) -> return True
                    --
-                   (_,_,True) -> do logPremiseSubsumption givenClause
-                                    Stats.recordSubsumedPremise
+                   (_,_,None) -> do liftClauseSet (CS.addToInUse givenClause)
                                     workerInnerLoop ruleAppsFor (iter + 1)
                    --
-                   _          -> do liftClauseSet (CS.addToInUse givenClause)
+                   (_,_,subs) -> do logPremiseSubsumption givenClause subs
+                                    Stats.recordSubsumedPremise
                                     workerInnerLoop ruleAppsFor (iter + 1)
          else return False
