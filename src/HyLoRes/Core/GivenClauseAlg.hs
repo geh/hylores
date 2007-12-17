@@ -87,12 +87,12 @@ type RuleMatcher cmp t = GivenClause cmp t -> Worker cmp [RuleApp cmp]
 type RuleApp cmp = Worker cmp RuleAppResult
 
 data RuleAppResult = R{emptyClauseWasDerived  :: Bool,
-                       givenClauseWasSubsumed :: Bool}
+                       givenClauseSubsumption :: Subsumption}
                 deriving(Eq, Show)
 
 noNeedToContinue :: RuleAppResult -> Bool
 noNeedToContinue = atLeastOne emptyClauseWasDerived givenClauseWasSubsumed
-
+    where givenClauseWasSubsumed = (None /=) . givenClauseSubsumption
 
 withNoSidePremise :: IsOrdering cmp
                   => Rule cmp (Unary a)
@@ -101,8 +101,7 @@ withNoSidePremise rule given = return [appUnary]
     where appUnary =
              do r <- runUnaryRule rule given
                 return R{emptyClauseWasDerived  = emptyClauseWasDerivedU r,
-                         givenClauseWasSubsumed = True}
-
+                         givenClauseSubsumption = Semantic}
 
 withGivenAsMain :: IsOrdering cmp
                 => Rule cmp (Binary (At Nom a) (At Nom b))
@@ -115,11 +114,11 @@ withGivenAsMain rule given =
            do r <- runBinaryRule rule given side
               return undefined
               --
-              when (sidePremiseWasSubsumed r) $
-                  disableSubsumedPremise side
+              when (sidePremiseSubsumption r /= None) $
+                  disableSubsumedPremise (sidePremiseSubsumption r) side
               --
               return $ R{emptyClauseWasDerived  = emptyClauseWasDerivedB r,
-                         givenClauseWasSubsumed = mainPremiseWasSubsumed r}
+                         givenClauseSubsumption = mainPremiseSubsumption r}
 
 withGivenAsSide :: IsOrdering cmp
                 => Rule cmp (Binary (At Nom a) (At Nom b))
@@ -131,8 +130,8 @@ withGivenAsSide rule given =
        return . flip map ms $ \main ->
            do r <- runBinaryRule rule main given
               --
-              when (mainPremiseWasSubsumed r) $
-                  disableSubsumedPremise main
+              when (mainPremiseSubsumption r /= None) $
+                  disableSubsumedPremise (mainPremiseSubsumption r) main
               --
               return R{emptyClauseWasDerived  = emptyClauseWasDerivedB r,
                        givenClauseWasSubsumed = sidePremiseWasSubsumed r}
