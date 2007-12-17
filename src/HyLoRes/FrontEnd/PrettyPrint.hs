@@ -56,7 +56,7 @@ import HyLoRes.ClauseSet ( showClauseSet )
 import HyLoRes.Statistics ( StatsValues,
                             showAllMetrics, logInspectionMetrics )
 
-import HyLoRes.Core.Rule.Metadata ( RuleId )
+import HyLoRes.Core.Rule.Metadata ( RuleId, Subsumption )
 
 import HyLoRes.Core.Worker ( Worker, liftClauseSet )
 import HyLoRes.Logger ( log, LoggerEvent(..) )
@@ -69,10 +69,14 @@ logGivenClause cl = log L_Rules $ concat ["Given: ", showPretty cl, "\n"]
 
 -- Subsumption logging
 
-logPremiseSubsumption :: FullClause cmp f -> Worker cmp ()
-logPremiseSubsumption cl = log L_State $ concat ["Premise ",
-                                                 show (clauseId cl),
-                                                 " was subsumed!\n"]
+logPremiseSubsumption :: FullClause cmp f -> HLRMonad cmp ()
+logPremiseSubsumption cl =
+    do
+        shouldLogState <- param mustLogState
+        when shouldLogState $ do
+            mOut "Premise "
+            mOut . show . clauseId $ cl
+            mOut " was subsumed!\n\n"
 
 logSubsumptions :: IsOrdering cmp => [FullClause cmp (At Nom Opaque)] -> Worker cmp ()
 logSubsumptions fcls = log L_State $ concatMap showSubsumption fcls
