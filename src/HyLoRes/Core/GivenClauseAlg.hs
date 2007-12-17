@@ -294,9 +294,15 @@ disableSubsumedPremise :: IsOrdering cmp
                        => Subsumption
                        -> FullClause cmp (At Nom f)
                        -> Worker cmp ()
-disableSubsumedPremise c =  do logPremiseSubsumption c
-                               Stats.recordSubsumedPremise
-                               liftClauseSet . CS.removeFromInUse $ c
+disableSubsumedPremise s c =
+    do logPremiseSubsumption c s
+       Stats.recordSubsumedPremise
+       --
+       liftClauseSet $ case s of
+         IsSubset  -> CS.removeFromInUse c
+         Semantic  -> CS.removeFromInUse c
+         ByParUnit -> CS.removeClauseById (clauseId c)
+         None      -> fail "disableSubsumedPremise: subsumption == None??"
 
 
 {- selectGiven: Given
