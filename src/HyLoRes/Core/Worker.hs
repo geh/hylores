@@ -44,7 +44,7 @@ import HyLoRes.Statistics ( StatisticsT, runStatisticsT,
                             MonadStatistics, StatsValues )
 
 
-type MsgsToMain         cmp = Chan (Result cmp)
+type MsgsToMain             = Chan Result
 type MsgsFromDispatcher cmp = Chan (MsgData cmp)
 type MsgsToDispatcher   cmp = Chan (MsgToData cmp)
 
@@ -56,9 +56,9 @@ data MsgData cmp = CLAUSES ([FullClause cmp (At Nom Opaque)]) | GET_INUSE
 
 data MsgToData cmp = NEW (Int, [BasicClause cmp])| INUSE ([FullClause cmp (At Nom Opaque)])
 
-data Result cmp = SAT (HerbrandModel cmp) | UNSAT | TIMEOUT
+data Result = SAT HerbrandModel | UNSAT | TIMEOUT
 
-data WorkerChans cmp = WC {toMain             :: MsgsToMain cmp,
+data WorkerChans cmp = WC {toMain             :: MsgsToMain,
                            fromDispatcher     :: MsgsFromDispatcher cmp,
                            toDispatcher       :: MsgsToDispatcher cmp}
 
@@ -92,7 +92,7 @@ sendInUseToDispatcher :: IsOrdering cmp => InUseClauseSet cmp -> Worker cmp ()
 sendInUseToDispatcher inUse = do chans <- channels
                                  liftIO $ writeChan (toDispatcher chans) (INUSE (allClauses inUse))
 
-sendToMain :: Result cmp -> Worker cmp ()
+sendToMain :: Result -> Worker cmp ()
 sendToMain result = do chans <- channels
                        liftIO $ writeChan (toMain chans) result
 

@@ -50,7 +50,6 @@ import HyLoRes.Clause.BasicClause ( singletonClause )
 
 import HyLoRes.Formula                 ( nnfAtFormula )
 import HyLoRes.Formula.Transformations ( fromSimpleSig, embedUnivMod )
-import HyLoRes.Formula.AdmLPO          ( AdmLPO )
 
 import HyLo.Signature   ( getSignature )
 import HyLoRes.ModelGen ( inducedModel, expand )
@@ -152,18 +151,4 @@ runWithParams clp =
               where doWrite f = do writeFile f (show $ inducedModel m)
                                    unless ( quietMode clp ) $
                                           putStrLn $ "Model saved as " ++ f
-
-
-runHyLoRes :: [BasicClause AdmLPO]
-           -> Params
-           -> CmdLineParams
-           -> IO (Result AdmLPO, Maybe StatsValues)
-runHyLoRes inputClauses params clp =
-    do statsValues <- configureStats clp
-       --
-       let selFunc = fromSelFuncString (selFuncStr clp)
-       runHLR params selFunc statsValues $
-           do result <- solve inputClauses selFunc
-              --
-              return (result, Just statsValues)
 

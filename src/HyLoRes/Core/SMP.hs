@@ -36,7 +36,7 @@ import HyLoRes.FrontEnd.CommandLine ( CmdLineParams(..), configureStats )
 runHyLoRes_smp :: [BasicClause AdmLPO]
            -> Params
            -> CmdLineParams
-           -> IO (Result AdmLPO, Maybe [StatsValues])
+           -> IO (Result, Maybe [StatsValues])
 runHyLoRes_smp input_clauses params clp =
     do (wIds, dId, sId, c) <- connectParts (workerCount clp)
                                            (fromSelFuncString $ selFuncStr clp)
@@ -59,7 +59,7 @@ connectParts :: IsAdmOrdering cmp
              -> [BasicClause cmp]
              -> Params
              -> IO StatsValues
-             -> IO ([(ThreadId,StatsValues)], ThreadId, ThreadId, MsgsToMain cmp)
+             -> IO ([(ThreadId,StatsValues)], ThreadId, ThreadId, MsgsToMain)
 connectParts n sf input_clauses p build_stats =
     do chanToMain <- newChan
        --

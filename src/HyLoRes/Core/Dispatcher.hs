@@ -39,7 +39,7 @@ import HyLoRes.Logger ( MonadLogger, LoggerT, runLoggerT, LoggerCfg, log, Logger
 
 import HyLoRes.ModelGen ( buildHerbrandModel )
 
-type MsgsToMain         cmp = Chan (Worker.Result cmp)
+type MsgsToMain              = Chan Worker.Result
 type MsgsToWorker       cmp = Worker.MsgsFromDispatcher cmp
 type MsgsFromWorker     cmp = Worker.MsgsToDispatcher cmp
 type WorkerCount            = Int
@@ -47,7 +47,7 @@ type MsgsToSubsumer     cmp = Subsumer.MsgsFromDispatcher cmp
 type MsgsFromSubsumer   cmp = Subsumer.MsgsToDispatcher cmp
 
 
-data DispatcherChans cmp = DC{dtoMain            :: MsgsToMain cmp,
+data DispatcherChans cmp = DC{dtoMain            :: MsgsToMain,
                               toWorkers          :: Array WorkerId (MsgsToWorker cmp),
                               fromWorkers        :: MsgsFromWorker  cmp,
                               toSubsumer         :: MsgsToSubsumer  cmp,

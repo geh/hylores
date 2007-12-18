@@ -15,10 +15,8 @@ import HyLo.Model
 import HyLo.Model.Herbrand
 import HyLo.InputFile
 
-import HyLoRes.Formula.AdmLPO
-import HyLoRes.Formula.Transformations
-import HyLoRes.Util
-import HyLoRes.Core.GivenClauseAlg ( Result(..) )
+import HyLoRes.Core.Worker ( Result(..) )
+
 import HyLoRes.FrontEnd.CommandLine
 import qualified HyLoRes.Main as HyLoRes
 

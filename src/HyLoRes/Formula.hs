@@ -160,7 +160,8 @@ instance IsOrdering cmp => IsRelSym (RelSymbol cmp) where
 {- Nominals are split in "Input-Nominals" (N_i) and "Calculus-Nominals" (N_c) -}
 
 type    Level  = Int
-newtype NomId  = NomId Int deriving(Eq, Ord, Show, Num, Arbitrary)
+newtype NomId  = NomId Int deriving(Eq, Ord, Show, Read,
+                                    Enum, Num, Real, Integral, Arbitrary)
 
 data NomSymbol cmp where
     NspyU :: NomSymbol cmp
