@@ -249,12 +249,12 @@ splitAtDist cl = (distFormula cl, restOfClause cl)
 -----------------------------------------------------
 
 randomList :: Int ->  Gen ([FullClause Adm4Test (At Nom Opaque)])
-randomList size = do
+randomList n = do
                    
                    let fr = emptyFR
                    let sf = fromSelFuncString $ "dboan"
-                   l <- createList 0 size fr sf  []
-                   return $ l
+                   l <- createList 0 n fr sf  []
+                   return l
 
                     where createList counter s formRep selFunc list = 
                                         if counter == s 
