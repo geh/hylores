@@ -13,7 +13,7 @@ import Data.List ( sortBy )
 import Data.Set ( Set )
 import qualified Data.Set as Set
 
-import Data.Map ( Map )
+import Data.Map ( Map, (!) )
 import qualified Data.Map as Map
 
 import Data.Foldable ( foldMap )
@@ -39,7 +39,7 @@ import HyLoRes.Clause.FullClause  ( FullClause, distFormula, splitAtDist,
 import HyLoRes.Formula ( IsOrdering, At, Nom, Prop, Diam, Opaque,
                          NomSymbol, RelSymbol(..), PropSymbol, VarSymbol, NomId,
                          unHLR, isInputNom, inputNom, nomId, at, nom,
-                         symbol, label, relSym, subf, spyU )
+                         symbol, label, relSym, subf, flatten, spyU )
 import HyLoRes.Formula.NF ( fromNF )
 import qualified HyLo.Formula.NNF as NNF
 
@@ -53,20 +53,21 @@ buildHerbrandModel :: IsOrdering cmp
                    => [BasicClause cmp]
                    -> InUseClauseSet cmp
                    -> HerbrandModel
-buildHerbrandModel inputClauses iu = evalState go (nextNomId, Map.empty)
-  where nextNomId  = 1 + maxNomId all_noms
-        all_noms   = Set.toList . nomSymbols $ foldMap getSignature inputClauses
+buildHerbrandModel inputCls iu = evalState go (nextNomId, Map.empty)
+  where nextNomId    = 1 + maxNomId all_noms
+        all_noms     = Set.toList . nomSymbols $ foldMap getSignature inputCls
         --
-        (es,ps,rs) = execState (mapM_ eps cls) (ids, Set.empty, Set.empty)
-        cls        = sortBy liftedOrdering $
-                            concat [allClausesOpaquedIdx (unitEqIdx    iu),
-                                    allClausesOpaquedIdx (nonUnitEqIdx iu),
-                                    allClausesOpaquedIdx (atPropIdx    iu),
-                                    allClausesOpaquedIdx (atDiaNomIdx  iu)]
-        ids        = Set.fromList [unHLR $ at i (nom i) | i <- all_noms]
+        (_,es,ps,rs) = execState (mapM_ eps cls) (m_ids,ids,Set.empty,Set.empty)
+        cls          = sortBy liftedOrdering $
+                              concat [allClausesOpaquedIdx (unitEqIdx    iu),
+                                      allClausesOpaquedIdx (nonUnitEqIdx iu),
+                                      allClausesOpaquedIdx (atPropIdx    iu),
+                                      allClausesOpaquedIdx (atDiaNomIdx  iu)]
+        ids          = Set.fromList [unHLR $ at i (nom i) | i <- all_noms]
+        m_ids        = Map.fromList [(i,i) | i <- all_noms]
         --
-        hasUnivMod  = (Univ ==) . relSym . subf
-        simpler_sig = fmap toSimpleSig . useInputNoms
+        hasUnivMod   = (Univ ==) . relSym . subf
+        simpler_sig  = fmap toSimpleSig . useInputNoms
         f s          = Set.fromList <$> mapM simpler_sig (Set.toList s)
         go           = do es'   <- f es
                           ps'   <- f ps
@@ -78,19 +79,22 @@ buildHerbrandModel inputClauses iu = evalState go (nextNomId, Map.empty)
 
 eps :: IsOrdering cmp
     => FullClause cmp (At Nom Opaque)
-    -> State (Set (NNF_FormHLR cmp (At Nom Nom)),
+    -> State (Map (NomSymbol cmp) (NomSymbol cmp),
+              Set (NNF_FormHLR cmp (At Nom Nom)),
               Set (NNF_FormHLR cmp (At Nom Prop)),
               Set (NNF_FormHLR cmp (At Nom (Diam Nom)))) ()
 eps c =
-    do (es,ps,rs) <- get
+    do (m_es, es,ps,rs) <- get
        --
        let i_c    = inducedModel $ H.herbrand es ps rs
        --
        let weak_reduced f = let i = symbol . label $ f
                             in  i == M.valN i_c i
            tr_false f     = NNF.doCase f (NNF.defaultIs (\_ -> (i_c, g) |/= f)){
-                   NNF.atNom     = \f' -> not $ f' `Set.member` es,
-                   NNF.atDiamNom = \f' -> (i_c,g) |/= f'
+                   NNF.atNom     = \f' -> or [ (i_c, g) |/= f',
+                                               let (i,j) = flatten f'
+                                               in  m_es ! i > j],
+                   NNF.atDiamNom = \f' -> (i_c, g) |/= f'
                       -- in this context, i think it suffices
                       -- to test for false, and by
                       -- construction it will imply tr-false
@@ -98,11 +102,14 @@ eps c =
        --
        when ( weak_reduced (distFormula c) && all tr_false (rest c) ) $
          doCase c (defaultIs err){
-           atNom     = \cl -> put (Set.insert (distF cl) es, ps, rs),
+           atNom     = \cl -> put (uncurry Map.insert (flatten $ distF cl) m_es,
+                                   Set.insert (distF cl) es,
+                                   ps,
+                                   rs),
            atProp    = \cl -> when ( (i_c, g) |/= distF cl ) $
-                                put (es,  Set.insert (distF cl) ps, rs),
+                                put (m_es, es,  Set.insert (distF cl) ps, rs),
            atDiamNom = \cl -> when ( (i_c, g) |/= distF cl ) $
-                                put (es, ps, Set.insert (distF cl) rs)
+                                put (m_es, es, ps, Set.insert (distF cl) rs)
               }
     where g       = anyValFor c
           err     = error "buildHerbrandModel: unexpected distFormula type"
