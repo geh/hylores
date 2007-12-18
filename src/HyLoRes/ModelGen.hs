@@ -78,11 +78,11 @@ buildHerbrandModel inputCls iu = evalState go (nextNomId, Map.empty)
                           --
                           let i_n = (H.herbrand es' ps' rs')
                           --
-                          spyU' <- fromHyLoResNom <$> mapNom spyU
+                          spyU' <- fromHyLoResNom <$> mapNomInserting spyU
                           nomsU <- Set.delete spyU'    .
                                    Set.fromList        .
                                    map fromHyLoResNom <$>
-                                   (mapM mapNom $ mkNomsU rsU)
+                                   (mapM mapNomInserting $ mkNomsU rsU)
                           let s' = buildSignature nomsU Set.empty Set.empty
                           --
                           return $ expand s' (removeWorld spyU' i_n)
@@ -167,16 +167,20 @@ useInputNomFor :: IsOrdering cmp
                -> NomCleaner cmp (NNF_FormHLR cmp f)
 useInputNomFor f i
     | isInputNom i = return f
-    | otherwise    = do j <- mapNom i
+    | otherwise    = do j <- mapNomInserting i
                         return $ NNF.replaceNom i j f
 
-mapNom :: IsOrdering cmp => NomSymbol cmp -> NomCleaner cmp (NomSymbol cmp)
-mapNom i = do (next, m) <- get
-              case Map.lookup i m of
-                Nothing -> do let j = inputNom next
-                              put (next+1, Map.insert i j m)
-                              return j
-                Just j  -> return j
+mapNomInserting :: IsOrdering cmp
+                => NomSymbol cmp
+                -> NomCleaner cmp (NomSymbol cmp)
+mapNomInserting i
+    | isInputNom i = return i
+    | otherwise    = do (next, m) <- get
+                        case Map.lookup i m of
+                          Nothing -> do let j = inputNom next
+                                        put (next+1, Map.insert i j m)
+                                        return j
+                          Just j  -> return j
 
 toSimpleSig :: NNF_FormHLR cmp f -> NNF_Form f
 toSimpleSig = NNF.mapSig fromHyLoResNom
