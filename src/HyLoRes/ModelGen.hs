@@ -28,7 +28,7 @@ import HyLoRes.ClauseSet.InUse ( InUseClauseSet, allClausesOpaquedIdx,
                                  unitEqIdx, nonUnitEqIdx,
                                  atPropIdx, atDiaNomIdx )
 
-import HyLo.Signature ( getSignature, nomSymbols )
+import HyLo.Signature ( getSignature, buildSignature, nomSymbols )
 import qualified HyLo.Signature.Simple as S
 
 import HyLoRes.Clause             ( toFormulaList, toAscFormulaList )
@@ -66,15 +66,26 @@ buildHerbrandModel inputCls iu = evalState go (nextNomId, Map.empty)
         ids          = Set.fromList [unHLR $ at i (nom i) | i <- all_noms]
         m_ids        = Map.fromList [(i,i) | i <- all_noms]
         --
+        (rsU,rsNU)  = Set.partition hasUnivMod rs
+        mkNomsU     = concatMap (\(i,_,j) -> [i,j]) . map flatten . Set.toList
+        --
         hasUnivMod   = (Univ ==) . relSym . subf
         simpler_sig  = fmap toSimpleSig . useInputNoms
         f s          = Set.fromList <$> mapM simpler_sig (Set.toList s)
         go           = do es'   <- f es
                           ps'   <- f ps
-                          rs'   <- f (Set.filter (not . hasUnivMod) rs)
+                          rs'   <- f rsNU
+                          --
+                          let i_n = (H.herbrand es' ps' rs')
+                          --
                           spyU' <- fromHyLoResNom <$> mapNom spyU
-                          return $  removeWorld spyU' (H.herbrand es' ps' rs')
-
+                          nomsU <- Set.delete spyU'    .
+                                   Set.fromList        .
+                                   map fromHyLoResNom <$>
+                                   (mapM mapNom $ mkNomsU rsU)
+                          let s' = buildSignature nomsU Set.empty Set.empty
+                          --
+                          return $ expand s' (removeWorld spyU' i_n)
 
 
 eps :: IsOrdering cmp
