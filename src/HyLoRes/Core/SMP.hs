@@ -11,9 +11,6 @@ import Data.Array
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.SelFunction ( SelFunc, fromSelFuncString )
 
-import HyLoRes.Formula.AdmLPO ( AdmLPO )
-import HyLoRes.AdmOrdering    ( IsAdmOrdering )
-
 import qualified HyLoRes.ClauseSet.Subsumption.SubsumptionTrie as ST
 
 import HyLoRes.Statistics ( StatsValues )
@@ -33,10 +30,10 @@ import HyLoRes.Config               ( Params(..))
 import HyLoRes.FrontEnd.CommandLine ( CmdLineParams(..), configureStats )
 
 
-runHyLoRes_smp :: [BasicClause AdmLPO]
-           -> Params
-           -> CmdLineParams
-           -> IO (Result, Maybe [StatsValues])
+runHyLoRes_smp :: [BasicClause]
+               -> Params
+               -> CmdLineParams
+               -> IO (Result, Maybe [StatsValues])
 runHyLoRes_smp input_clauses params clp =
     do (wIds, dId, sId, c) <- connectParts (workerCount clp)
                                            (fromSelFuncString $ selFuncStr clp)
@@ -53,10 +50,9 @@ runHyLoRes_smp input_clauses params clp =
        return (result, Just $ map snd wIds);
 
 
-connectParts :: IsAdmOrdering cmp
-             => Int
-             -> SelFunc cmp
-             -> [BasicClause cmp]
+connectParts :: Int
+             -> SelFunc
+             -> [BasicClause]
              -> Params
              -> IO StatsValues
              -> IO ([(ThreadId,StatsValues)], ThreadId, ThreadId, MsgsToMain)

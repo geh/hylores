@@ -55,7 +55,6 @@ where
 
 import Test.QuickCheck          ( Arbitrary(..), sized, resize )
 import HyLo.Test                ( UnitTest, runTest )
-import HyLoRes.Test.AdmOrdering ( Adm4Test )
 import Control.Monad            ( replicateM )
 
 import Data.Maybe ( fromMaybe         )
@@ -68,7 +67,7 @@ import Text.Read                       ( Read(..) )
 import Text.ParserCombinators.ReadP    ( string, skipSpaces )
 import Text.ParserCombinators.ReadPrec ( lift )
 
-import HyLoRes.Formula ( IsOrdering, NomSymbol, PropSymbol, RelSymbol,
+import HyLoRes.Formula ( NomSym, PropSym, RelSym,
                          At, Nom, Prop, Neg, Box, Diam, Opaque,
                          label, symbol, relSym, flatten, subf )
 import HyLo.Signature  ( hasInv )
@@ -83,27 +82,25 @@ import HyLoRes.Clause.FullClause ( FullClause, clauseId, distFormula,
 import qualified HyLoRes.Clause.FullClause as FC
 
 
-data InUseClauseSet cmp =
-    IU {unitEqIdx      :: InUseIdx cmp (At Nom Nom)          (NomSymbol  cmp),
-        nonUnitEqIdx   :: InUseIdx cmp (At Nom Nom)          (NomSymbol  cmp),
-        atNegNomIdx    :: InUseIdx cmp (At Nom (Neg Nom))    (NomSymbol  cmp),
-        atPropIdx      :: InUseIdx cmp (At Nom Prop)         (PropSymbol cmp),
-        atNegPropIdx   :: InUseIdx cmp (At Nom (Neg Prop))   (PropSymbol cmp),
-        atBoxFIdx      :: InUseIdx cmp (At Nom (Box Opaque)) (RelSymbol  cmp),
-        atDiaNomIdx    :: InUseIdx cmp (At Nom (Diam Nom))   (RelSymbol  cmp),
-        atDiaNomRevIdx :: InUseIdx cmp (At Nom (Diam Nom))   (RelSymbol  cmp)}
+data InUseClauseSet =
+    IU {unitEqIdx      :: InUseIdx (At Nom Nom)          NomSym,
+        nonUnitEqIdx   :: InUseIdx (At Nom Nom)          NomSym,
+        atNegNomIdx    :: InUseIdx (At Nom (Neg Nom))    NomSym,
+        atPropIdx      :: InUseIdx (At Nom Prop)         PropSym,
+        atNegPropIdx   :: InUseIdx (At Nom (Neg Prop))   PropSym,
+        atBoxFIdx      :: InUseIdx (At Nom (Box Opaque)) RelSym,
+        atDiaNomIdx    :: InUseIdx (At Nom (Diam Nom))   RelSym,
+        atDiaNomRevIdx :: InUseIdx (At Nom (Diam Nom))   RelSym}
 
-data InUseIdx cmp f k =
-    InUseIdx {asMap     :: Map (NomSymbol cmp) (Map k [FullClause cmp f]),
-              nomPicker :: FullClause cmp f -> NomSymbol cmp,
-              keyPicker :: FullClause cmp f -> k}
+data InUseIdx f k =
+    InUseIdx {asMap     :: Map NomSym (Map k [FullClause f]),
+              nomPicker :: FullClause f -> NomSym,
+              keyPicker :: FullClause f -> k}
 
-mkIdx :: (FullClause cmp f -> NomSymbol cmp)
-      -> (FullClause cmp f -> k)
-      -> InUseIdx cmp f k
+mkIdx :: (FullClause f -> NomSym) -> (FullClause f -> k) -> InUseIdx f k
 mkIdx f g = InUseIdx {asMap = Map.empty, nomPicker = f, keyPicker = g}
 
-newSet :: InUseClauseSet cmp
+newSet :: InUseClauseSet
 newSet =
     IU{unitEqIdx      = mkIdx (fst  . flatten . distF) (snd  . flatten . distF),
        nonUnitEqIdx   = mkIdx (fst  . flatten . distF) (snd  . flatten . distF),
@@ -118,10 +115,7 @@ newSet =
           thd3 (_,_,x) = x
           distF        = distFormula
 
-addI :: (Ord k, IsOrdering cmp)
-     => FullClause cmp f
-     -> InUseIdx cmp f k
-     -> InUseIdx cmp f k
+addI :: Ord k => FullClause f -> InUseIdx f k -> InUseIdx f k
 addI cl idx = idx{asMap = addToMap (nomPicker idx cl)
                                    (keyPicker idx)
                                    (asMap idx)}
@@ -129,8 +123,7 @@ addI cl idx = idx{asMap = addToMap (nomPicker idx cl)
                                         i
                                         (Map.singleton (f cl) [cl])
 
-add :: IsOrdering cmp
-    => FullClause cmp (At Nom f) -> InUseClauseSet cmp -> InUseClauseSet cmp
+add :: FullClause (At Nom f) -> InUseClauseSet -> InUseClauseSet
 add cl iu =
   doCase cl (defaultIs (\c -> error $ "InUse.add: can't store " ++ show c)){
               atNom     = \c -> if size c == 1
@@ -146,8 +139,7 @@ add cl iu =
               atBoxF    = \c -> iu{atBoxFIdx      = addI c (atBoxFIdx      iu)}
                }
 
-removeI :: (Ord k, IsOrdering cmp)
-        => FullClause cmp f ->  InUseIdx cmp f k -> InUseIdx cmp f k
+removeI :: Ord k => FullClause f ->  InUseIdx f k -> InUseIdx f k
 removeI cl idx = idx{asMap = removeFromMap (nomPicker idx cl)
                                            (keyPicker idx)
                                            (asMap idx)}
@@ -155,8 +147,7 @@ removeI cl idx = idx{asMap = removeFromMap (nomPicker idx cl)
           removeClause        = Map.adjust (filterFirst ((clId ==) . clauseId))
           clId                = clauseId cl
 
-remove :: IsOrdering cmp
-       => FullClause cmp (At Nom f) -> InUseClauseSet cmp -> InUseClauseSet cmp
+remove :: FullClause (At Nom f) -> InUseClauseSet -> InUseClauseSet
 remove cl iu =
     doCase cl (defaultIs (\_ -> iu)){
            atNom     = \c -> if size c == 1
@@ -173,7 +164,7 @@ remove cl iu =
            }
 --    where errMsg c = error $ "InUse.remove: Can't remove " ++ show c
 
-allClauses :: InUseClauseSet cmp -> [FullClause cmp (At Nom Opaque)]
+allClauses :: InUseClauseSet -> [FullClause (At Nom Opaque)]
 allClauses iu =  concat [allClausesOpaquedIdx . atPropIdx    $ iu,
                          allClausesOpaquedIdx . atNegPropIdx $ iu,
                          allClausesOpaquedIdx . unitEqIdx    $ iu,
@@ -182,26 +173,22 @@ allClauses iu =  concat [allClausesOpaquedIdx . atPropIdx    $ iu,
                          allClausesOpaquedIdx . atBoxFIdx    $ iu,
                          allClausesOpaquedIdx . atDiaNomIdx  $ iu]
 
-allClausesOpaquedIdx :: InUseIdx cmp (At Nom f) k
-                     -> [FullClause cmp (At Nom Opaque)]
+allClausesOpaquedIdx :: InUseIdx (At Nom f) k -> [FullClause (At Nom Opaque)]
 allClausesOpaquedIdx =  map opaqueClause . allClausesIdx
 
-allClausesIdx :: InUseIdx cmp (At Nom f) k -> [FullClause cmp (At Nom f)]
+allClausesIdx :: InUseIdx (At Nom f) k -> [FullClause (At Nom f)]
 allClausesIdx =  concat . concatMap Map.elems . Map.elems . asMap
 
 
-clausesByNom :: IsOrdering cmp
-             => NomSymbol cmp -> InUseIdx cmp f k -> [FullClause cmp f]
+clausesByNom :: NomSym -> InUseIdx f k -> [FullClause f]
 clausesByNom nom idx = do m <- Map.lookup nom (asMap idx)
                           concat . Map.elems $ m
 
-clauses :: (Ord k, IsOrdering cmp)
-        => NomSymbol cmp -> k -> InUseIdx cmp f k -> [FullClause cmp f]
+clauses :: Ord k => NomSym -> k -> InUseIdx f k -> [FullClause f]
 clauses nom k index = fromMaybe [] $ do m <- Map.lookup nom (asMap index)
                                         Map.lookup k m
 
-allClausesByFamily :: InUseClauseSet cmp
-                   -> [(String, [FullClause cmp (At Nom Opaque)])]
+allClausesByFamily :: InUseClauseSet  -> [(String,[FullClause (At Nom Opaque)])]
 allClausesByFamily iu = [("AtN"   , concat[
                                      allClausesOpaquedIdx . unitEqIdx    $ iu,
                                      allClausesOpaquedIdx . nonUnitEqIdx $ iu
@@ -212,10 +199,10 @@ allClausesByFamily iu = [("AtN"   , concat[
                          ("AtDiaN", allClausesOpaquedIdx . atDiaNomIdx  $ iu),
                          ("AtBoxF", allClausesOpaquedIdx . atBoxFIdx    $ iu)]
 
-keys :: InUseIdx cmp f k -> [(NomSymbol cmp, k)]
+keys :: InUseIdx f k -> [(NomSym, k)]
 keys  idx = [(i,k) | (i,m) <- Map.toList (asMap idx), k <- Map.keys m]
 
-showPretty :: IsOrdering cmp => InUseClauseSet cmp -> String
+showPretty :: InUseClauseSet -> String
 showPretty iu = unlines . concat $ [["InUse: {"],
                                     map (uncurry showF) (allClausesByFamily iu),
                                     ["}"]
@@ -233,7 +220,7 @@ showPretty iu = unlines . concat $ [["InUse: {"],
 -- QuickCheck stuff
 -- ----------------------
 
-instance IsOrdering cmp => Arbitrary (InUseClauseSet cmp) where
+instance Arbitrary InUseClauseSet where
     arbitrary = sized $ \n ->
                   do cs <- replicateM n (simpleClause (n `div` 2))
                      return $ fromClauseList (filter isSimple cs)
@@ -253,12 +240,10 @@ instance IsOrdering cmp => Arbitrary (InUseClauseSet cmp) where
 
     coarbitrary = coarbitrary . allClauses
 
-fromClauseList :: IsOrdering cmp
-               => [FullClause cmp (At Nom Opaque)]
-               -> InUseClauseSet cmp
+fromClauseList :: [FullClause (At Nom Opaque)] -> InUseClauseSet
 fromClauseList = foldl' (flip add) newSet
 
-instance IsOrdering cmp => Eq (InUseClauseSet cmp) where
+instance Eq InUseClauseSet where
     iu == iu' = map sort (toList iu) == map sort (toList iu')
         where toList x = [allClausesOpaquedIdx $ unitEqIdx      x,
                           allClausesOpaquedIdx $ nonUnitEqIdx   x,
@@ -269,7 +254,7 @@ instance IsOrdering cmp => Eq (InUseClauseSet cmp) where
                           allClausesOpaquedIdx $ atDiaNomIdx    x,
                           allClausesOpaquedIdx $ atDiaNomRevIdx x]
 
-instance IsOrdering cmp => Show (InUseClauseSet cmp) where
+instance Show InUseClauseSet where
     show iu = unlines [
                 "IU {",
                 "  unitEqIdx      = " ++ showIdx unitEqIdx      iu,
@@ -284,7 +269,7 @@ instance IsOrdering cmp => Show (InUseClauseSet cmp) where
                ]
               where showIdx idx = show . allClausesIdx . idx
 
-instance IsOrdering cmp => Read (InUseClauseSet cmp) where
+instance Read InUseClauseSet where
     readPrec =
         do str "IU {"
            unit_eqs     <- readIdx "unitEqIdx"
@@ -306,14 +291,14 @@ instance IsOrdering cmp => Read (InUseClauseSet cmp) where
       where readIdx s = do str s; str "="; r <- readPrec; return r
             str     s = lift (skipSpaces >> string s >> skipSpaces)
 
-prop_readShow :: InUseClauseSet Adm4Test -> Bool
+prop_readShow :: InUseClauseSet -> Bool
 prop_readShow iu = iu == (read . show $ iu)
 
-prop_unitEqs :: InUseClauseSet Adm4Test -> Bool
+prop_unitEqs :: InUseClauseSet -> Bool
 prop_unitEqs iu = all (\c -> size c == 1) (allClausesIdx $ unitEqIdx    iu) &&
                   all (\c -> size c  > 1) (allClausesIdx $ nonUnitEqIdx iu)
 
-prop_relsAndInvs :: InUseClauseSet Adm4Test -> Bool
+prop_relsAndInvs :: InUseClauseSet -> Bool
 prop_relsAndInvs iu = all (match atDiaNomRevIdx) (cls atDiaNomIdx) &&
                       all (match atDiaNomIdx)    (cls atDiaNomRevIdx)
     where match idx c
@@ -327,4 +312,3 @@ unit_tests = [
     ("unit eqs where they belong",  runTest prop_unitEqs),
     ("atDiaNomRevIdx has inverses", runTest prop_relsAndInvs)
   ]
-

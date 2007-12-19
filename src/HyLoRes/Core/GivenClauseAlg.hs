@@ -34,9 +34,8 @@ import Control.Monad.Fix ( fix )
 
 import Data.Set ( member )
 
-import HyLoRes.Formula ( IsOrdering, At, Nom, Opaque,
-                         symbol, label )
-import qualified HyLoRes.Formula as F ( doCase )
+import HyLoRes.Formula ( At, Nom, Opaque, symbol, label )
+import qualified HyLoRes.Formula as F
 
 import HyLoRes.Clause             ( size )
 import HyLoRes.Clause.FullClause  ( FullClause,
@@ -59,9 +58,6 @@ import HyLoRes.Core.Rule.Definitions ( resPropRule, resBoxRule,
                                        conjRule,    disjRule,
                                        diaRule,     downRule )
 
-import HyLoRes.AdmOrdering ( IsAdmOrdering )
-
-
 import qualified HyLoRes.Statistics as Stats
 
 import HyLo.Util    ( sequenceUntil )
@@ -81,11 +77,10 @@ import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState,
 import HyLoRes.Logger ( log, LoggerEvent(..) )
 
 
-type GivenClause cmp t = FullClause cmp t
+type GivenClause t = FullClause t
 
-type RuleMatcher cmp t = GivenClause cmp t -> Worker cmp [RuleApp cmp]
-
-type RuleApp cmp = Worker cmp RuleAppResult
+type RuleMatcher t = GivenClause t -> Worker [RuleApp]
+type RuleApp       = Worker RuleAppResult
 
 data RuleAppResult = R{emptyClauseWasDerived  :: Bool,
                        givenClauseSubsumption :: Subsumption}
@@ -95,18 +90,14 @@ noNeedToContinue :: RuleAppResult -> Bool
 noNeedToContinue = atLeastOne emptyClauseWasDerived givenClauseWasSubsumed
     where givenClauseWasSubsumed = (None /=) . givenClauseSubsumption
 
-withNoSidePremise :: IsOrdering cmp
-                  => Rule cmp (Unary a)
-                  -> RuleMatcher cmp a
+withNoSidePremise :: Rule (Unary a) -> RuleMatcher a
 withNoSidePremise rule given = return [appUnary]
     where appUnary =
              do r <- runUnaryRule rule given
                 return R{emptyClauseWasDerived  = emptyClauseWasDerivedU r,
                          givenClauseSubsumption = Semantic}
 
-withGivenAsMain :: IsOrdering cmp
-                => Rule cmp (Binary (At Nom a) (At Nom b))
-                -> RuleMatcher cmp (At Nom a)
+withGivenAsMain :: Rule (Binary (At Nom a) (At Nom b)) -> RuleMatcher (At Nom a)
 withGivenAsMain rule given =
     do iu <- liftClauseSet CS.getInUse
        let ss = sidePremises rule given iu
@@ -121,9 +112,7 @@ withGivenAsMain rule given =
               return $ R{emptyClauseWasDerived  = emptyClauseWasDerivedB r,
                          givenClauseSubsumption = mainPremiseSubsumption r}
 
-withGivenAsSide :: IsOrdering cmp
-                => Rule cmp (Binary (At Nom a) (At Nom b))
-                -> RuleMatcher cmp (At Nom b)
+withGivenAsSide :: Rule (Binary (At Nom a) (At Nom b)) -> RuleMatcher (At Nom b)
 withGivenAsSide rule given =
     do iu <- liftClauseSet CS.getInUse
        let ms = mainPremises rule given iu
@@ -138,8 +127,7 @@ withGivenAsSide rule given =
                        givenClauseSubsumption = sidePremiseSubsumption r}
 
 -- par-unit with given as side premise
-parUnitS :: IsAdmOrdering cmp
-        => RuleMatcher cmp (At Nom Nom)
+parUnitS :: RuleMatcher (At Nom Nom)
 parUnitS given =
     do let i  = symbol . label . distFormula $ given
        --
@@ -168,8 +156,7 @@ parUnitS given =
                           givenClauseSubsumption = None}
 
 -- par-unit with given as main
-parUnitM :: IsAdmOrdering cmp
-        => RuleMatcher cmp (At Nom f)
+parUnitM :: RuleMatcher (At Nom f)
 parUnitM given =
     do let noms_given = occurringNoms given
        --
@@ -187,10 +174,7 @@ parUnitM given =
                  return R{emptyClauseWasDerived  = emptyClauseWasDerivedB r,
                           givenClauseSubsumption = ByParUnit}
 
-safeToApplyParUnit :: IsOrdering cmp
-                   => FullClause cmp (At Nom f)
-                   -> FullClause cmp (At Nom Nom)
-                   -> Bool
+safeToApplyParUnit :: FullClause (At Nom f) -> FullClause (At Nom Nom) -> Bool
 safeToApplyParUnit main side = F.doCase main_f (defaultIs (const True)) {
                                    atNom = \main_eq -> let
                                               i  = symbol . label $ main_f
@@ -217,26 +201,23 @@ safeToApplyParUnit main side = F.doCase main_f (defaultIs (const True)) {
     where main_f = distFormula main
           side_f = distFormula side
 
-noApp :: RuleMatcher cmp a
+noApp :: RuleMatcher a
 noApp = \_     -> return []
 
-inOrder :: [RuleMatcher cmp a] -> RuleMatcher cmp a
+inOrder :: [RuleMatcher a] -> RuleMatcher a
 inOrder fs    = \given -> concat `liftM` sequence [f given | f <- fs]
 
-onlyIf :: RuleMatcher cmp a -> Bool-> RuleMatcher cmp a
+onlyIf :: RuleMatcher a -> Bool-> RuleMatcher a
 f `onlyIf` b = if b then f else noApp
 
 
-cond :: (GivenClause cmp a -> Bool)
-     -> RuleMatcher cmp a
-     -> RuleMatcher cmp a
-     -> RuleMatcher cmp a
+cond :: (GivenClause a -> Bool)
+     -> RuleMatcher a
+     -> RuleMatcher a
+     -> RuleMatcher a
 cond p a b = \c -> if p c then a c else b c
 
-mkRuleMatcher :: IsAdmOrdering cmp
-              => Bool
-              -> Bool
-              -> RuleMatcher cmp (At Nom f)
+mkRuleMatcher :: Bool -> Bool -> RuleMatcher (At Nom f)
 mkRuleMatcher modal hybr = \given ->
     doCase given Cases{
         atNom     = cond (\c -> size c == 1) -- is it a unit equality clause?
@@ -291,10 +272,7 @@ mkRuleMatcher modal hybr = \given ->
     }
 
 
-disableSubsumedPremise :: IsOrdering cmp
-                       => Subsumption
-                       -> FullClause cmp (At Nom f)
-                       -> Worker cmp ()
+disableSubsumedPremise :: Subsumption -> FullClause (At Nom f) -> Worker ()
 disableSubsumedPremise s c =
     do logPremiseSubsumption c s
        Stats.recordSubsumedPremise
@@ -312,7 +290,7 @@ Return "the best" clause in Clauses, given the complexity criterium.
 Once every 6 cycles, it choses the oldest formula from Clauses, so
 that formulas are not delayed for ever.
 -}
-selectGiven :: Worker cmp (FullClause cmp (At Nom Opaque))
+selectGiven :: Worker (FullClause (At Nom Opaque))
 selectGiven =
     do
         count <- cycleCount
@@ -330,7 +308,7 @@ selectGiven =
    Determines the rules needed and saturates the clauses set. Returns
    True iff the set is satisfiable
 -}
-solve :: IsAdmOrdering cmp => Worker cmp ()
+solve :: Worker ()
 solve =
     do modal <- param actModal
        hybr  <- param actHybr
@@ -364,10 +342,7 @@ solve =
                                  tryNext
 
 
-workerInnerLoop :: IsAdmOrdering cmp
-                => RuleMatcher cmp (At Nom Opaque)
-                -> Int
-                -> Worker cmp Bool
+workerInnerLoop :: RuleMatcher (At Nom Opaque) -> Int -> Worker Bool
 workerInnerLoop ruleAppsFor iter =
     do emptyCS <- liftClauseSet CS.nothingInClauses
        if (not emptyCS && iter < 1)

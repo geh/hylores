@@ -36,8 +36,8 @@ import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause  ( FullClause, distFormula, splitAtDist,
                                     doCase, AtFormulaCases(..) , defaultIs )
 
-import HyLoRes.Formula ( IsOrdering, At, Nom, Prop, Diam, Opaque,
-                         NomSymbol, RelSymbol(..), PropSymbol, VarSymbol, NomId,
+import HyLoRes.Formula ( At, Nom, Prop, Diam, Opaque,
+                         NomSym, RelSym(..), PropSym, VarSym, NomId,
                          unHLR, isInputNom, inputNom, nomId, at, nom,
                          symbol, label, relSym, subf, flatten, spyU )
 import HyLoRes.Formula.NF ( fromNF )
@@ -49,10 +49,7 @@ import HyLoRes.Formula.Transformations ( fromHyLoResNom, fromHyLoResProp,
 
 type HerbrandModel = H.HerbrandModel S.NomSymbol S.PropSymbol S.RelSymbol
 
-buildHerbrandModel :: IsOrdering cmp
-                   => [BasicClause cmp]
-                   -> InUseClauseSet cmp
-                   -> HerbrandModel
+buildHerbrandModel :: [BasicClause] -> InUseClauseSet -> HerbrandModel
 buildHerbrandModel inputCls iu = evalState go (nextNomId, Map.empty)
   where nextNomId    = 1 + maxNomId all_noms
         all_noms     = Set.toList . nomSymbols $ foldMap getSignature inputCls
@@ -88,12 +85,11 @@ buildHerbrandModel inputCls iu = evalState go (nextNomId, Map.empty)
                           return $ expand s' (removeWorld spyU' i_n)
 
 
-eps :: IsOrdering cmp
-    => FullClause cmp (At Nom Opaque)
-    -> State (Map (NomSymbol cmp) (NomSymbol cmp),
-              Set (NNF_FormHLR cmp (At Nom Nom)),
-              Set (NNF_FormHLR cmp (At Nom Prop)),
-              Set (NNF_FormHLR cmp (At Nom (Diam Nom)))) ()
+eps :: FullClause (At Nom Opaque)
+    -> State (Map NomSym NomSym,
+              Set (NNF_FormHLR (At Nom Nom)),
+              Set (NNF_FormHLR (At Nom Prop)),
+              Set (NNF_FormHLR (At Nom (Diam Nom)))) ()
 eps c =
     do (m_es, es,ps,rs) <- get
        --
@@ -130,49 +126,35 @@ eps c =
 
 -- this is only to provide a type witness to guide ghc 6.6.1's type checker
 -- (which seems to be quite lost without it)
-anyValFor :: FullClause cmp f ->  M.Valuation (VarSymbol cmp) (NomSymbol cmp)
+anyValFor :: FullClause f ->  M.Valuation VarSym NomSym
 anyValFor _ = M.newVal (error "buildHerbrandModel: anyValFor")
 
 
 -- this is the admissible formula ordering lifted to the clause level
 -- (it wasn't implemented in BasicClause because Data.Set idiotically does
 -- not provide toDescList....)
-liftedOrdering :: IsOrdering cmp
-               => FullClause cmp f
-               -> FullClause cmp f
-               -> Ordering
+liftedOrdering :: FullClause f -> FullClause f -> Ordering
 liftedOrdering c d = compare (reverse $ toAscFormulaList c)
                              (reverse $ toAscFormulaList d)
 
-maxNomId :: IsOrdering cmp => [NomSymbol cmp] -> NomId
+maxNomId :: [NomSym] -> NomId
 maxNomId ns = fromJust . maximum $ Just 0 : [nomId i | i <- ns]
 
-type NomCleaner cmp  = State (NomId, Map (NomSymbol cmp) (NomSymbol cmp))
+type NomCleaner = State (NomId, Map NomSym NomSym)
 type NNF_Form f = NNF.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar f
-type NNF_FormHLR cmp f = NNF.Formula (NomSymbol  cmp)
-                                     (PropSymbol cmp)
-                                     (RelSymbol  cmp)
-                                     (VarSymbol  cmp)
-                                     f
+type NNF_FormHLR f = NNF.Formula NomSym PropSym RelSym VarSym f
 
-useInputNoms :: IsOrdering cmp
-             => NNF_FormHLR cmp f
-             -> NomCleaner cmp (NNF_FormHLR cmp f)
+useInputNoms :: NNF_FormHLR f -> NomCleaner (NNF_FormHLR f)
 useInputNoms f = foldM useInputNomFor f noms
     where noms = Set.toList . nomSymbols . getSignature $ f
 
-useInputNomFor :: IsOrdering cmp
-               => NNF_FormHLR cmp f
-               -> NomSymbol cmp
-               -> NomCleaner cmp (NNF_FormHLR cmp f)
+useInputNomFor :: NNF_FormHLR f -> NomSym -> NomCleaner (NNF_FormHLR f)
 useInputNomFor f i
     | isInputNom i = return f
     | otherwise    = do j <- mapNomInserting i
                         return $ NNF.replaceNom i j f
 
-mapNomInserting :: IsOrdering cmp
-                => NomSymbol cmp
-                -> NomCleaner cmp (NomSymbol cmp)
+mapNomInserting :: NomSym -> NomCleaner NomSym
 mapNomInserting i
     | isInputNom i = return i
     | otherwise    = do (next, m) <- get
@@ -182,7 +164,7 @@ mapNomInserting i
                                         return j
                           Just j  -> return j
 
-toSimpleSig :: NNF_FormHLR cmp f -> NNF_Form f
+toSimpleSig :: NNF_FormHLR f -> NNF_Form f
 toSimpleSig = NNF.mapSig fromHyLoResNom
                          fromHyLoResProp
                          fromHyLoResRel

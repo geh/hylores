@@ -48,10 +48,8 @@ where
 
 import HyLoRes.Core.Rule.Metadata ( RuleId(..), Subsumption(..) )
 
-import HyLoRes.Formula    ( IsOrdering, Formula, At, Nom, killNom, flatten )
+import HyLoRes.Formula    ( Formula, At, Nom, killNom, flatten )
 import HyLoRes.Formula.NF ( fromNF )
-
-import HyLoRes.AdmOrdering ( IsAdmOrdering )
 
 import HyLoRes.Clause             ( isEmpty, toFormulaList )
 import HyLoRes.Clause.BasicClause ( BasicClause, add, fromList )
@@ -68,13 +66,13 @@ import HyLoRes.FrontEnd.PrettyPrint ( logConsequentsForBinaryRule,
 
 import HyLoRes.Core.Worker ( Worker, liftClauseSet )
 
-type MainPremise  cmp f = FullClause cmp f
-type MainPremiseF cmp f = (Formula cmp f, BasicClause cmp)
+type MainPremise  f = FullClause f
+type MainPremiseF f = (Formula f, BasicClause)
 
-type SidePremise  cmp f = FullClause cmp f
-type SidePremiseF cmp f = (Formula cmp f, BasicClause cmp)
+type SidePremise  f = FullClause f
+type SidePremiseF f = (Formula f, BasicClause)
 
-type Consequent   cmp   = BasicClause cmp
+type Consequent     = BasicClause
 
 data Unary  main
 data Binary main side
@@ -82,39 +80,36 @@ data Binary main side
 iff :: Subsumption -> Bool -> Subsumption
 iff s b = if b then s else None
 
-data Rule cmp t where
+data Rule t where
     UnaryRule  :: RuleId
-               -> (MainPremiseF cmp (At Nom f) -> UnaRuleResult cmp)
-               -> Rule cmp (Unary (At Nom f))
+               -> (MainPremiseF (At Nom f) -> UnaRuleResult)
+               -> Rule (Unary (At Nom f))
     BinRule :: RuleId
-               -> (MainPremiseF cmp (At Nom f)
-                -> SidePremiseF cmp (At Nom g)
-                -> BinRuleResult cmp)
-               -> (Formula cmp (At Nom f)
-                -> InUseClauseSet cmp
-                -> [SidePremise cmp (At Nom g)])
-               -> (Formula cmp (At Nom g)
-                -> InUseClauseSet cmp
-                -> [MainPremise cmp (At Nom f)])
-               -> Rule cmp (Binary (At Nom f) (At Nom g))
+               -> (MainPremiseF (At Nom f)
+                -> SidePremiseF (At Nom g)
+                -> BinRuleResult)
+               -> (Formula (At Nom f)
+                -> InUseClauseSet
+                -> [SidePremise (At Nom g)])
+               -> (Formula (At Nom g)
+                -> InUseClauseSet
+                -> [MainPremise (At Nom f)])
+               -> Rule (Binary (At Nom f) (At Nom g))
 
-data UnaRuleResult cmp  = UR{consequentsU           :: [Consequent cmp],
-                             emptyClauseWasDerivedU :: Bool}
+data UnaRuleResult = UR{consequentsU           :: [Consequent],
+                        emptyClauseWasDerivedU :: Bool}
 
-data BinRuleResult cmp  = BR{consequentsB           :: [Consequent cmp],
-                             mainPremiseSubsumption :: Subsumption,
-                             sidePremiseSubsumption :: Subsumption,
-                             emptyClauseWasDerivedB :: Bool}
+data BinRuleResult = BR{consequentsB           :: [Consequent],
+                        mainPremiseSubsumption :: Subsumption,
+                        sidePremiseSubsumption :: Subsumption,
+                        emptyClauseWasDerivedB :: Bool}
 
-ruleId :: Rule cmp t -> RuleId
+ruleId :: Rule t -> RuleId
 ruleId (UnaryRule r  _)  = r
 ruleId (BinRule r _ _ _) = r
 
 
-runUnaryRule :: IsOrdering cmp
-             => Rule cmp (Unary a)
-             -> MainPremise cmp a
-             -> Worker cmp (UnaRuleResult cmp)
+runUnaryRule :: Rule (Unary a) -> MainPremise a -> Worker UnaRuleResult
 runUnaryRule r main =
     do let main_split  = splitAtDist main
            --
@@ -130,17 +125,14 @@ runUnaryRule r main =
        --
        return result
 
-runU :: Rule cmp (Unary a)
-     -> MainPremiseF cmp a
-     -> UnaRuleResult cmp
+runU :: Rule (Unary a) -> MainPremiseF a -> UnaRuleResult
 runU (UnaryRule _ f) = f
 
 
-runBinaryRule :: IsOrdering cmp
-              => Rule cmp (Binary a b)
-              -> MainPremise cmp a
-              -> SidePremise cmp b
-              -> Worker cmp (BinRuleResult cmp)
+runBinaryRule :: Rule (Binary a b)
+              -> MainPremise a
+              -> SidePremise b
+              -> Worker BinRuleResult
 runBinaryRule r main side =
     do let main_split  = splitAtDist main
            side_split  = splitAtDist side
@@ -160,28 +152,24 @@ runBinaryRule r main side =
        --
        return result
 
-runB :: Rule cmp (Binary a b)
-     -> MainPremiseF cmp a
-     -> SidePremiseF cmp b
-     -> BinRuleResult cmp
+runB :: Rule (Binary a b) -> MainPremiseF a -> SidePremiseF b -> BinRuleResult
 runB (BinRule _ f _ _) = f
 
-sidePremises :: Rule cmp (Binary a b)
-             -> MainPremise cmp a
-             -> InUseClauseSet cmp
-             -> [SidePremise cmp b]
+sidePremises :: Rule (Binary a b)
+             -> MainPremise a
+             -> InUseClauseSet
+             -> [SidePremise b]
 sidePremises (BinRule _ _ g _) = g . distFormula
 
-mainPremises :: Rule cmp (Binary a b)
-             -> SidePremise cmp b
-             -> InUseClauseSet cmp
-             -> [MainPremise cmp a]
+mainPremises :: Rule (Binary a b)
+             -> SidePremise b
+             -> InUseClauseSet
+             -> [MainPremise a]
 mainPremises (BinRule _ _ _ g) = g . distFormula
 
-runParUnitRule :: IsAdmOrdering cmp
-               => MainPremise cmp (At Nom f)
-               -> SidePremise cmp (At Nom Nom)
-               -> Worker cmp (BinRuleResult cmp)
+runParUnitRule :: MainPremise (At Nom f)
+               -> SidePremise (At Nom Nom)
+               -> Worker BinRuleResult
 runParUnitRule = runBinaryRule $ BinRule R_ParUnit par_unit void void
     where void = undefined
 
@@ -189,10 +177,9 @@ runParUnitRule = runBinaryRule $ BinRule R_ParUnit par_unit void void
 {----------- Paramodulation against a unit equality clause -----------}
 
 
-par_unit :: IsAdmOrdering cmp
-         => MainPremiseF cmp (At Nom f)
-         -> SidePremiseF cmp (At Nom Nom)
-         -> BinRuleResult cmp
+par_unit :: MainPremiseF (At Nom f)
+         -> SidePremiseF (At Nom Nom)
+         -> BinRuleResult
 
 par_unit          (mainF, c)   (sideF, _)   = -- ({sideF,_} is singleton,
                 ----------------------------  --  label(sideF) occurs {mainF,c},

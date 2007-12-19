@@ -65,8 +65,6 @@ import Data.Array.IO ( IOUArray, Ix, MArray,
                        newArray, readArray, writeArray, getAssocs )
 import Data.IORef    ( IORef, newIORef, readIORef, writeIORef )
 
-import HyLoRes.Formula ( IsOrdering )
-
 import HyLoRes.Clause             ( Clause(..) )
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause  ( FullClause, ClauseId )
@@ -146,13 +144,11 @@ updateStep = performIO . updateStep' =<< getStatsValues
           updateStep' (Stat _ _  _ Nothing) = return ()
           updateStep' (Stat _ _  r _)       = modifyIORef' r (1 +)
 
-recordGivenClause :: (MonadStatistics m, IsOrdering cmp)
-                  => FullClause cmp f
-                  -> m ()
+recordGivenClause :: MonadStatistics m => FullClause f -> m ()
 recordGivenClause cl  = do updateMetrics (recordGivenClauseM cl)
                            updateStep
 
-recordFiredRule :: MonadStatistics m => RuleId -> [BasicClause cmp] -> m ()
+recordFiredRule :: MonadStatistics m => RuleId -> [BasicClause] -> m ()
 recordFiredRule rule cls = updateMetrics (recordFiredRuleM rule cls)
 
 recordSubsumedPremise :: MonadStatistics m => m ()
@@ -256,7 +252,7 @@ modifyArray :: (MArray a e m, Ix i) => a i e -> i -> (e -> e) -> m ()
 modifyArray a i f = do new <- liftM f (readArray a i)
                        writeArray a i $! new
 
-recordGivenClauseM :: IsOrdering cmp => FullClause cmp f -> Metric -> IO ()
+recordGivenClauseM :: FullClause f -> Metric -> IO ()
 recordGivenClauseM cl (GS s c) = do modifyIORef' s (size cl +)
                                     modifyIORef' c (1 +)
 recordGivenClauseM _   _       = return ()
@@ -265,7 +261,7 @@ recordNewClauseRepM :: ClauseId -> Metric -> IO ()
 recordNewClauseRepM nextId (CG' x) = writeIORef x $! (fromEnum nextId - 1)
 recordNewClauseRepM _       _      = return ()
 
-recordFiredRuleM :: RuleId -> [BasicClause cmp] -> Metric -> IO ()
+recordFiredRuleM :: RuleId -> [BasicClause] -> Metric -> IO ()
 recordFiredRuleM _    cls (CG x) = modifyIORef' x (length cls +)
 recordFiredRuleM rule _   (RC a) = modifyArray a rule  (1 +)
 recordFiredRuleM _    _    _     = return ()

@@ -44,24 +44,24 @@ where
 import Test.QuickCheck ( Arbitrary(..), sized, elements, Gen )
 import HyLo.Test       ( UnitTest, runTest )
 
-import Data.List ( foldl' )
-import Data.Maybe( fromMaybe, isJust )
+import Data.List  ( foldl' )
+import Data.Maybe ( fromMaybe, isJust )
 
 import Data.Set ( Set )
 
 import Text.Read                    ( Read(..), get, lift, (+++) )
 import Text.ParserCombinators.ReadP ( char, string, (<++) )
 
-import Control.Monad ( liftM2, guard)
+import Control.Monad       ( liftM2, guard)
 import Control.Applicative ( (<$>) )
 
-import HyLoRes.Util( compareUsing, showListWith )
+import HyLoRes.Util ( compareUsing, showListWith )
 
-import HyLoRes.Formula( Formula, IsOrdering, At, Nom, Box, Opaque,
-                        NomSymbol, PropSymbol, RelSymbol, VarSymbol,
-                        onSubf, opaque,
-                        AtFormulaCases(..), defaultIs )
-import qualified HyLoRes.Formula as F ( doCase )
+import HyLoRes.Formula ( Formula, At, Nom, Box, Opaque,
+                         NomSym, PropSym, RelSym, VarSym,
+                         onSubf, opaque,
+                         AtFormulaCases(..), defaultIs )
+import qualified HyLoRes.Formula as F
 
 import HyLoRes.Formula.NF ( AtFormulaNF, nf, fromNF )
 
@@ -69,22 +69,21 @@ import HyLoRes.Clause ( Clause(..) )
 import HyLoRes.Clause.BasicClause ( BasicClause,
                                     delete, fromList, singletonClause )
 
-import HyLoRes.Clause.SelFunction( SelFunc, isSelectable, nil, fromSelFuncString )
+import HyLoRes.Clause.SelFunction ( SelFunc,
+                                    isSelectable, nil, fromSelFuncString )
 
 import HyLoRes.Formula.Rep ( IFormula, FormRep, getIndex, insertInRep, emptyFR )
-
-import HyLoRes.Test.AdmOrdering ( Adm4Test )
 
 import HyLo.Signature ( HasSignature(..), HasVariables(..), nomSymbols )
 import HyLo.Model     ( ModelsRel(..), Model, Valuation )
 
-data FullClause cmp dist = FullClause {clauseId       :: ClauseId,
-                                       distFormula    :: Formula cmp dist,
-                                       wasSelected    :: Bool,
-                                       restOfClause   :: BasicClause cmp,
-                                       toBasicClause  :: BasicClause cmp,
-                                       occurringNoms  :: Set (NomSymbol cmp),
-                                       toIFormulaList :: [IFormula]}
+data FullClause dist = FullClause {clauseId       :: ClauseId,
+                                   distFormula    :: Formula dist,
+                                   wasSelected    :: Bool,
+                                   restOfClause   :: BasicClause,
+                                   toBasicClause  :: BasicClause,
+                                   occurringNoms  :: Set NomSym,
+                                   toIFormulaList :: [IFormula]}
 
 newtype ClauseId = ClauseId Int deriving(Eq, Ord, Num, Enum, Arbitrary)
 
@@ -94,19 +93,19 @@ instance Show ClauseId where
 instance Read ClauseId where
     readPrec = do 'C' <- get; ClauseId <$> readPrec
 
-instance IsOrdering cmp => Eq (FullClause cmp dist) where
+instance Eq (FullClause dist) where
     c1 == c2 = (toBasicClause c1) == (toBasicClause c2)
 
-instance IsOrdering cmp => Ord (FullClause cmp dist) where
+instance Ord (FullClause dist) where
     compare = compareUsing toBasicClause
 
-instance IsOrdering cmp => Show (FullClause cmp (At Nom f)) where
+instance Show (FullClause (At Nom f)) where
     showsPrec _ = showsFC True . opaqueClause
 
-showPretty :: IsOrdering cmp => FullClause cmp (At Nom f) -> String
+showPretty :: FullClause (At Nom f) -> String
 showPretty cl = showsFC False (opaqueClause cl) []
 
-showsFC :: IsOrdering cmp => Bool -> FullClause cmp (At Nom Opaque) -> ShowS
+showsFC :: Bool -> FullClause (At Nom Opaque) -> ShowS
 showsFC includeIFormulas cl = shows (clauseId cl) . showString ": " .
                               showListWith showF (showChar '{')
                                                  (toAscFormulaList cl)
@@ -121,7 +120,7 @@ showsFC includeIFormulas cl = shows (clauseId cl) . showString ": " .
           selDecor f = if (fromNF f) == distFormula cl then showChar '*' else id
           max_f      = maxFormula cl
 
-instance IsOrdering cmp => Read (FullClause cmp (At Nom Opaque)) where
+instance Read (FullClause (At Nom Opaque)) where
     readPrec =
         do clId <- readPrec
            lift (string ": ")
@@ -158,7 +157,7 @@ instance IsOrdering cmp => Read (FullClause cmp (At Nom Opaque)) where
                           return (f, isMax, isSel)
 
 
-instance IsOrdering cmp => Clause (FullClause cmp dist) cmp where
+instance Clause (FullClause dist) where
     isEmpty          = isEmpty . toBasicClause
     size             = size . toBasicClause
 
@@ -171,29 +170,22 @@ instance IsOrdering cmp => Clause (FullClause cmp dist) cmp where
     toFormulaList    = toFormulaList . toBasicClause
     toAscFormulaList = toAscFormulaList . toBasicClause
 
-instance IsOrdering cmp
-      => HasSignature (FullClause cmp f) (NomSymbol  cmp)
-                                         (PropSymbol cmp)
-                                         (RelSymbol  cmp) where
+instance HasSignature (FullClause f) NomSym PropSym RelSym where
     getSignature = getSignature . toBasicClause
 
-instance IsOrdering cmp => HasVariables (FullClause cmp f) (VarSymbol cmp) where
+instance HasVariables (FullClause f) VarSym where
     getVariables = getVariables. toBasicClause
 
-instance (IsOrdering cmp, Ord w)
-      => ModelsRel (Model w (NomSymbol cmp) (PropSymbol cmp) (RelSymbol cmp),
-                    Valuation (VarSymbol cmp) w)
-                   (FullClause cmp f) (NomSymbol  cmp)
-                                      (PropSymbol cmp)
-                                      (RelSymbol  cmp)
-                                      (VarSymbol  cmp) where
+instance Ord w
+      => ModelsRel (Model w NomSym PropSym RelSym, Valuation VarSym w)
+                   (FullClause f) NomSym PropSym RelSym VarSym where
     (m,g) |= cl = (m,g) |= toBasicClause cl
 
-makeFullClause :: IsOrdering cmp => FormRep cmp
-                                 -> SelFunc cmp
-                                 -> ClauseId
-                                 -> BasicClause cmp
-                                 -> FullClause cmp (At Nom Opaque)
+makeFullClause :: FormRep
+               -> SelFunc
+               -> ClauseId
+               -> BasicClause
+               -> FullClause (At Nom Opaque)
 makeFullClause fr sf clId cl = FullClause{
                                  clauseId       = clId,
                                  distFormula    = dist_f,
@@ -206,21 +198,16 @@ makeFullClause fr sf clId cl = FullClause{
     where selected = selectFormula sf cl
           dist_f   = fromNF $ fromMaybe (maxFormula cl) selected
 
-selectFormula :: IsOrdering cmp
-              => SelFunc cmp
-              -> BasicClause cmp
-              -> Maybe (AtFormulaNF cmp)
+selectFormula :: SelFunc -> BasicClause -> Maybe AtFormulaNF
 selectFormula selFun = selFun . filter isSelectable . toAscFormulaList
 
-selectedFormula :: IsOrdering cmp
-                => FullClause cmp (At Nom dist)
-                -> Maybe (AtFormulaNF cmp)
+selectedFormula :: FullClause (At Nom dist) -> Maybe AtFormulaNF
 selectedFormula cl = do guard (wasSelected cl); return (nf . distFormula $ cl)
 
-opaqueClause :: FullClause cmp (At Nom f) -> FullClause cmp (At Nom Opaque)
+opaqueClause :: FullClause (At Nom f) -> FullClause (At Nom Opaque)
 opaqueClause cl = cl{distFormula = onSubf opaque (distFormula cl)}
 
-doCase :: FullClause cmp (At Nom f) -> AtFormulaCases (FullClause cmp) r -> r
+doCase :: FullClause (At Nom f) -> AtFormulaCases FullClause r -> r
 doCase cl cases = F.doCase (distFormula cl) Cases {
                     atTop     = \f -> atTop     cases cl{distFormula = f},
                     atProp    = \f -> atProp    cases cl{distFormula = f},
@@ -240,7 +227,7 @@ doCase cl cases = F.doCase (distFormula cl) Cases {
                     atDownF   = \f -> atDownF   cases cl{distFormula = f}
                     }
 
-splitAtDist :: FullClause cmp t -> (Formula cmp t, BasicClause cmp)
+splitAtDist :: FullClause t -> (Formula t, BasicClause)
 splitAtDist cl = (distFormula cl, restOfClause cl)
 
 
@@ -248,33 +235,29 @@ splitAtDist cl = (distFormula cl, restOfClause cl)
 -- Random List Generator
 -----------------------------------------------------
 
-randomList :: Int ->  Gen ([FullClause Adm4Test (At Nom Opaque)])
-randomList n = do
-                   
-                   let fr = emptyFR
-                   let sf = fromSelFuncString $ "dboan"
-                   l <- createList 0 n fr sf  []
-                   return l
+randomList :: Int ->  Gen [FullClause (At Nom Opaque)]
+randomList n = do let fr = emptyFR
+                  let sf = fromSelFuncString $ "dboan"
+                  l <- createList 0 n fr sf  []
+                  return l
+    where createList counter s formRep sf list =
+              if counter == s
+                then return list
+                else do aBC <- arbitrary
+                        let clId   = ClauseId counter
+                        let loadFR = foldl' (\r f -> insertInRep r (fromNF f))
+                                            formRep
+                        if not . isEmpty $ aBC
+                          then do let fr' = loadFR $ toFormulaList aBC
+                                  let fcl = makeFullClause fr' sf clId aBC
+                                  createList (counter+1) s fr' sf (fcl:list)
+                          else createList counter s formRep sf list
 
-                    where createList counter s formRep selFunc list = 
-                                        if counter == s 
-                                            then return $ list
-                                            else do aBasicClause <- arbitrary
-                                                    let clId = ClauseId counter
-                                                    let loadFR   =  foldl' (\r f -> insertInRep r (fromNF f)) formRep
-                                                    if not . isEmpty $ aBasicClause
-                                                       then do
-                                                              let fr' = (loadFR $ toFormulaList aBasicClause)
-                                                              let fcl = makeFullClause fr' selFunc clId aBasicClause
-                                                              createList (counter+1) s fr' selFunc (fcl : list)
-                                                       else createList counter s formRep selFunc list
-                    
 -----------------------------------------------------
 -- QuickCheck stuff
 -----------------------------------------------------
 
-instance (Arbitrary (BasicClause cmp), IsOrdering cmp)
-      => Arbitrary (FullClause cmp (At Nom Opaque)) where
+instance Arbitrary (FullClause (At Nom Opaque)) where
     arbitrary =
         do aBasicClause <- arbitrary
            clId         <- arbitrary
@@ -295,7 +278,7 @@ instance (Arbitrary (BasicClause cmp), IsOrdering cmp)
                if s > 0
                  then arbitrary
                  else do f      <- arbitrary
-                         let _  = f :: Formula cmp (At Nom (Box Opaque))
+                         let _  = f :: Formula (At Nom (Box Opaque))
                          let f' = onSubf opaque f
                          return $ makeFullClause (insertInRep emptyFR f')
                                                   sf
@@ -307,10 +290,10 @@ instance (Arbitrary (BasicClause cmp), IsOrdering cmp)
 prop_read_ClauseId :: ClauseId -> Bool
 prop_read_ClauseId cId = cId == (read . show $ cId)
 
-prop_read_FullClause :: FullClause Adm4Test (At Nom Opaque) -> Bool
+prop_read_FullClause :: FullClause (At Nom Opaque) -> Bool
 prop_read_FullClause cl = cl == (read . show $ cl)
 
-prop_selIsSelectable :: FullClause Adm4Test (At Nom Opaque) -> Bool
+prop_selIsSelectable :: FullClause (At Nom Opaque) -> Bool
 prop_selIsSelectable cl = fromMaybe True (isSelectable <$> selectedFormula cl)
 
 unit_tests :: UnitTest

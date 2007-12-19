@@ -61,7 +61,7 @@ import qualified Data.EnumMap as EMap
 import Data.Map ( member, (!) )
 import qualified Data.Map as Map
 
-import HyLoRes.Formula ( IsOrdering, At, Nom, Opaque )
+import HyLoRes.Formula ( At, Nom, Opaque )
 
 import HyLoRes.Clause             ( Clause(..) )
 import HyLoRes.Clause.BasicClause ( BasicClause )
@@ -77,21 +77,21 @@ import qualified HyLoRes.ClauseSet.InUse as IU
 
 
 
-type New     cmp = [BasicClause cmp]
-type Clauses cmp = ClausesClauseSet cmp
-type InUse   cmp = InUseClauseSet cmp
+type New     = [BasicClause]
+type Clauses = ClausesClauseSet
+type InUse   = InUseClauseSet
 
-type ClauseSet    cmp a = forall m. (MonadState (CSRecord cmp) m) => m a
+type ClauseSet a = forall m. (MonadState CSRecord m) => m a
 
 data ClauseLocation = Clauses | InUse
 
-data CSRecord cmp  = CR{
-    new              :: New cmp,
-    clauses          :: Clauses cmp,
-    inUse            :: InUse cmp,
-    allFullClauses   :: EnumMap ClauseId (ClauseLocation,
-                                          FullClause cmp (At Nom Opaque)),
-    selFunc          :: SelFunc cmp}
+data CSRecord = CR{
+    new            :: New,
+    clauses        :: Clauses,
+    inUse          :: InUse,
+    allFullClauses :: EnumMap ClauseId (ClauseLocation,
+                                        FullClause (At Nom Opaque)),
+    selFunc        :: SelFunc}
 
 
 {- emptyClauseSet: Given
@@ -102,28 +102,23 @@ data CSRecord cmp  = CR{
   returns a new, empty, clause repository, with s as its selection function and
   p as the complexity filter of the Clauses set.
 -}
-emptyClauseSet :: IsOrdering cmp
-              => ComplexityParamStr
-              -> SelFunc cmp
-              -> CSRecord cmp
+emptyClauseSet :: ComplexityParamStr -> SelFunc -> CSRecord
 emptyClauseSet p s = CR{new              = [],
                         clauses          = CCS.newSet p,
                         inUse            = IU.newSet,
                         allFullClauses   = EMap.empty,
                         selFunc          = s}
 
-
-
-initialClauseSetFor :: (MonadState (CSRecord cmp) m, IsOrdering cmp)
+initialClauseSetFor :: MonadState CSRecord m
                     => ComplexityParamStr
-                    -> SelFunc cmp
-                    -> (m a -> (CSRecord cmp) -> b)
+                    -> SelFunc
+                    -> (m a -> CSRecord -> b)
                     -> m a
                     -> b
 initialClauseSetFor p s f = flip f $ emptyClauseSet p s
 
 
-getAllFullClauses :: ClauseSet cmp [FullClause cmp (At Nom Opaque)]
+getAllFullClauses :: ClauseSet [FullClause (At Nom Opaque)]
 getAllFullClauses = gets (map snd . EMap.elems . allFullClauses)
 
 -------------------------------------------------------------------------------
@@ -137,11 +132,10 @@ getAllFullClauses = gets (map snd . EMap.elems . allFullClauses)
 
   merges all diamonds in cl and adds the result to cs.New
 -}
-addToNew :: IsOrdering cmp => BasicClause cmp -> ClauseSet cmp ()
-addToNew cl = do
-                cs <- get
-                let oldNew = new cs
-                put cs{new = cl:oldNew}
+addToNew :: BasicClause -> ClauseSet ()
+addToNew cl = do cs <- get
+                 let oldNew = new cs
+                 put cs{new = cl:oldNew}
 
 
 
@@ -152,14 +146,14 @@ addToNew cl = do
 
   adds all the given clauses to New (using addToNew)
 -}
-addAllToNew :: IsOrdering cmp => [BasicClause cmp] -> ClauseSet cmp ()
+addAllToNew :: [BasicClause] -> ClauseSet ()
 addAllToNew cls = sequence_ (map addToNew cls)
 
 
 {- nothingInNew:
   returns True iff the New set is empty
 -}
-nothingInNew :: ClauseSet cmp Bool
+nothingInNew :: ClauseSet Bool
 nothingInNew  = gets (null . new)
 
 
@@ -169,7 +163,7 @@ nothingInNew  = gets (null . new)
 
   returns True iff the New clauses set contains the empty clause
 -}
-newContainsEmptyClause :: IsOrdering cmp => ClauseSet cmp Bool
+newContainsEmptyClause :: ClauseSet Bool
 newContainsEmptyClause = gets (Foldable.any isEmpty . new)
 
 {- sizeOfNew: Given
@@ -177,14 +171,14 @@ newContainsEmptyClause = gets (Foldable.any isEmpty . new)
 
   returns the number of clauses in New
 -}
-sizeOfNew :: ClauseSet cmp Int
+sizeOfNew :: ClauseSet Int
 sizeOfNew = gets $ length . new
 
 
-getNew :: ClauseSet cmp ([BasicClause cmp])
+getNew :: ClauseSet [BasicClause]
 getNew = gets new
 
-emptyNew :: ClauseSet cmp ()
+emptyNew :: ClauseSet ()
 emptyNew = do cs <- get
               put cs {new =[]}
 
@@ -192,14 +186,11 @@ emptyNew = do cs <- get
 -- Clauses set                                                               --
 -------------------------------------------------------------------------------
 
-addAllToClauses :: IsOrdering cmp => [FullClause cmp (At Nom Opaque)] -> ClauseSet cmp (Int)
-addAllToClauses cls = do 
-                        l <- mapM addToClauses cls
-                        return $ sum l
+addAllToClauses :: [FullClause (At Nom Opaque)] -> ClauseSet Int
+addAllToClauses cls = do l <- mapM addToClauses cls
+                         return $ sum l
 
-addToClauses :: IsOrdering cmp
-             => FullClause cmp (At Nom Opaque)
-             -> ClauseSet cmp (Int)
+addToClauses :: FullClause (At Nom Opaque) -> ClauseSet Int
 addToClauses fullCl =
     do
         cs             <- get
@@ -223,15 +214,15 @@ addToClauses fullCl =
       where f cl cl2 = toFormulaList cl == (toFormulaList . fst) cl2
 
 
-removeAllFromClauses :: [FullClause cmp (At Nom Opaque)] -> ClauseSet cmp (Int)
+removeAllFromClauses :: [FullClause (At Nom Opaque)] -> ClauseSet Int
 removeAllFromClauses cls = do cs <- get
-                              let oldSize = CCS.size (clauses cs) 
+                              let oldSize = CCS.size (clauses cs)
                               mapM_ removeFromClauses cls
                               cs' <- get
                               let newSize = CCS.size (clauses cs')
                               return $ oldSize - newSize
- 
-removeFromClauses :: FullClause cmp (At Nom Opaque) -> ClauseSet cmp ()
+
+removeFromClauses :: FullClause (At Nom Opaque) -> ClauseSet ()
 removeFromClauses cl =
     do
         cs <- get
@@ -239,7 +230,7 @@ removeFromClauses cl =
         removeFromIndexes cl
 
 
-removeFromIndexes :: FullClause cmp f -> ClauseSet cmp ()
+removeFromIndexes :: FullClause f -> ClauseSet ()
 removeFromIndexes cl =
     do
         cs <- get
@@ -248,9 +239,9 @@ removeFromIndexes cl =
         put cs{allFullClauses   = atc'}
 
 
-getClausesSize :: ClauseSet cmp (Int)
-getClausesSize = do cls <- gets clauses                    
-                    return $ (CCS.size cls)
+getClausesSize :: ClauseSet Int
+getClausesSize = do cls <- gets clauses
+                    return $ CCS.size cls
 
 {- nothingInClauses: Given
 
@@ -258,11 +249,9 @@ getClausesSize = do cls <- gets clauses
 
   returns True iff the Clauses set is empty
 -}
-nothingInClauses :: ClauseSet cmp Bool
+nothingInClauses :: ClauseSet Bool
 nothingInClauses = gets (CCS.isEmpty . clauses)
 
-                                    
-                             
 
 {- minInClauses: Given
 
@@ -271,7 +260,7 @@ nothingInClauses = gets (CCS.isEmpty . clauses)
   returns the minimum clause in the Clauses set (according to
   the complexity string) and removes it from Clauses
 -}
-minInClauses :: ClauseSet cmp (FullClause cmp (At Nom Opaque))
+minInClauses :: ClauseSet (FullClause (At Nom Opaque))
 minInClauses =
     do
         cs            <- get
@@ -287,7 +276,7 @@ minInClauses =
 
   returns the oldest clause in the Clauses set and removes it from Clauses
 -}
-oldestInClauses :: ClauseSet cmp (FullClause cmp (At Nom Opaque))
+oldestInClauses :: ClauseSet (FullClause (At Nom Opaque))
 oldestInClauses =
     do
         cs            <- get
@@ -309,7 +298,7 @@ oldestInClauses =
   must have been formerly part of the clause set (since it won't be
   added to the ordered tree list)
 -}
-addToInUse :: IsOrdering cmp => FullClause cmp (At Nom f) -> ClauseSet cmp ()
+addToInUse :: FullClause (At Nom f) -> ClauseSet ()
 addToInUse cl =
     do
       cs      <- get
@@ -320,7 +309,7 @@ addToInUse cl =
              }
 
 
-removeAllFromInUse :: IsOrdering cmp => [FullClause cmp (At Nom f)] -> ClauseSet cmp ()
+removeAllFromInUse :: [FullClause (At Nom f)] -> ClauseSet ()
 removeAllFromInUse cls = do mapM_ removeFromInUse cls
 
 
@@ -331,11 +320,10 @@ removeAllFromInUse cls = do mapM_ removeFromInUse cls
   - a ClauseSet cs
 
   removes cl from the in-use set. it's assumed that cl is removed because it is
-  subsumed by another clause in cs, so we don't remove it from the ordered tree list.
+  subsumed by another clause in cs, so we don't remove it from the subsumption
+  trie
 -}
-removeFromInUse :: IsOrdering cmp
-                => FullClause cmp (At Nom f)
-                -> ClauseSet cmp ()
+removeFromInUse :: FullClause (At Nom f) -> ClauseSet ()
 removeFromInUse cl =
     do
         cs <- get
@@ -343,11 +331,11 @@ removeFromInUse cl =
         removeFromIndexes cl
 
 
-getInUse :: ClauseSet cmp (InUseClauseSet cmp)
+getInUse :: ClauseSet InUseClauseSet
 getInUse = gets inUse
 
 
-removeClauseById :: IsOrdering cmp => ClauseId -> ClauseSet cmp ()
+removeClauseById :: ClauseId -> ClauseSet ()
 removeClauseById clId =
     do
         (location, fullClause) <- gets $ (EMap.! clId) . allFullClauses
@@ -361,7 +349,7 @@ removeClauseById clId =
 -- Show                                                                      --
 -------------------------------------------------------------------------------
 
-showClauseSet :: IsOrdering cmp => ClauseSet cmp String
+showClauseSet :: ClauseSet String
 showClauseSet  = do clausesAsStr <- (show          . clauses) `liftM` get
                     inUseAsStr   <- (IU.showPretty . inUse)   `liftM` get
                     return $ unlines [clausesAsStr, "", inUseAsStr]

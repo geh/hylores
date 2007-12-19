@@ -1,4 +1,3 @@
-{-# OPTIONS_GHC -fglasgow-exts -fallow-undecidable-instances #-}
 ----------------------------------------------------
 --                                                --
 -- HyLoRes.Clause:                                --
@@ -26,18 +25,18 @@ USA.
 
 module HyLoRes.Clause ( Clause(..) ) where
 
-import HyLoRes.Formula    ( Formula, IsOrdering, At, Nom )
+import HyLoRes.Formula    ( Formula, At, Nom )
 import HyLoRes.Formula.NF ( AtFormulaNF )
 
-class IsOrdering cmp => Clause c cmp | c -> cmp where
+class Clause c where
     isEmpty          :: c -> Bool
     size             :: c -> Int
 
-    contains         :: c -> Formula cmp (At Nom f) -> Bool
+    contains         :: c -> Formula (At Nom f) -> Bool
     subset           :: c -> c -> Bool
     subsetEq         :: c -> c -> Bool
 
-    maxFormula       :: c -> AtFormulaNF cmp -- precondition: not . isEmpty
+    maxFormula       :: c -> AtFormulaNF -- precondition: not . isEmpty
 
-    toFormulaList    :: c -> [AtFormulaNF cmp]
-    toAscFormulaList :: c -> [AtFormulaNF cmp]
+    toFormulaList    :: c -> [AtFormulaNF]
+    toAscFormulaList :: c -> [AtFormulaNF]

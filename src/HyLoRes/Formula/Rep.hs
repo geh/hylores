@@ -63,26 +63,20 @@ import HyLo.Test       ( UnitTest, runTest )
 import HyLoRes.Util( ($.), insertLookup )
 
 import HyLoRes.Formula ( AtFormula, Formula, At, Nom, Prop, Neg,
-                         IsOrdering, neg, asAtOpaque )
+                                  neg, asAtOpaque )
 
 import HyLoRes.Formula.Util ( isAtNegLit )
-
-import HyLoRes.Test.AdmOrdering( Adm4Test )
 
 
 {- Index to a Formula -}
 newtype IFormula = IF Int deriving (Eq, Ord, Show, Read, Num, Enum, Arbitrary )
 
-newtype FormRep cmp = FormRep (Map (AtFormula cmp) IFormula)
-                      deriving Show
+newtype FormRep = FormRep (Map AtFormula IFormula) deriving Show
 
-emptyFR :: FormRep cmp
+emptyFR :: FormRep
 emptyFR = FormRep Map.empty
 
-insertInRepIdx :: IsOrdering cmp
-               => FormRep cmp
-               -> AtFormula cmp
-               -> (IFormula, FormRep cmp)
+insertInRepIdx :: FormRep -> AtFormula -> (IFormula, FormRep)
 insertInRepIdx (FormRep m) f = (properVal, FormRep newMap)
     where (valInMap, newMap)   = insertLookup properF aNewVal m
           aNewVal              = IF $ Map.size m + 1  -- 0 is an illegal value,
@@ -92,15 +86,15 @@ insertInRepIdx (FormRep m) f = (properVal, FormRep newMap)
                                    then (neg f, negate val)
                                    else (    f,        val)
 
-insertInRep :: IsOrdering cmp => FormRep cmp -> AtFormula cmp -> FormRep cmp
+insertInRep :: FormRep -> AtFormula -> FormRep
 insertInRep = snd $. insertInRepIdx
 
-lookupIndex :: IsOrdering cmp => FormRep cmp -> AtFormula cmp -> Maybe IFormula
+lookupIndex :: FormRep -> AtFormula -> Maybe IFormula
 lookupIndex (FormRep m) f
     | isAtNegLit f = negate `liftM` Map.lookup (neg f) m
     | otherwise    = Map.lookup f m
 
-getIndex :: IsOrdering cmp => FormRep cmp -> AtFormula cmp -> IFormula
+getIndex :: FormRep -> AtFormula -> IFormula
 getIndex = fromJust $. lookupIndex
 
 
@@ -108,31 +102,31 @@ getIndex = fromJust $. lookupIndex
 -- QuickCheck stuff
 -------------------------------------------------------------------------------
 
-buildFromList :: [AtFormula Adm4Test] -> ([IFormula], FormRep Adm4Test)
+buildFromList :: [AtFormula] -> ([IFormula], FormRep)
 buildFromList xs = runState allInserts emptyFR
     where allInserts = mapM (State . flip insertInRepIdx) xs
 
-prop_indexesDontChange :: [AtFormula Adm4Test] -> Bool
+prop_indexesDontChange :: [AtFormula] -> Bool
 prop_indexesDontChange fs = map i severalCopiesOfFs == indexes
     where severalCopiesOfFs              = concat . take 5 $ repeat fs
           (indexes, afterManyInsertions) = buildFromList severalCopiesOfFs
           i                              = getIndex afterManyInsertions
 
 
-prop_negPropsAreNeg :: Formula Adm4Test (At Nom (Neg Prop)) -> Bool
+prop_negPropsAreNeg :: Formula (At Nom (Neg Prop)) -> Bool
 prop_negPropsAreNeg f =  idx_f < 0 && idx_neg_f == negate idx_f
     where rep       = insertInRep emptyFR (asAtOpaque f)
           idx_f     = getIndex rep (asAtOpaque f)
           idx_neg_f = getIndex rep (asAtOpaque $ neg f)
 
-prop_negNomsAreNeg :: Formula Adm4Test (At Nom (Neg Nom)) -> Bool
+prop_negNomsAreNeg :: Formula (At Nom (Neg Nom)) -> Bool
 prop_negNomsAreNeg f =  idx_f < 0 && idx_neg_f == negate idx_f
     where rep       = insertInRep emptyFR (asAtOpaque f)
           idx_f     = getIndex rep (asAtOpaque f)
           idx_neg_f = getIndex rep (asAtOpaque $ neg f)
 
 
-prop_zeroNotAllowedAsVal :: [AtFormula Adm4Test] -> Bool
+prop_zeroNotAllowedAsVal :: [AtFormula] -> Bool
 prop_zeroNotAllowedAsVal fs = all (/= 0) (iFormulasFor fs)
     where iFormulasFor = fst . buildFromList
 

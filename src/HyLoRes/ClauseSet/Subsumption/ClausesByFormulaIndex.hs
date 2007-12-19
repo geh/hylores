@@ -61,13 +61,13 @@ newtype ClausesByFormulaIndex = I{asDict :: EnumMap IFormula SetOfClauseIds}
 emptyIndex :: ClausesByFormulaIndex
 emptyIndex = I Map.empty
 
-addToIndex :: FullClause cmp f -> ClausesByFormulaIndex -> ClausesByFormulaIndex
+addToIndex :: FullClause f -> ClausesByFormulaIndex -> ClausesByFormulaIndex
 addToIndex cl (I cbf) = I (foldl' (flip f) cbf iForms)
     where f ifrm = Map.insertWith (const $ Set.insert clId) ifrm (Set.singleton clId)
           iForms = toIFormulaList cl
           clId   = clauseId $ cl
 
-addToIndexLookupSubs :: FullClause cmp f -> ClausesByFormulaIndex -> (SetOfClauseIds, ClausesByFormulaIndex)
+addToIndexLookupSubs :: FullClause f -> ClausesByFormulaIndex -> (SetOfClauseIds, ClausesByFormulaIndex)
 addToIndexLookupSubs cl = runState $
                               do
                                   let clId = clauseId cl
@@ -86,7 +86,7 @@ insertLookupClause c f =
         put (I st')
         return $ fromMaybe Set.empty prev
 
-removeFromIndex :: FullClause cmp f -> ClausesByFormulaIndex -> ClausesByFormulaIndex
+removeFromIndex :: FullClause f -> ClausesByFormulaIndex -> ClausesByFormulaIndex
 removeFromIndex cl idx = foldl' (remove clId) idx iFormulaList
     where clId         = clauseId cl
           iFormulaList = toIFormulaList cl

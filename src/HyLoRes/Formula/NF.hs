@@ -14,82 +14,63 @@ import HyLo.Signature ( HasSignature (..), HasVariables(..) )
 import HyLo.Model     ( ModelsRel(..), Model, Valuation )
 
 import HyLoRes.Formula ( Formula, At, Nom, Neg, Opaque,
-                         NomSymbol, PropSymbol, RelSymbol, VarSymbol,
+                         NomSym, PropSym, RelSym, VarSym,
                          onSubf, opaque, at, nom , neg, flatten,
-                         doCase, defaultIs, AtFormulaCases(..),
-                         IsOrdering, HsOrd )
+                         doCase, defaultIs, AtFormulaCases(..) )
 
-newtype AtFormulaNF cmp = NF{fromNF :: Formula cmp (At Nom Opaque)}
+newtype AtFormulaNF = NF{fromNF :: Formula (At Nom Opaque)} deriving (Eq, Ord)
 
-nf :: IsOrdering cmp => Formula cmp (At Nom f) -> AtFormulaNF cmp
+nf :: Formula (At Nom f) -> AtFormulaNF
 nf at_f = doCase at_f (defaultIs (NF . mkAtOpaque)){
                           atNom    = NF . mkAtOpaque . normalizeEq,
                           atNegNom = NF . mkAtOpaque . normalizeNeq
                       }
 
-mkAtOpaque :: Formula cmp (At Nom f) -> Formula cmp (At Nom Opaque)
+mkAtOpaque :: Formula (At Nom f) -> Formula (At Nom Opaque)
 mkAtOpaque = onSubf opaque
 
-normalizeEq :: IsOrdering cmp
-            => Formula cmp (At Nom Nom)
-            -> Formula cmp (At Nom Nom)
+normalizeEq :: Formula (At Nom Nom) -> Formula (At Nom Nom)
 normalizeEq f = if i > j then f else at j (nom i)
     where (i,j) = flatten f
 
-normalizeNeq :: IsOrdering cmp
-             => Formula cmp (At Nom (Neg Nom))
-             -> Formula cmp (At Nom (Neg Nom))
+normalizeNeq :: Formula (At Nom (Neg Nom)) -> Formula (At Nom (Neg Nom))
 normalizeNeq f = if i > j then f else at j (neg $ nom i)
     where (i,j) = flatten f
 
 
-instance Show (AtFormulaNF cmp) where
+instance Show AtFormulaNF where
     show = show . fromNF
 
-instance Read (AtFormulaNF cmp) where
+instance Read AtFormulaNF where
     readPrec = do f <- readPrec; return (NF f)
 
-instance IsOrdering cmp => Eq (AtFormulaNF cmp) where
-    NF a == NF b = a == b
-
-instance IsOrdering cmp => Ord (AtFormulaNF cmp) where
-    compare (NF a) (NF b) = compare a b
-
-instance IsOrdering cmp
-      => HasSignature (AtFormulaNF cmp) (NomSymbol  cmp)
-                                        (PropSymbol cmp)
-                                        (RelSymbol  cmp) where
+instance HasSignature AtFormulaNF NomSym PropSym RelSym where
     getSignature (NF f) = getSignature f
 
-instance IsOrdering cmp => HasVariables (AtFormulaNF cmp) (VarSymbol cmp) where
+instance HasVariables AtFormulaNF VarSym where
     getVariables (NF f) = getVariables f
 
-instance (IsOrdering cmp, Ord w)
-      => ModelsRel (Model w (NomSymbol cmp) (PropSymbol cmp) (RelSymbol cmp),
-                    Valuation (VarSymbol cmp) w)
-                   (AtFormulaNF cmp) (NomSymbol cmp)
-                                     (PropSymbol cmp)
-                                     (RelSymbol  cmp)
-                                     (VarSymbol  cmp) where
+instance Ord w
+      => ModelsRel (Model w NomSym PropSym RelSym, Valuation VarSym w)
+                   AtFormulaNF NomSym PropSym RelSym VarSym where
     (m,g) |= (NF f) = (m,g) |= f
 
 -- ---------------------------
 -- QuickCheck stuff
 -- ---------------------------
 
-instance IsOrdering cmp => Arbitrary (AtFormulaNF cmp) where
-    arbitrary = do f <- arbitrary :: Gen (Formula cmp (At Nom Opaque))
---                   let _ = f :: Formula cmp (At Nom Opaque)
+instance Arbitrary AtFormulaNF where
+    arbitrary = do f <- arbitrary :: Gen (Formula (At Nom Opaque))
                    return $ nf f
     coarbitrary = coarbitrary . fromNF
 
-prop_orient_eq :: NomSymbol HsOrd -> NomSymbol HsOrd -> Bool
+prop_orient_eq :: NomSym -> NomSym -> Bool
 prop_orient_eq i j  = doCase f (defaultIs undefined){
                                    atNom = uncurry (>=) . flatten
                                }
     where f = fromNF . nf $ at i (nom j)
 
-prop_orient_neq :: NomSymbol HsOrd -> NomSymbol HsOrd -> Bool
+prop_orient_neq :: NomSym -> NomSym -> Bool
 prop_orient_neq i j = doCase f (defaultIs undefined){
                                    atNegNom = uncurry (>=) . flatten
                                }

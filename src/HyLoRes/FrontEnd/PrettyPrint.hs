@@ -44,7 +44,7 @@ module HyLoRes.FrontEnd.PrettyPrint (
 
 import Prelude hiding ( log )
 
-import HyLoRes.Formula ( IsOrdering, At, Nom, Opaque )
+import HyLoRes.Formula ( At, Nom, Opaque )
 
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause ( FullClause, ClauseId,
@@ -63,29 +63,31 @@ import HyLoRes.Logger ( log, LoggerEvent(..) )
 
 import HyLoRes.Util ( separate )
 
-logGivenClause :: IsOrdering cmp => FullClause cmp (At Nom f) -> Worker cmp ()
+logGivenClause :: FullClause (At Nom f) -> Worker ()
 logGivenClause cl = log L_Rules $ concat ["Given: ", showPretty cl, "\n"]
 
 
 -- Subsumption logging
 
-logPremiseSubsumption :: FullClause cmp f -> Subsumption -> Worker cmp ()
+logPremiseSubsumption :: FullClause f -> Subsumption -> Worker ()
 logPremiseSubsumption cl s = log L_State $ concat ["Premise ",
                                                    show (clauseId cl),
                                                    " was subsumed!",
                                                    " (", show s, ")\n"]
 
-logSubsumptions :: IsOrdering cmp => [FullClause cmp (At Nom Opaque)] -> Worker cmp ()
+logSubsumptions :: [FullClause (At Nom Opaque)] -> Worker ()
 logSubsumptions fcls = log L_State $ concatMap showSubsumption fcls
 
-showSubsumption :: IsOrdering cmp => FullClause cmp (At Nom Opaque) -> String
+showSubsumption :: FullClause (At Nom Opaque) -> String
 showSubsumption fcl =
             concat ["Clause ",
                     showPretty fcl,
                     " was subsumed by the clause set!\n"]
 
-logDuplicated :: Int -> Int -> Worker cmp ()
-logDuplicated n elim = log L_State $ concat ["New: ", show n, " Eliminated: ", show  elim , " duplicated clauses"] 
+logDuplicated :: Int -> Int -> Worker ()
+logDuplicated n elim = log L_State $ concat ["New: ", show n,
+                                             " Eliminated: ", show  elim ,
+                                             " duplicated clauses"]
 -- Rule logging
 
 binaryRuleHeader :: RuleId -> ClauseId -> ClauseId -> String
@@ -96,7 +98,7 @@ unaryRuleHeader :: RuleId -> ClauseId -> String
 unaryRuleHeader ruleId mainPId =
     concat [show ruleId, " (by ", show mainPId, ") :"]
 
-showConsequents :: IsOrdering cmp => [BasicClause cmp] -> String
+showConsequents :: [BasicClause] -> String
 showConsequents [c] = show c
 showConsequents cs  = concat ["{", lf_indent,
                               separate (',':lf_indent) $ map show cs,
@@ -104,22 +106,20 @@ showConsequents cs  = concat ["{", lf_indent,
                               "}\n"]
     where lf_indent = "\n        "
 
-logConsequentsForBinaryRule :: IsOrdering cmp
-                            => RuleId
+logConsequentsForBinaryRule :: RuleId
                             -> ClauseId
                             -> ClauseId
-                            -> [BasicClause cmp]
-                            -> Worker cmp ()
+                            -> [BasicClause]
+                            -> Worker ()
 logConsequentsForBinaryRule ruleId mainPId sidePId cs =
     log L_Rules $ concat [binaryRuleHeader ruleId mainPId sidePId,
                           showConsequents cs]
 
 
-logConsequentsForUnaryRule :: IsOrdering cmp
-                           => RuleId
+logConsequentsForUnaryRule :: RuleId
                            -> ClauseId
-                           -> [BasicClause cmp]
-                           -> Worker cmp ()
+                           -> [BasicClause]
+                           -> Worker ()
 logConsequentsForUnaryRule ruleId mainPId cs  =
     log L_Rules $ concat [unaryRuleHeader ruleId mainPId,
                           showConsequents cs]
@@ -133,7 +133,7 @@ printFinalStats =  mapM_ (\s -> showAllMetrics s >>= putStrLn)
 
 {- Printing Functions ---------------------------------}
 
-logState :: IsOrdering cmp => Worker cmp ()
+logState :: Worker ()
 logState = do showCS <- liftClauseSet showClauseSet
               log L_State $ unlines ["---------------",
                                      showCS,

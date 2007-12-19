@@ -27,7 +27,7 @@ USA.
 module HyLoRes.Formula(
 
   -- Signature
-  NomSymbol, RelSymbol(..), PropSymbol(..), VarSymbol(..),
+  NomSym, RelSym(..), PropSym(..), VarSym(..),
 
   -- nominals
   NomId, spyU, evalPoint, inputNom, toNom,
@@ -39,8 +39,6 @@ module HyLoRes.Formula(
   -- Formula types
   Formula, AtFormula,
   Top, Prop, Nom, SVar, Neg, Conj, Disj, Diam, Box, At, Down, Opaque,
-
-  IsOrdering(..), HsOrd,
 
   -- formula construction
   nnfAtFormula,
@@ -67,7 +65,7 @@ module HyLoRes.Formula(
 where
 
 import Test.QuickCheck       ( Arbitrary(..), Gen, Property,
-                               oneof, variant, sized, resize )
+                               forAll, oneof, variant, sized, resize )
 import Test.QuickCheck.Utils ( isTotalOrder )
 import HyLo.Test             ( UnitTest, runTest )
 
@@ -77,7 +75,8 @@ import Data.List  ( sort, foldl1' )
 import Data.Maybe ( mapMaybe )
 import qualified Data.Set as Set
 
-import HyLoRes.Util.Term ( Term(..), TermStruct(..) )
+import HyLoRes.Util.LPO      ( lpo_5 )
+import HyLoRes.Util.Term     ( Term(..), TermStruct(..), sym, subT )
 import HyLoRes.Util.Ordering ( metap_trichotomy,
                                metap_irreflexive,
                                metap_antisymmetric,
@@ -112,46 +111,39 @@ import           Text.ParserCombinators.ReadP         ( string )
 --       (this ought to be in a separate module, but ghc's
 --        support for mutually recursive modules is quite poor)
 
-newtype VarSymbol  cmp = Var Int deriving(Eq, Arbitrary)
+newtype VarSym = Var Int deriving (Eq, Ord, Arbitrary)
 
-instance IsOrdering cmp => Ord (VarSymbol cmp) where
-    compare = compareV
-
-instance Show (VarSymbol cmp) where
+instance Show VarSym where
     show (Var x) = 'X' : show x
 
-instance Read (VarSymbol cmp) where
+instance Read VarSym where
     readPrec = do 'X' <- get; Var `liftM` readPrec
 
 
-newtype PropSymbol cmp = Prop Int deriving(Eq, Arbitrary)
+newtype PropSym = Prop Int deriving (Eq, Ord, Arbitrary)
 
-instance IsOrdering cmp => Ord (PropSymbol cmp) where
-    compare = compareP
-
-instance Show (PropSymbol cmp) where
+instance Show PropSym where
     show (Prop p) = 'P' : show p
 
-instance Read (PropSymbol cmp) where
+instance Read PropSym where
     readPrec = do 'P' <- get; Prop `liftM` readPrec
 
 
-data RelSymbol cmp = Rel Int | RelInv Int | Univ deriving(Eq)
+-- the order of the constructors guarantee
+-- Univ < Rel _ < RelInv _
+data RelSym = Univ | Rel Int | RelInv Int deriving (Eq, Ord)
 
-instance IsOrdering cmp => Ord (RelSymbol cmp) where
-    compare = compareR
-
-instance Show (RelSymbol cmp) where
+instance Show RelSym where
     show (Rel r)    = 'R' : show r
     show (RelInv r) = '-' : show (Rel r)
     show  Univ      = "U"
 
-instance Read (RelSymbol cmp) where
+instance Read RelSym where
     readPrec = choice [do 'R' <- get; Rel `liftM` readPrec,
                        do '-' <- get; Rel r <- readPrec; return $ RelInv r,
                        do 'U' <- get; return Univ]
 
-instance IsOrdering cmp => IsRelSym (RelSymbol cmp) where
+instance IsRelSym RelSym where
     invRel (Rel r)    = Just (RelInv r)
     invRel (RelInv r) = Just (Rel r)
     invRel Univ       = Nothing
@@ -163,16 +155,13 @@ type    Level  = Int
 newtype NomId  = NomId Int deriving(Eq, Ord, Show, Read,
                                     Enum, Num, Real, Integral, Arbitrary)
 
-data NomSymbol cmp where
-    NspyU :: NomSymbol cmp
-    Neval :: NomSymbol cmp
-    Ni    :: NomId -> NomSymbol cmp
-    Nc    :: Level -> Formula cmp (At Nom (Diam f)) -> NomSymbol cmp
+data NomSym = NspyU
+            | Neval
+            | Ni NomId
+            | Nc Level (Formula (At Nom (Diam Opaque)))
+             deriving (Eq)
 
-instance IsOrdering cmp => Eq (NomSymbol cmp) where
-    i == j = EQ == compare i j
-
-instance IsOrdering cmp => Ord (NomSymbol cmp) where
+instance Ord NomSym where
     -- In order to guarantee termination, we must check that deeper nominals
     -- are always the greatest in the order. On the other hand, if we have
     -- two nominals on the same level, the greatest must be the one whose
@@ -191,18 +180,18 @@ instance IsOrdering cmp => Ord (NomSymbol cmp) where
     compare (Ni _)      _         = GT
     --
     compare (Nc l1 f1) (Nc l2 f2) = case compare l1 l2 of
-                                        EQ  -> compareF f1 f2
+                                        EQ  -> compare f1 f2
                                         neq -> neq
     compare (Nc _ _)    _         = GT
 
-instance Show (NomSymbol cmp) where
+instance Show NomSym where
     showsPrec _  NspyU          = showString "N_spy"
     showsPrec _  Neval          = showString "N_eval"
     showsPrec _ (Ni (NomId i))  = showChar 'N' . shows i
     showsPrec _ (Nc l f)        = showString "N_{" . shows l . showString ", " .
                                   shows f . showChar '}'
 
-instance Read (NomSymbol cmp) where
+instance Read NomSym where
     readPrec = choice [
                    do P.lift (string "N_spy"); return NspyU,
                    --
@@ -218,46 +207,46 @@ instance Read (NomSymbol cmp) where
                ]
 
 asAtDiamF :: Monad m
-          => Formula cmp Opaque
-          -> m (Formula cmp (At Nom (Diam Opaque)))
+          => Formula Opaque
+          -> m (Formula (At Nom (Diam Opaque)))
 asAtDiamF (F (NNF.Opaque(NNF.At _ (NNF.Diam _ NNF.Nom{})))) = fail "Is a rel"
 asAtDiamF (F (NNF.Opaque f@(NNF.At _ (NNF.Diam _ _)))) =
                                            return (onSubf (onSubf opaque) (F f))
 asAtDiamF  _ = fail "Not an AtNomDiam formula"
 
 
-spyU :: NomSymbol cmp
+spyU :: NomSym
 spyU = NspyU
 
-evalPoint :: NomSymbol cmp
+evalPoint :: NomSym
 evalPoint = Neval
 
-inputNom :: NomId -> NomSymbol cmp
+inputNom :: NomId -> NomSym
 inputNom n = Ni n
 
-isSkolemNom :: NomSymbol cmp -> Bool
+isSkolemNom :: NomSym -> Bool
 isSkolemNom (Nc _ _) = True
 isSkolemNom  _      = False
 
-isInputNom :: NomSymbol cmp -> Bool
+isInputNom :: NomSym -> Bool
 isInputNom (Ni _) = True
 isInputNom _      = False
 
-nomId :: NomSymbol cmp -> Maybe NomId
+nomId :: NomSym -> Maybe NomId
 nomId (Ni i) = Just i
 nomId _      = Nothing
 
-level :: NomSymbol cmp -> Level
+level :: NomSym -> Level
 level NspyU    = 0
 level Neval    = 0
 level (Ni _)   = 0
 level (Nc l _) = l
 
-toNom :: Formula cmp (At Nom (Diam f)) -> NomSymbol cmp
-toNom f = Nc (succ . level . symbol . label $ f) f
+toNom :: Formula (At Nom (Diam f)) -> NomSym
+toNom f = Nc (succ . level . symbol . label $ f) (onSubf (onSubf opaque) f)
 
-onInvToNom :: NomSymbol cmp
-           -> (forall f . Formula cmp (At Nom (Diam f)) -> r)
+onInvToNom :: NomSym
+           -> (forall f . Formula (At Nom (Diam f)) -> r)
            -> Maybe r
 onInvToNom (Nc _ f) g = Just $ g f
 onInvToNom _        _ = Nothing
@@ -265,73 +254,46 @@ onInvToNom _        _ = Nothing
 
 -- ============================== Formula ================================== --
 
-newtype Formula cmp f = F{unF :: NNF.Formula (NomSymbol  cmp)
-                                             (PropSymbol cmp)
-                                             (RelSymbol  cmp)
-                                             (VarSymbol  cmp)
-                                             f}
-nnfAtFormula :: F.Formula (NomSymbol  cmp)
-                          (PropSymbol cmp)
-                          (RelSymbol  cmp)
-                          (VarSymbol  cmp)
-             -> Formula cmp (At Nom Opaque)
+newtype Formula f = F {unF :: NNF.Formula NomSym PropSym RelSym VarSym f}
+                     deriving Eq
+
+nnfAtFormula :: F.Formula NomSym PropSym RelSym VarSym
+             -> Formula (At Nom Opaque)
 nnfAtFormula = F . NNF.nnfAtFormula evalPoint
 
 
-unHLR :: Formula cmp f -> NNF.Formula (NomSymbol  cmp)
-                                      (PropSymbol cmp)
-                                      (RelSymbol  cmp)
-                                      (VarSymbol  cmp)
-                                      f
+unHLR :: Formula f -> NNF.Formula NomSym PropSym RelSym VarSym f
 unHLR = unF
 
-lift :: (   NNF.Formula (NomSymbol  cmp)
-                        (PropSymbol cmp)
-                        (RelSymbol  cmp)
-                        (VarSymbol  cmp)
-                        f
-         -> NNF.Formula (NomSymbol  cmp)
-                        (PropSymbol cmp)
-                        (RelSymbol  cmp)
-                        (VarSymbol cmp)
-                        f' )
-     -> Formula cmp f
-     -> Formula cmp f'
+lift :: (   NNF.Formula NomSym PropSym RelSym VarSym f
+         -> NNF.Formula NomSym PropSym RelSym VarSym f' )
+     -> Formula f
+     -> Formula f'
 lift fun (F f) = F (fun f)
 
-type AtFormula cmp = Formula cmp (At Nom Opaque)
+type AtFormula = Formula (At Nom Opaque)
 
-asAtOpaque :: Formula cmp (At Nom f) -> AtFormula cmp
+asAtOpaque :: Formula (At Nom f) -> AtFormula
 asAtOpaque = onSubf opaque
 
-instance NNF (Formula cmp f) (NomSymbol  cmp)
-                             (PropSymbol cmp)
-                             (RelSymbol  cmp)
-                             (VarSymbol  cmp) where
+instance NNF (Formula f) NomSym PropSym RelSym VarSym where
     unNNF (F f) = unNNF f
 
-instance Show (Formula cmp f) where
+instance Show (Formula f) where
     show = show . unNNF
 
-instance Read (NNF.Formula (NomSymbol  cmp)
-                           (PropSymbol cmp)
-                           (RelSymbol  cmp)
-                           (VarSymbol  cmp) f)
-      => Read (Formula cmp f) where
-    readPrec = F `liftM` readPrec
+instance Read (NNF.Formula NomSym PropSym RelSym VarSym f) => Read (Formula f)
+    where readPrec = F `liftM` readPrec
 
 
-instance IsOrdering cmp
-      => HasSignature (Formula cmp f) (NomSymbol  cmp)
-                                      (PropSymbol cmp)
-                                      (RelSymbol  cmp) where
+instance HasSignature (Formula f) NomSym PropSym RelSym where
     getSignature (F f) = foldl1' merge (sig_f:sig_sk_noms)
         where sig_f       = getSignature f
               sig_sk_noms = mapMaybe skNomSig . Set.toList . nomSymbols $ sig_f
               skNomSig (Nc _ f') = Just (getSignature f')
               skNomSig _         = Nothing
 
-instance IsOrdering cmp => HasVariables (Formula cmp f) (VarSymbol cmp) where
+instance HasVariables (Formula f) VarSym where
     getVariables (F f) = getVariables f
 
 data AtFormulaCases f r = Cases{
@@ -358,7 +320,7 @@ defaultIs :: (forall a . f (At Nom a) -> r) -> AtFormulaCases f r
 defaultIs f = Cases f f f  f f f  f f  f f f  f
 
 
-doCase :: Formula cmp (At Nom f) -> AtFormulaCases (Formula cmp) r -> r
+doCase :: Formula (At Nom f) -> AtFormulaCases Formula r -> r
 doCase (F f) cases =
     NNF.doCase f NNF.Cases{
         NNF.atTop  = atTop  cases . F,
@@ -379,216 +341,125 @@ doCase (F f) cases =
         NNF.atDownF   = atDownF   cases . onSubf (onSubf opaque) . F
     }
 
-instance (IsOrdering cmp, Ord w)
-      => ModelsRel (Model w (NomSymbol cmp) (PropSymbol cmp) (RelSymbol cmp),
-                    Valuation (VarSymbol cmp) w,
-                    w)
-                   (Formula cmp f)
-                   (NomSymbol  cmp)
-                   (PropSymbol cmp)
-                   (RelSymbol  cmp)
-                   (VarSymbol  cmp) where
+instance Ord w
+      => ModelsRel (Model w NomSym PropSym RelSym, Valuation VarSym w, w)
+                   (Formula f) NomSym PropSym RelSym VarSym where
     (m,g,w) |= (F f) = (m,g,w) |= f
 
-instance (IsOrdering cmp, Ord w)
-      => ModelsRel (Model w (NomSymbol cmp) (PropSymbol cmp) (RelSymbol cmp),
-                    Valuation (VarSymbol cmp) w)
-                   (Formula cmp (At Nom f))
-                   (NomSymbol  cmp)
-                   (PropSymbol cmp)
-                   (RelSymbol  cmp)
-                   (VarSymbol  cmp) where
+instance Ord w
+      => ModelsRel (Model w NomSym PropSym RelSym, Valuation VarSym w)
+                   (Formula (At Nom f)) NomSym PropSym RelSym VarSym where
     (m,g) |= (F f) = (m,g) |= f
 
-instance HasLabel (NNF.Formula (NomSymbol  cmp)
-                               (PropSymbol cmp)
-                               (RelSymbol  cmp)
-                               (VarSymbol  cmp)
-                               f)
-                  (NNF.Formula (NomSymbol  cmp)
-                               (PropSymbol cmp)
-                               (RelSymbol  cmp)
-                               (VarSymbol  cmp)
-                               n)
-      => HasLabel (Formula cmp f) (Formula cmp n) where
+instance HasLabel (Formula (At Nom f)) (Formula Nom) where
     label = lift label
 
-boundVar :: Formula cmp (Down f) -> VarSymbol cmp
+boundVar :: Formula (Down f) -> VarSym
 boundVar (F f) = NNF.boundVar f
 
-instance HasSubformula (NNF.Formula (NomSymbol  cmp)
-                                    (PropSymbol cmp)
-                                    (RelSymbol  cmp)
-                                    (VarSymbol  cmp)) f subf
-      => HasSubformula (Formula cmp) f subf where
+instance HasSubformula (NNF.Formula NomSym PropSym RelSym VarSym) f subf
+      => HasSubformula Formula f subf where
     subf = lift subf
 
-instance OnSubf (NNF.Formula (NomSymbol  cmp)
-                             (PropSymbol cmp)
-                             (RelSymbol  cmp)
-                             (VarSymbol  cmp)) a b f_a f_b
-      => OnSubf (Formula cmp) a b f_a f_b where
+instance OnSubf (NNF.Formula NomSym PropSym RelSym VarSym) a b f_a f_b
+      => OnSubf Formula a b f_a f_b where
     onSubf fun = F . onSubf (unF . fun . F) . unF
 
-instance HasSubformulas (NNF.Formula (NomSymbol  cmp)
-                                     (PropSymbol cmp)
-                                     (RelSymbol  cmp)
-                                     (VarSymbol  cmp)) f
-      => HasSubformulas (Formula cmp) f where
+instance HasSubformulas (NNF.Formula NomSym PropSym RelSym VarSym) f
+      => HasSubformulas Formula f where
     subfs (F f) = map F $ subfs f
 
-instance Flatten (NNF.Formula (NomSymbol  cmp)
-                              (PropSymbol cmp)
-                              (RelSymbol  cmp)
-                              (VarSymbol  cmp) f) flattened
-      => Flatten (Formula cmp f) flattened where
+instance Flatten (NNF.Formula NomSym PropSym RelSym VarSym f) flattened
+      => Flatten (Formula f) flattened where
     flatten (F f) = flatten f
 
-instance ModalOp (NNF.Formula (NomSymbol  cmp)
-                              (PropSymbol cmp)
-                              (RelSymbol  cmp)
-                              (VarSymbol  cmp)
-                              f)
-                 (RelSymbol cmp)
-      => ModalOp (Formula cmp f) (RelSymbol cmp) where
+instance ModalOp (NNF.Formula NomSym PropSym RelSym VarSym f) RelSym
+      => ModalOp (Formula f) RelSym where
     relSym (F f) = relSym f
 
-instance Atom (NNF.Formula (NomSymbol  cmp)
-                           (PropSymbol cmp)
-                           (RelSymbol  cmp)
-                           (VarSymbol  cmp) f) r
-      => Atom (Formula cmp f) r where
+instance Atom (NNF.Formula NomSym PropSym RelSym VarSym f) r
+      => Atom (Formula f) r where
     symbol (F f) = symbol f
     fromSymbol   = F . fromSymbol
 
-instance Negation (NNF.Formula (NomSymbol  cmp)
-                               (PropSymbol cmp)
-                               (RelSymbol  cmp)
-                               (VarSymbol  cmp)) a b
-      => Negation (Formula cmp) a b where
+instance Negation (NNF.Formula NomSym PropSym RelSym VarSym) a b
+      => Negation Formula a b where
     neg (F f) = F (neg f)
 
-instance InstanceFreeVar (NNF.Formula (NomSymbol  cmp)
-                                      (PropSymbol cmp)
-                                      (RelSymbol  cmp)
-                                      (VarSymbol  cmp))
-                         (VarSymbol cmp)
-                         (NomSymbol cmp)
-                         a b
-      => InstanceFreeVar (Formula cmp) (VarSymbol cmp) (NomSymbol cmp) a b where
+instance InstanceFreeVar (NNF.Formula NomSym PropSym RelSym VarSym)
+                          VarSym NomSym a b
+      => InstanceFreeVar Formula VarSym NomSym a b where
     instanceFreeVar x i (F f) = F (instanceFreeVar x i f)
 
 
-replaceNom :: IsOrdering cmp
-           => NomSymbol cmp
-           -> NomSymbol cmp
-           -> Formula cmp f
-           -> Formula cmp f
+replaceNom :: NomSym -> NomSym -> Formula f -> Formula f
 replaceNom i i' (F f) = F (NNF.replaceNom i i' f)
 
-killNom :: IsOrdering cmp
-        => NomSymbol cmp
-        -> NomSymbol cmp
-        -> Formula cmp f
-        -> Formula cmp f
+killNom :: NomSym -> NomSym -> Formula f -> Formula f
 killNom i i' (F f) = F (NNF.mapSig killIt id id id f)
     where killIt  j | j == i = i'
           killIt (Nc _ f')   = toNom (killNom i i' f')
           killIt  j          = j
 
-class IsOrdering cmp where
-    compareV   :: VarSymbol  cmp -> VarSymbol  cmp -> Ordering
-    compareP   :: PropSymbol cmp -> PropSymbol cmp -> Ordering
-    compareR   :: RelSymbol  cmp -> RelSymbol  cmp -> Ordering
-    compareF   :: Formula cmp f1 -> Formula cmp f2 -> Ordering
-
-instance IsOrdering cmp => Eq (Formula cmp f) where
-    f1 == f2 = (unF f1) == (unF f2)
-
-instance IsOrdering cmp => Ord (Formula cmp f) where
-    compare = compareF
-
-
-data HsOrd
-
--- default haskell ordering (not an admissible ordering)
-instance IsOrdering HsOrd where
-    compareV (Var  x)   (Var  y)   = compare x y
-    compareP (Prop p)   (Prop q)   = compare p q
-    compareR (Rel    r) (Rel    s) = compare r s
-    compareR (RelInv r) (RelInv s) = compare r s
-    compareR (RelInv _) (Rel    _) = GT
-    compareR (Rel    _) (RelInv _) = LT
-    compareR (Rel    _)  Univ      = GT
-    compareR (RelInv _)  Univ      = GT
-    compareR  Univ       Univ      = EQ
-    compareR  Univ       _         = LT
-    compareF f1         f2         = compare (unNNF f1) (unNNF f2)
-
 -- =============== Public constructors for formulas ================= --
 
-opaque :: Formula cmp f -> Formula cmp Opaque
+opaque :: Formula f -> Formula Opaque
 opaque = lift NNF.opaque
 
-top :: Formula cmp Top
+top :: Formula Top
 top = F NNF.Top
 
-prop :: PropSymbol cmp -> Formula cmp Prop
+prop :: PropSym -> Formula Prop
 prop = fromSymbol
 
-nom :: NomSymbol cmp -> Formula cmp Nom
+nom :: NomSym-> Formula Nom
 nom = fromSymbol
 
-var :: VarSymbol cmp -> Formula cmp SVar
+var :: VarSym -> Formula SVar
 var = fromSymbol
 
-at ::  NomSymbol cmp -> Formula cmp f -> Formula cmp (At Nom f)
+at ::  NomSym -> Formula f -> Formula (At Nom f)
 at i   = lift (NNF.At i)
 
-down :: VarSymbol cmp -> Formula cmp f -> Formula cmp (Down f)
+down :: VarSym -> Formula f -> Formula (Down f)
 down x = lift (NNF.Down x)
 
-diamond :: RelSymbol cmp -> Formula cmp f -> Formula cmp (Diam f)
+diamond :: RelSym -> Formula f -> Formula (Diam f)
 diamond r (F f) = F (NNF.Diam r f)
 
-box :: RelSymbol cmp -> Formula cmp f -> Formula cmp (Box f)
+box :: RelSym -> Formula f -> Formula (Box f)
 box r (F f) = F (NNF.Box r f)
 
 
 -- disjunctions and conjunctions are sorted to obtain a normal representation
 
-takeDisj :: IsOrdering cmp => [Formula cmp f] -> Formula cmp Disj
+takeDisj :: [Formula f] -> Formula Disj
 takeDisj f = F . NNF.Disj . sort $ map unF f
 
-takeConj :: IsOrdering cmp => [Formula cmp f] -> Formula cmp Conj
+takeConj :: [Formula f] -> Formula Conj
 takeConj f = F . NNF.Conj . sort $ map unF f
 
 
 -- =================== Terms (for orderings) =============== --
 
-data Symbols cmp = SymTop
-                 | SymNom  (NomSymbol cmp)
-                 | SymProp (PropSymbol cmp)
-                 | SymVar (VarSymbol cmp)
-                 | SymNeg
-                 | SymConj Int
-                 | SymDisj Int
-                 | SymAt
-                 | SymDown
-                 | SymRel  (RelSymbol cmp)
-                 | SymBox
-                 | SymDia
-                 deriving (Eq, Show)
+data Symbols = SymTop
+             | SymNom  NomSym
+             | SymProp PropSym
+             | SymVar  VarSym
+             | SymNeg
+             | SymConj Int
+             | SymDisj Int
+             | SymAt
+             | SymDown
+             | SymRel  RelSym
+             | SymBox
+             | SymDia
+               deriving (Eq, Show)
 
-instance TermStruct (Formula cmp f) (Symbols cmp) where
+instance TermStruct (Formula f) Symbols where
     asTerm (F f) = asTerm' f
 
-asTerm' :: NNF.Formula (NomSymbol  cmp)
-                       (PropSymbol cmp)
-                       (RelSymbol  cmp)
-                       (VarSymbol  cmp)
-                       f
-        -> Term (Symbols cmp)
+asTerm' :: NNF.Formula NomSym PropSym RelSym VarSym f -> Term Symbols
 asTerm'  NNF.Top        = Term SymTop      []
 asTerm' (NNF.Nom  i)    = Term (SymNom  i) []
 asTerm' (NNF.Prop p)    = Term (SymProp p) []
@@ -613,30 +484,102 @@ asTerm' (NNF.Diam r f)  = Term SymDia  [Term (SymRel r) [], asTerm' f]
 asTerm' (NNF.Opaque f)  = asTerm' f
 
 
+-- ================== Admissible ordering ============
+
+instance Ord (Formula f) where
+    compare f1 f2 = case compareWeight (unNNF f1) (unNNF f2) of
+                      EQ  -> (asLPOTerm f1) `lpo_5` (asLPOTerm f2)
+                      neq -> neq
+
+compareF :: Formula f -> Formula g -> Ordering
+compareF f g = compare (opaque f) (opaque g)
+
+-- observe that when turning @_aF to a term structure,
+-- the nominal (or var) must be the second argument
+asLPOTerm :: Formula f -> Term Symbols
+asLPOTerm = flipAts . asTerm
+
+flipAts :: Term Symbols -> Term Symbols
+flipAts (Term SymAt [i@(Term SymNom{} []), f]) = Term SymAt [flipAts f, i]
+flipAts (Term SymAt [x@(Term SymVar{} []), f]) = Term SymAt [flipAts f, x]
+flipAts t                                      = Term (sym t) $
+                                                     map flipAts (subT t)
+
+compareWeight :: F.Formula nom prop rel var
+              -> F.Formula nom prop rel var
+              -> Ordering
+compareWeight f1 f2 = compareSumFrom 0 (listOfWeights f1) 0 (listOfWeights f2)
+    where compareSumFrom n  []    m  []    = compare n m
+          compareSumFrom n  []    m (y:ys)
+                               | n < m     =  LT
+                               | otherwise = compareSumFrom   n   [] (m+y) ys
+          compareSumFrom n (x:xs) m  []
+                               | n > m     = GT
+                               | otherwise = compareSumFrom (n+x) xs   m   []
+          compareSumFrom n (x:xs) m (y:ys) = compareSumFrom (n+x) xs (m+y) ys
+
+listOfWeights :: F.Formula nom prop rel var -> [Int]
+listOfWeights (F.Prop  _)        = [3]
+listOfWeights (F.Top)            = [1]
+listOfWeights (F.Nom   _)        = [1]
+listOfWeights (F.SVar  _)        = [1]
+listOfWeights (F.Neg (F.Prop _)) = [4]
+listOfWeights (F.Neg  _)         = [2]
+listOfWeights (f1 F.:&: f2)      = 1:concat [listOfWeights f1, listOfWeights f2]
+listOfWeights (f1 F.:|: f2)      = 1:concat [listOfWeights f1, listOfWeights f2]
+listOfWeights (F.At _ f)         = 2:listOfWeights f
+listOfWeights (F.Atv _ f)        = 2:listOfWeights f
+listOfWeights (F.Down _ f)       = 2:listOfWeights f
+listOfWeights (F.Box  _ f)       = 2:listOfWeights f
+listOfWeights (F.Diam _ f)       = 2:listOfWeights f
+listOfWeights _                  = error "listOfWeights: unexpected symbol"
+
+instance Ord Symbols where
+    -- This is the precedence used in LPO:
+    -- @ > - > ^ > v > down > [] > Pi > <> > Rj > Xk > T > Nl
+    compare (SymConj n) (SymConj m) = compare n m
+    compare (SymDisj n) (SymDisj m) = compare n m
+    compare (SymProp p) (SymProp q) = compare p q
+    compare (SymRel  r) (SymRel  s) = compare r s
+    compare (SymVar  x) (SymVar  y) = compare x y
+    compare (SymNom  i)  (SymNom j) = compare i j
+    compare  s           t          = compare (toInt s) (toInt t)
+        where toInt :: Symbols -> Int
+              toInt SymAt     = 12
+              toInt SymNeg    = 11
+              toInt SymConj{} = 10
+              toInt SymDisj{} =  9
+              toInt SymDown   =  8
+              toInt SymBox    =  7
+              toInt SymProp{} =  6
+              toInt SymDia    =  5
+              toInt SymRel{}  =  4
+              toInt SymVar{}  =  3
+              toInt SymTop    =  2
+              toInt SymNom{}  =  1
+
+
 ---------------------------------------
 -- QuickCheck stuff                  --
 ---------------------------------------
 
-instance Arbitrary (NNF.Formula (NomSymbol  cmp)
-                                (PropSymbol cmp)
-                                (RelSymbol  cmp)
-                                (VarSymbol  cmp) f)
-      => Arbitrary (Formula cmp f) where
+instance Arbitrary (NNF.Formula NomSym PropSym RelSym VarSym f)
+      => Arbitrary (Formula f) where
     arbitrary = liftM F arbitrary
     --
     coarbitrary (F f) = coarbitrary f
 
 
-instance Arbitrary (RelSymbol cmp) where
+instance Arbitrary RelSym where
     arbitrary = oneof [liftM Rel    arbitrary,
                        liftM RelInv arbitrary,
                        return Univ]
-
+    --
     coarbitrary (Rel    r) = variant 0 . coarbitrary r
     coarbitrary (RelInv r) = variant 1 . coarbitrary r
     coarbitrary  Univ      = variant 3
 
-instance Arbitrary (NomSymbol cmp) where
+instance Arbitrary NomSym where
     arbitrary = sized arb
         where arb 0 = oneof [return NspyU, return Neval, liftM Ni arbitrary]
               arb n = oneof [return NspyU,
@@ -644,74 +587,110 @@ instance Arbitrary (NomSymbol cmp) where
                              liftM Ni arbitrary,
                              resize (n `div` 2) $ do
                                 a <- arbitrary
-                                let at_f = a :: AtFormula cmp
+                                let at_f = a :: AtFormula
                                 doCase at_f (defaultIs mkNomC) {
                                            -- this is to avoid toNom(@i<>j)
                                            atNom = \f -> mkNomC $ onSubf neg  f
                                            }
                             ]
+    --
     coarbitrary NspyU    = variant 0 . coarbitrary ()
     coarbitrary Neval    = variant 1 . coarbitrary ()
     coarbitrary (Ni i)   = variant 2 . coarbitrary i
     coarbitrary (Nc _ f) = variant 3 . coarbitrary (onSubf opaque f)
 
 
-mkNomC ::  forall cmp .
-           (forall f . Formula cmp (At Nom f)
-        -> Gen (NomSymbol cmp))
+mkNomC :: Formula (At Nom f) -> Gen NomSym
 mkNomC f = do r <- arbitrary
               return (toNom $ onSubf (diamond r) f)
 
 
-prop_read_VarSymbol :: VarSymbol HsOrd -> Bool
-prop_read_VarSymbol x = x == (read . show $ x)
+prop_read_VarSym :: VarSym -> Bool
+prop_read_VarSym x = x == (read . show $ x)
 
-prop_read_PropSymbol :: PropSymbol HsOrd -> Bool
-prop_read_PropSymbol p = p == (read . show $ p)
+prop_read_PropSym :: PropSym -> Bool
+prop_read_PropSym p = p == (read . show $ p)
 
-prop_read_RelSymbol :: RelSymbol HsOrd -> Bool
-prop_read_RelSymbol r = r == (read . show $ r)
+prop_read_RelSym :: RelSym -> Bool
+prop_read_RelSym r = r == (read . show $ r)
 
-prop_read_NomSymbol :: NomSymbol HsOrd -> Bool
-prop_read_NomSymbol i = i == (read . show $ i)
+prop_read_NomSym :: NomSym -> Bool
+prop_read_NomSym i = i == (read . show $ i)
 
-prop_read_Opaque :: Formula HsOrd Opaque -> Bool
+prop_read_Opaque :: Formula Opaque -> Bool
 prop_read_Opaque f = f == (read . show $ f)
 
-prop_read_AtNomOpaque :: Formula HsOrd (At Nom Opaque) -> Bool
+prop_read_AtNomOpaque :: Formula (At Nom Opaque) -> Bool
 prop_read_AtNomOpaque f = f == (read . show $ f)
 
 
-prop_ord_trichotomy_NomSymbol :: NomSymbol HsOrd -> NomSymbol HsOrd -> Bool
-prop_ord_trichotomy_NomSymbol = metap_trichotomy compare
+prop_ord_trichotomy_NomSym :: NomSym -> NomSym -> Bool
+prop_ord_trichotomy_NomSym = metap_trichotomy compare
 
-prop_ord_irreflexive_NomSymbol :: NomSymbol HsOrd ->  Bool
-prop_ord_irreflexive_NomSymbol = metap_irreflexive compare
+prop_ord_irreflexive_NomSym :: NomSym ->  Bool
+prop_ord_irreflexive_NomSym = metap_irreflexive compare
 
-prop_ord_antisymmetric_NomSymbol :: NomSymbol HsOrd -> NomSymbol HsOrd -> Bool
-prop_ord_antisymmetric_NomSymbol = metap_antisymmetric compare
+prop_ord_antisymmetric_NomSym :: NomSym -> NomSym -> Bool
+prop_ord_antisymmetric_NomSym = metap_antisymmetric compare
 
-prop_ord_transitive_NomSymbol :: NomSymbol HsOrd
-                              -> NomSymbol HsOrd
-                              -> NomSymbol HsOrd
-                              -> Property
-prop_ord_transitive_NomSymbol = metap_transitive compare
+prop_ord_transitive_NomSym :: NomSym -> NomSym -> NomSym -> Property
+prop_ord_transitive_NomSym = metap_transitive compare
 
-prop_ord_isTotalOrder_RelSymbol :: RelSymbol HsOrd
-                                -> RelSymbol HsOrd
-                                -> Property
-prop_ord_isTotalOrder_RelSymbol = isTotalOrder
+prop_ord_isTotalOrder_RelSym :: RelSym -> RelSym -> Property
+prop_ord_isTotalOrder_RelSym = isTotalOrder
 
-prop_ord_transitive_RelSymbol :: RelSymbol HsOrd
-                                -> RelSymbol HsOrd
-                                -> RelSymbol HsOrd
-                                -> Property
-prop_ord_transitive_RelSymbol = metap_transitive compare
+prop_ord_transitive_RelSym :: RelSym -> RelSym -> RelSym -> Property
+prop_ord_transitive_RelSym = metap_transitive compare
 
-prop_killNom_kills :: NomSymbol HsOrd
-                   -> NomSymbol HsOrd
-                   -> Formula HsOrd Opaque
-                   -> Bool
+prop_trichotomy_Opaque :: Formula Opaque -> Formula Opaque -> Bool
+prop_trichotomy_Opaque = metap_trichotomy compare
+
+prop_irreflexive_Opaque :: Formula Opaque -> Bool
+prop_irreflexive_Opaque = metap_irreflexive compare
+
+prop_antisymmetric_Opaque :: Formula Opaque -> Formula Opaque -> Bool
+prop_antisymmetric_Opaque = metap_antisymmetric compare
+
+prop_transitive_Opaque :: Formula Opaque
+                       -> Formula Opaque
+                       -> Formula Opaque
+                       -> Property
+prop_transitive_Opaque = metap_transitive compare
+
+prop_admOrd_A2 :: AtFormula -> Bool
+prop_admOrd_A2 =
+    flip doCase (defaultIs $ \f -> compareF (subf f) (label f) == GT){
+                   atNom = const True
+                }
+
+prop_admOrd_A3 :: AtFormula -> AtFormula -> Bool
+prop_admOrd_A3 f1 f2 = case compareF (subf f1) (subf f2) of
+                        EQ  -> True
+                        neq -> neq == compareF f1 f2
+
+prop_admOrd_A4 :: Formula (Diam Nom) -> Property
+prop_admOrd_A4 dn = forAll containing_box_nom $ \f -> compareF f dn == GT
+    where containing_box_nom :: Gen (Formula  Opaque)
+          containing_box_nom = try_size (100 :: Int)
+          --
+          try_size t = do f <- arbitrary
+                          if contains_box_nom (unNNF f)
+                            then return f
+                            else if (t == 0)
+                                  then sized $ \s -> resize (s+1) (try_size 100)
+                                  else try_size (t-1)
+          --
+          contains_box_nom (F.Box _ (F.Nom _)) = True
+          contains_box_nom other               = F.composeFold False
+                                                               (||)
+                                                               contains_box_nom
+                                                               other
+
+prop_admOrd_A5 :: Formula (Box Nom) -> Formula (Diam Nom) -> Bool
+prop_admOrd_A5 f1 f2 = compareF f1 f2 == GT
+
+
+prop_killNom_kills :: NomSym -> NomSym -> Formula Opaque -> Bool
 prop_killNom_kills i j f =  (not $ i `Set.member` noms_f)
                              || (j `Set.member` noms_f'
                                  && (i `Set.member` noms_j
@@ -722,19 +701,28 @@ prop_killNom_kills i j f =  (not $ i `Set.member` noms_f)
 
 unit_tests :: UnitTest
 unit_tests = [
-    ("read/show - PropSymbol",        runTest prop_read_PropSymbol),
-    ("read/show - NomSymbol",         runTest prop_read_NomSymbol),
-    ("read/show - RelSymbol",         runTest prop_read_RelSymbol),
-    ("read/show - VarSymbol",         runTest prop_read_VarSymbol),
+    ("read/show - PropSymbol",        runTest prop_read_PropSym),
+    ("read/show - NomSymbol",         runTest prop_read_NomSym),
+    ("read/show - RelSymbol",         runTest prop_read_RelSym),
+    ("read/show - VarSymbol",         runTest prop_read_VarSym),
     ("read/show - F Opaque",          runTest prop_read_Opaque),
     ("read/show - F (At Nom Opaque)", runTest prop_read_AtNomOpaque),
     --
-    ("ord trichotomy    - NomSymbol", runTest prop_ord_trichotomy_NomSymbol),
-    ("ord irreflexive   - NomSymbol", runTest prop_ord_irreflexive_NomSymbol),
-    ("ord antisymmetric - NomSymbol", runTest prop_ord_antisymmetric_NomSymbol),
-    ("ord transitive    - NomSymbol", runTest prop_ord_transitive_NomSymbol),
-    ("total order - RelSymbol",       runTest prop_ord_isTotalOrder_RelSymbol),
-    ("transitive  - RelSymbol",       runTest prop_ord_transitive_RelSymbol),
+    ("ord trichotomy    - NomSymbol", runTest prop_ord_trichotomy_NomSym),
+    ("ord irreflexive   - NomSymbol", runTest prop_ord_irreflexive_NomSym),
+    ("ord antisymmetric - NomSymbol", runTest prop_ord_antisymmetric_NomSym),
+    ("ord transitive    - NomSymbol", runTest prop_ord_transitive_NomSym),
+    ("total order - RelSymbol",       runTest prop_ord_isTotalOrder_RelSym),
+    ("transitive  - RelSymbol",       runTest prop_ord_transitive_RelSym),
+    --
+    ("trichotomy - Formula",          runTest prop_trichotomy_Opaque),
+    ("irreflexive - Formula",         runTest prop_irreflexive_Opaque),
+    ("antisymmetric - Formula",       runTest prop_antisymmetric_Opaque),
+    ("transitive - Formula",          runTest prop_transitive_Opaque),
+    ("adm ord A2",                    runTest prop_admOrd_A2),
+    ("adm ord A3",                    runTest prop_admOrd_A3),
+    ("adm ord A4",                    runTest prop_admOrd_A4),
+    ("adm ord A5",                    runTest prop_admOrd_A5),
     --
     ("killNom removes in to_nom",     runTest prop_killNom_kills)
   ]

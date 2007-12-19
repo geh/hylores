@@ -3,7 +3,7 @@ module HyLoRes.Core.Worker(
     Worker, WorkerId,
 
     WorkerChans(..), MsgsToMain, MsgsToDispatcher, MsgsFromDispatcher,
-   
+
     MsgData(..),
 
     MsgToData(..),
@@ -31,10 +31,11 @@ import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause  ( FullClause )
 import HyLoRes.Clause.SelFunction ( SelFunc )
 
-import HyLoRes.Formula   ( IsOrdering, At, Nom, Opaque )
+import HyLoRes.Formula   ( At, Nom, Opaque )
 import HyLoRes.ModelGen  ( HerbrandModel )
-import HyLoRes.ClauseSet ( CSRecord, initialClauseSetFor )
-import HyLoRes.ClauseSet.InUse  (InUseClauseSet, allClauses)  
+
+import HyLoRes.ClauseSet       ( CSRecord, initialClauseSetFor )
+import HyLoRes.ClauseSet.InUse (InUseClauseSet, allClauses)
 
 import HyLoRes.Config ( Params (..) )
 
@@ -44,65 +45,65 @@ import HyLoRes.Statistics ( StatisticsT, runStatisticsT,
                             MonadStatistics, StatsValues )
 
 
-type MsgsToMain             = Chan Result
-type MsgsFromDispatcher cmp = Chan (MsgData cmp)
-type MsgsToDispatcher   cmp = Chan (MsgToData cmp)
+type MsgsToMain         = Chan Result
+type MsgsFromDispatcher = Chan MsgData
+type MsgsToDispatcher   = Chan MsgToData
 
 type CycleCount = Int -- Used for picking the oldest clause as given
 
 type WorkerId   = Int
 
-data MsgData cmp = CLAUSES ([FullClause cmp (At Nom Opaque)]) | GET_INUSE
+data MsgData = GET_INUSE
+             | CLAUSES [FullClause (At Nom Opaque)]
 
-data MsgToData cmp = NEW (Int, [BasicClause cmp])| INUSE ([FullClause cmp (At Nom Opaque)])
+data MsgToData = NEW Int [BasicClause]
+               | INUSE [FullClause (At Nom Opaque)]
 
 data Result = SAT HerbrandModel | UNSAT | TIMEOUT
 
-data WorkerChans cmp = WC {toMain             :: MsgsToMain,
-                           fromDispatcher     :: MsgsFromDispatcher cmp,
-                           toDispatcher       :: MsgsToDispatcher cmp}
+data WorkerChans = WC {toMain             :: MsgsToMain,
+                       fromDispatcher     :: MsgsFromDispatcher,
+                       toDispatcher       :: MsgsToDispatcher}
 
-newtype Worker cmp a = WR {unWR :: ReaderT Params             (
-                                   ReaderT (WorkerChans cmp ) (
-                                   ReaderT WorkerId           (
-                                   LoggerT                    (
-                                   StatisticsT                (
-                                   StateT  CycleCount         (
-                                   StateT (CSRecord cmp)
-                                   IO)))))) a}
+newtype Worker a = WR {unWR :: ReaderT Params      (
+                               ReaderT WorkerChans (
+                               ReaderT WorkerId    (
+                               LoggerT             (
+                               StatisticsT         (
+                               StateT CycleCount   (
+                               StateT CSRecord
+                               IO)))))) a}
                          deriving (Functor, Monad, MonadIO,
                                    MonadStatistics, MonadLogger)
 
-readFromDispatcher :: IsOrdering cmp
-                   => Bool
-                   -> Worker cmp (MsgData cmp)
+readFromDispatcher :: Bool -> Worker MsgData
 readFromDispatcher block =
     do chans     <- channels
        emptyChan <- liftIO $ isEmptyChan (fromDispatcher chans)
        if (block || not emptyChan)
-           then do msgData <- liftIO $ readChan (fromDispatcher chans)
-                   return msgData
-           else return (CLAUSES ([]))
+           then liftIO $ readChan (fromDispatcher chans)
+           else return $ CLAUSES []
 
-sendToDispatcher :: IsOrdering cmp => Int -> [BasicClause cmp] -> Worker cmp ()
-sendToDispatcher processed new = do chans <- channels
-                                    liftIO $ writeChan (toDispatcher chans) (NEW (processed, new))
+sendToDispatcher :: Int -> [BasicClause] -> Worker ()
+sendToDispatcher processed new =
+    do chans <- channels
+       liftIO $ writeChan (toDispatcher chans) (NEW processed new)
 
-sendInUseToDispatcher :: IsOrdering cmp => InUseClauseSet cmp -> Worker cmp ()
-sendInUseToDispatcher inUse = do chans <- channels
-                                 liftIO $ writeChan (toDispatcher chans) (INUSE (allClauses inUse))
+sendInUseToDispatcher :: InUseClauseSet -> Worker ()
+sendInUseToDispatcher inUse =
+    do chans <- channels
+       liftIO $ writeChan (toDispatcher chans) (INUSE (allClauses inUse))
 
-sendToMain :: Result -> Worker cmp ()
+sendToMain :: Result -> Worker ()
 sendToMain result = do chans <- channels
                        liftIO $ writeChan (toMain chans) result
 
-runWorker :: IsOrdering cmp
-          => Params
-          -> WorkerChans cmp
+runWorker :: Params
+          -> WorkerChans
           -> WorkerId
-          -> SelFunc cmp
+          -> SelFunc
           -> StatsValues
-          -> Worker cmp a
+          -> Worker a
           -> IO a
 runWorker p wc wId sf s =  evalClauseSetT
                         . (`evalStateT` 0)
@@ -116,29 +117,29 @@ runWorker p wc wId sf s =  evalClauseSetT
           logPref        = concat ["[", show wId, "]: "]
 
 
-liftClauseSet :: StateT (CSRecord cmp) IO a  -> Worker cmp a
+liftClauseSet :: StateT CSRecord IO a  -> Worker a
 liftClauseSet = WR . lift . lift . lift . lift . lift . lift
 
 
-cycleCount :: Worker cmp CycleCount
+cycleCount :: Worker CycleCount
 cycleCount = WR  (lift . lift . lift . lift . lift $ get)
 
-incCycleCount :: Worker cmp ()
+incCycleCount :: Worker ()
 incCycleCount = WR (lift . lift . lift . lift . lift $ modify (1 +))
 
 
-params :: Worker cmp Params
+params :: Worker Params
 params = WR ask
 
-param :: (Params -> a) -> Worker cmp a
+param :: (Params -> a) -> Worker a
 param f = f `liftM` params
 
 
-channels :: Worker cmp (WorkerChans cmp)
+channels :: Worker WorkerChans
 channels = WR (lift ask)
 
-channel :: (WorkerChans cmp -> a) -> Worker cmp a
+channel :: (WorkerChans -> a) -> Worker a
 channel f = f `liftM` channels
 
-workerId :: Worker cmp WorkerId
+workerId :: Worker WorkerId
 workerId = WR $ (lift . lift) ask

@@ -42,8 +42,7 @@ where
 import Data.List( find, sortBy )
 import Data.Maybe( listToMaybe )
 
-import HyLoRes.Formula( IsOrdering,
-                        level, symbol, label, subf,
+import HyLoRes.Formula( level, symbol, label, subf,
                         doCase, defaultIs, AtFormulaCases(..) )
 
 import HyLoRes.Formula.NF ( AtFormulaNF, fromNF )
@@ -52,9 +51,9 @@ import HyLoRes.Formula.NF ( AtFormulaNF, fromNF )
 A selection function must pick a formula from a list of
 (ascending), eligible, at-formulas
 -}
-type SelFunc cmp = [AtFormulaNF cmp] -> Maybe (AtFormulaNF cmp)
+type SelFunc = [AtFormulaNF] -> Maybe AtFormulaNF
 
-isSelectable :: AtFormulaNF cmp -> Bool
+isSelectable :: AtFormulaNF -> Bool
 isSelectable f = doCase (fromNF f) (defaultIs (const False)){
                                    atNegNom  = const True,
                                    atNegProp = const True,
@@ -65,10 +64,10 @@ isSelectable f = doCase (fromNF f) (defaultIs (const False)){
                                    atDownF   = const True}
 
 
-nil :: SelFunc cmp
+nil :: SelFunc
 nil = const Nothing
 
-firstMatch :: (AtFormulaNF cmp -> Bool) -> SelFunc cmp
+firstMatch :: (AtFormulaNF -> Bool) -> SelFunc
 firstMatch = find
 
 
@@ -82,7 +81,7 @@ type SelFuncString = String
   returns a function that returns true whenever any of the
   functions in l return true
 -}
-makeClass :: [ (AtFormulaNF cmp -> Bool) ] -> AtFormulaNF cmp -> Bool
+makeClass :: [ (AtFormulaNF -> Bool) ] -> AtFormulaNF -> Bool
 makeClass l f = any ($ f) l
 
 {- Given:
@@ -95,7 +94,7 @@ makeClass l f = any ($ f) l
   1. f is the smallest formula that satisfies the n-th function of l
   2. no formula in c satisfies the m-th function of l, for m < n
 -}
-minInClass:: [ AtFormulaNF cmp -> Bool ] -> SelFunc cmp
+minInClass:: [ AtFormulaNF -> Bool ] -> SelFunc
 minInClass l fs = listToMaybe [f | p <- l, f <- fs, p f]
 
 
@@ -110,7 +109,7 @@ minInClass l fs = listToMaybe [f | p <- l, f <- fs, p f]
      prefix is closest to 0) that satisfies the n-th function of l
   2. no formula in c satisfies the m-th function of l, for m < n
 -}
-minLevelInClass:: IsOrdering cmp => [ AtFormulaNF cmp -> Bool ] -> SelFunc cmp
+minLevelInClass:: [ AtFormulaNF -> Bool ] -> SelFunc
 minLevelInClass l fs = listToMaybe $ sortBy minLevelFirst [f | p <- l,
                                                                f <- fs,
                                                                p f]
@@ -126,13 +125,11 @@ minLevelInClass l fs = listToMaybe $ sortBy minLevelFirst [f | p <- l,
 
   returns an appropiate selection function.
 -}
-fromSelFuncString :: IsOrdering cmp => SelFuncString -> SelFunc cmp
+fromSelFuncString :: SelFuncString -> SelFunc
 fromSelFuncString ('L':xs) = buildUsing minLevelInClass xs
 fromSelFuncString  xs      = buildUsing minInClass      xs
 
-buildUsing :: ([ AtFormulaNF cmp -> Bool ] -> SelFunc cmp)
-           -> SelFuncString
-           -> SelFunc cmp
+buildUsing :: ([AtFormulaNF -> Bool] -> SelFunc) -> SelFuncString -> SelFunc
 buildUsing mkFun = mkFun . map (\f -> f . fromNF) . map c2f
     where c2f 'n' f = doCase f (defaultIs (const False)){atNegNom  = const True,
                                                          atNegProp = const True}

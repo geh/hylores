@@ -20,68 +20,51 @@ import qualified HyLo.Signature.Simple as S
 
 import HyLo.Test ( UnitTest, runTest )
 
-import HyLoRes.Formula ( IsOrdering,
-                         NomSymbol, inputNom, nomId, evalPoint, spyU,
-                         PropSymbol(..),
-                         RelSymbol(..),
-                         VarSymbol(..) )
+import HyLoRes.Formula ( NomSym, inputNom, nomId, evalPoint, spyU,
+                         PropSym(..), RelSym(..), VarSym(..) )
 
 fromSimpleSig :: F.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar
-              -> F.Formula (NomSymbol  cmp)
-                           (PropSymbol cmp)
-                           (RelSymbol  cmp)
-                           (VarSymbol  cmp)
+              -> F.Formula NomSym PropSym RelSym VarSym
 fromSimpleSig = F.mapSig toHyLoResNom toHyLoResProp toHyLoResRel toHyLoResVar
 
-toSimpleSig :: F.Formula (NomSymbol  cmp)
-                         (PropSymbol cmp)
-                         (RelSymbol  cmp)
-                         (VarSymbol  cmp)
+toSimpleSig :: F.Formula NomSym PropSym RelSym VarSym
             -> F.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar
 toSimpleSig = F.mapSig fromHyLoResNom
                        fromHyLoResProp
                        fromHyLoResRel
                        fromHyLoResVar
 
-
-toHyLoResNom :: S.NomSymbol -> NomSymbol cmp
+toHyLoResNom :: S.NomSymbol -> NomSym
 toHyLoResNom  (S.NomSymbol i) = inputNom (fromIntegral i)
 
-fromHyLoResNom :: NomSymbol cmp -> S.NomSymbol
+fromHyLoResNom :: NomSym -> S.NomSymbol
 fromHyLoResNom i = maybe (error "fromHyLoResNom: non-input nom")
                          (S.NomSymbol . fromIntegral)
                          (nomId i)
 
-toHyLoResProp :: S.PropSymbol -> PropSymbol cmp
+toHyLoResProp :: S.PropSymbol -> PropSym
 toHyLoResProp (S.PropSymbol p) = Prop p
 
-fromHyLoResProp :: PropSymbol cmp -> S.PropSymbol
+fromHyLoResProp :: PropSym -> S.PropSymbol
 fromHyLoResProp (Prop p) = S.PropSymbol p
 
-toHyLoResRel :: S.RelSymbol -> RelSymbol cmp
+toHyLoResRel :: S.RelSymbol -> RelSym
 toHyLoResRel  (   S.RelSymbol r) = Rel r
 toHyLoResRel  (S.InvRelSymbol r) = RelInv r
 
-fromHyLoResRel :: RelSymbol cmp -> S.RelSymbol
+fromHyLoResRel :: RelSym -> S.RelSymbol
 fromHyLoResRel  (Rel    r) = S.RelSymbol    r
 fromHyLoResRel  (RelInv r) = S.InvRelSymbol r
 fromHyLoResRel   Univ      = error "fromHyLoResRel: universal mod"
 
-toHyLoResVar :: S.StateVar -> VarSymbol cmp
+toHyLoResVar :: S.StateVar -> VarSym
 toHyLoResVar  (S.StateVar x) = Var x
 
-fromHyLoResVar :: VarSymbol cmp -> S.StateVar
+fromHyLoResVar :: VarSym -> S.StateVar
 fromHyLoResVar (Var x) = S.StateVar x
 
-embedUnivMod :: IsOrdering cmp
-             => [F.Formula (NomSymbol  cmp)
-                           (PropSymbol cmp)
-                           (RelSymbol  cmp)
-                           (VarSymbol  cmp)]
-             -> [F.Formula (NomSymbol  cmp)
-                           (PropSymbol cmp)
-                           (RelSymbol  cmp)
-                           (VarSymbol  cmp)]
+embedUnivMod :: [F.Formula NomSym PropSym RelSym VarSym]
+             -> [F.Formula NomSym PropSym RelSym VarSym]
 embedUnivMod fs = case runState (mapM embed fs) (Set.empty,Set.empty,False) of
                     (  _, ( _, _, False)) -> fs
                     (fs', (ns,rs, True))  -> concat [fs',

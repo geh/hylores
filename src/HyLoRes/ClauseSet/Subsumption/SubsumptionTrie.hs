@@ -31,14 +31,15 @@ module HyLoRes.ClauseSet.Subsumption.SubsumptionTrie(
 
 where
 
-import Control.Monad(liftM, liftM2)
-import Data.List(sort, nub)
+import Control.Monad ( liftM, liftM2 )
+
+import Data.List ( sort, nub )
 
 import Test.QuickCheck ( Arbitrary(..), Property, classify )
 import HyLo.Test       ( UnitTest, runTest )
 
-import HyLoRes.Formula.Rep ( IFormula )
-import HyLoRes.Clause.FullClause( FullClause, toIFormulaList )
+import HyLoRes.Formula.Rep       ( IFormula )
+import HyLoRes.Clause.FullClause ( FullClause, toIFormulaList )
 
 data SubsumptionTrie = Nil
                      | Node{val   :: !IFormula,
@@ -57,37 +58,51 @@ instance Show SubsumptionTrie where
 empty :: SubsumptionTrie
 empty = Nil
 
-add :: FullClause cmp f -> SubsumptionTrie -> SubsumptionTrie
+add :: FullClause f -> SubsumptionTrie -> SubsumptionTrie
 add = addSortedList . asSortedList
 
-asSortedList :: FullClause cmp f -> [IFormula]
+asSortedList :: FullClause f -> [IFormula]
 asSortedList = sort . toIFormulaList
 
 addSortedList :: [IFormula] -> SubsumptionTrie -> SubsumptionTrie
-addSortedList []       _   = Nil -- the empty clause subsumes all! (possible trie prunning)
+addSortedList []       _   = Nil -- the empty clause subsumes all!
+                                 -- (possible trie prunning)
 addSortedList l        Nil = foldr (\i st -> Node i Nil Nil st) Nil l
 addSortedList l@(x:xs) st  = case compare x (val st) of
                                EQ -> if isNil (next st)
-                                       then st  -- subsumed by the current clause
-                                       else st{next  = addSortedList xs (next  st)}
+                                      then st  -- subsumed by current clause
+                                      else st{next = addSortedList xs (next st)}
                                LT -> st{left  = addSortedList l  (left  st)}
                                GT -> st{right = addSortedList l  (right st)}
 
-subsumes :: SubsumptionTrie -> FullClause cmp f -> Bool
+subsumes :: SubsumptionTrie -> FullClause f -> Bool
 subsumes st  = subsumesSL st . asSortedList
 
 subsumesSL :: SubsumptionTrie -> [IFormula] -> Bool
 subsumesSL Nil  _       = False     -- the empty set of clauses subsumes nothing
 subsumesSL _    []      = False
 subsumesSL st  l@(x:xs) = case compare x (val st) of
-                            EQ -> isNil (next st)          || -- end of branch, subsumed! or
-                                  subsumesSL (next  st) xs || -- subsumer contains x or
-                                  subsumesSL (right st) xs    -- subsumer does not contains x
-                                                              --
-                            LT -> subsumesSL (nodeFor x $ left  st) l || -- subsumer contains x, or
-                                  subsumesSL st xs                       -- subsumer does not contains x
-                                                                         --
-                            GT -> subsumesSL (right st) l -- nothing to do here, moving right
+                            EQ -> or [
+                                   isNil (next st),
+                                       -- end of branch, subsumed! or
+
+                                    subsumesSL (next  st) xs,
+                                       -- subsumer contains x or
+
+                                    subsumesSL (right st) xs
+                                       -- subsumer does not contains x
+                                  ]
+                            --
+                            LT -> or [
+                                    subsumesSL (nodeFor x $ left  st) l,
+                                       -- subsumer contains x, or
+
+                                    subsumesSL st xs
+                                       -- subsumer does not contains x
+                                  ]
+                            --
+                            GT -> subsumesSL (right st) l
+                                       -- nothing to do here, moving right
 
 isNil :: SubsumptionTrie -> Bool
 isNil Nil = True
@@ -117,7 +132,8 @@ prop_containedClausesAreSubsumed ifls = all (subsumesSL st) xs
           st = foldr addSortedList Nil xs
 
 prop_subsumesIffSubclause :: [IFormulaList] -> IFormulaList -> Property
-prop_subsumesIffSubclause ifls ifl = classify isSub "subsumed" $ isSub == (subsumesSL st (unIFL ifl))
+prop_subsumesIffSubclause ifls ifl = classify isSub "subsumed" $
+                                         isSub == (subsumesSL st (unIFL ifl))
     where xs    = map unIFL ifls
           st    = foldr addSortedList Nil xs
           isSub = any (`isSubListOrd` ifl) ifls
@@ -125,10 +141,11 @@ prop_subsumesIffSubclause ifls ifl = classify isSub "subsumed" $ isSub == (subsu
 isSubListOrd :: IFormulaList -> IFormulaList -> Bool
 isSubListOrd (IFL [])      _           = True
 isSubListOrd (IFL _)      (IFL  [])    = False
-isSubListOrd (IFL (x:xs)) (IFL (y:ys)) = case compare x y of
-                                           EQ -> isSubListOrd (IFL xs) (IFL ys)
-                                           LT -> False
-                                           GT -> isSubListOrd (IFL (x:xs)) (IFL ys)
+isSubListOrd (IFL (x:xs)) (IFL (y:ys)) =
+    case compare x y of
+      EQ -> isSubListOrd (IFL xs) (IFL ys)
+      LT -> False
+      GT -> isSubListOrd (IFL (x:xs)) (IFL ys)
 
 unit_tests :: UnitTest
 unit_tests = [
