@@ -15,15 +15,16 @@ import qualified HyLoRes.ClauseSet.Subsumption.SubsumptionTrie as ST
 
 import HyLoRes.Statistics ( StatsValues )
 
-import HyLoRes.Core.Worker     ( MsgsToMain, WorkerChans(..), Result(..),
-                                 runWorker )
-import qualified HyLoRes.Core.Worker as WK
+import HyLoRes.Core.Worker.Base ( Result(..) )
 
-import HyLoRes.Core.Dispatcher ( DispatcherChans (..), runDispatcher )
+import HyLoRes.Core.SMP.Base       ( ChWorkerToMain )
+import HyLoRes.Core.SMP.Worker     ( WorkerChans(..), runWorker )
+import HyLoRes.Core.SMP.Dispatcher ( DispatcherChans (..), runDispatcher )
+import HyLoRes.Core.SMP.Subsumer   ( Channels (..), runSubsumer )
 
-import HyLoRes.Core.Subsumer   ( Channels (..), runSubsumer )
+import qualified HyLoRes.Core.SMP.Worker   as WK
+import qualified HyLoRes.Core.SMP.Subsumer as SS
 
-import qualified HyLoRes.Core.Subsumer as SS
 import HyLoRes.Core.GivenClauseAlg ( solve )
 
 import HyLoRes.Config               ( Params(..))
@@ -55,11 +56,13 @@ connectParts :: Int
              -> [BasicClause]
              -> Params
              -> IO StatsValues
-             -> IO ([(ThreadId,StatsValues)], ThreadId, ThreadId, MsgsToMain)
+             -> IO ([(ThreadId,StatsValues)],ThreadId,ThreadId,ChWorkerToMain)
 connectParts n sf input_clauses p build_stats =
     do chanToMain <- newChan
        --
-       d2w <- listArray (0, n-1) `liftM` sequence [newChan | _ <- [1..n]]
+       let maxWId = fromIntegral (n - 1)
+       --
+       d2w <- listArray (0, maxWId) `liftM` sequence [newChan | _ <- [1..n]]
        w2d <- newChan
        d2s <- newChan
        s2d <- newChan

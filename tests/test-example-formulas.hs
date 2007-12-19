@@ -15,7 +15,7 @@ import HyLo.Model
 import HyLo.Model.Herbrand
 import HyLo.InputFile
 
-import HyLoRes.Core.Worker ( Result(..) )
+import HyLoRes.Core.Worker.Base ( Result(..) )
 
 import HyLoRes.FrontEnd.CommandLine
 import qualified HyLoRes.Main as HyLoRes

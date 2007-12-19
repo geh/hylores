@@ -16,7 +16,7 @@ import Paths_hylores ( version )
 
 import HyLoRes.FrontEnd.CommandLine ( getCmdLineParams, showHelp, usage )
 import HyLoRes.Main                 ( runWithParams )
-import HyLoRes.Core.Worker          ( Result(SAT, UNSAT, TIMEOUT) )
+import HyLoRes.Core.Worker.Base     ( Result(SAT, UNSAT, TIMEOUT) )
 
 main :: IO ()
 main = do r <- runCmdLineVersion

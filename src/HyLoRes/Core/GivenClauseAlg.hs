@@ -63,11 +63,13 @@ import qualified HyLoRes.Statistics as Stats
 import HyLo.Util    ( sequenceUntil )
 import HyLoRes.Util ( atLeastOne    )
 
+import HyLoRes.Core.Worker.Base ( Result(..) )
 import HyLoRes.Core.Worker ( Worker, liftClauseSet,
                             cycleCount, incCycleCount,
-                            param, Result (..), readFromDispatcher,
-                            sendToDispatcher, sendToMain, MsgData (..),
-                            sendInUseToDispatcher )
+                            param, readFromDispatcher,
+                            sendToDispatcher, sendToMain,
+                            sendInUseToDispatcher,
+                            MsgDispatcherToWorker(..) )
 
 import HyLoRes.Config ( actHybr, actModal )
 
@@ -318,10 +320,10 @@ solve =
          do block <- liftClauseSet CS.nothingInClauses
             msgData <- readFromDispatcher block
             case msgData of
-                (GET_INUSE)          ->
+                GET_INUSE          ->
                     do inUse <- liftClauseSet $ CS.getInUse
                        sendInUseToDispatcher inUse
-                (CLAUSES newClauses) ->
+                D2W_CLAUSES newClauses ->
                     do liftClauseSet $ CS.addAllToClauses (newClauses)
                        oldSize <- liftClauseSet CS.getClausesSize
                        log L_Comm $ concat ["Old Size : ", show oldSize]

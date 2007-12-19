@@ -1,12 +1,4 @@
-module HyLoRes.Core.Subsumer (
-
-    Channels(..),
-
-    runSubsumer,
-
-    MsgsFromDispatcher, MsgsToDispatcher, FromDispatcherData (..)
-
-)
+module HyLoRes.Core.SMP.Subsumer ( Channels(..), runSubsumer )
 
 where
 
@@ -16,29 +8,27 @@ import Control.Concurrent
 import Control.Monad.State
 import Control.Monad.Reader
 import Control.Concurrent.Chan
+
 import HyLoRes.Logger ( LoggerT, runLoggerT, LoggerCfg(..),
                         log, LoggerEvent(..) )
 
 import HyLoRes.ClauseSet.Subsumption.SubsumptionTrie ( SubsumptionTrie )
 import qualified HyLoRes.ClauseSet.Subsumption.SubsumptionTrie as ST
 
-import HyLoRes.Clause.FullClause  ( FullClause )
+import HyLoRes.Core.SMP.Base ( ChSubsumerToDispatcher, ChDispatcherToSubsumer,
+                               MsgDispatcherToSubsumer(..) )
 
-import HyLoRes.Formula ( At, Nom, Opaque )
+import HyLoRes.Clause.FullClause ( FullClause )
+import HyLoRes.Formula           ( At, Nom, Opaque )
 
 
-type MsgsFromDispatcher   = Chan FromDispatcherData
-type MsgsToDispatcher     = Chan [FullClause (At Nom Opaque)]
-type MsgFromSubsumerChild = Chan SubsumptionResult
+type ChChildToSubsumer = Chan SubsumptionResult
 
 data SubsumptionResult = SUBSUMED
                        | CLAUSE (FullClause (At Nom Opaque))
 
-data FromDispatcherData = STOP
-                        | CLAUSES [FullClause (At Nom Opaque)]
-
-data Channels = CH{fromDispatcher :: MsgsFromDispatcher,
-                   toDispatcher   :: MsgsToDispatcher}
+data Channels = CH{fromDispatcher :: ChDispatcherToSubsumer,
+                   toDispatcher   :: ChSubsumerToDispatcher}
 
 
 data SData = SD{ checked  :: [FullClause (At Nom Opaque)] }
@@ -49,7 +39,7 @@ type Subsumer = ReaderT Channels       (
                 StateT SData
                 IO)))
 
-type SubsumerChild = ReaderT MsgFromSubsumerChild (StateT SubsumptionTrie IO)
+type SubsumerChild = ReaderT ChChildToSubsumer (StateT SubsumptionTrie IO)
 
 emptySD :: SData
 emptySD = SD{checked = []}
@@ -60,7 +50,7 @@ runSubsumer chs lc tr =  (`evalStateT` emptySD)
                          . (`runLoggerT` ("[S]: ", lc))
                          . (`runReaderT` chs) $ subsumerLoop
 
-runSubsumerChild :: MsgFromSubsumerChild
+runSubsumerChild :: ChChildToSubsumer
                  -> SubsumptionTrie
                  -> FullClause (At Nom Opaque)
                  -> IO ()
@@ -80,8 +70,8 @@ subsumerLoop =
   do chans <- channels
      m <- liftIO $ readChan (fromDispatcher chans)
      case m of
-       STOP        -> return ()
-       CLAUSES cls ->
+       STOP            -> return ()
+       D2S_CLAUSES cls ->
          do let toCheck = length cls
             log L_Comm $ concat ["Clauses from Dispatcher: ", show toCheck]
             let (_,notSubsumed) = execState (mapM_ checkLocalSubsumption cls)

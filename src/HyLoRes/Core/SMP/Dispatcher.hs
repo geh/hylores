@@ -1,5 +1,5 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
-module HyLoRes.Core.Dispatcher( DispatcherChans(..), runDispatcher)
+module HyLoRes.Core.SMP.Dispatcher( DispatcherChans(..), runDispatcher)
 
 where
 
@@ -10,9 +10,12 @@ import Control.Monad.Reader
 
 import Control.Concurrent.Chan
 
+import Control.Applicative ( (<$>) )
+
 import qualified Data.Map as Map
+
 import Data.Array ( Array, (!), bounds, rangeSize )
-import Data.List(foldl', sortBy)
+import Data.List  (foldl', sortBy)
 
 import HyLoRes.Clause             ( toAscFormulaList , size)
 import HyLoRes.Clause.BasicClause ( BasicClause, mergeAllDiamonds)
@@ -31,28 +34,29 @@ import qualified HyLoRes.Formula.Rep as FR
 
 import HyLoRes.Util.Classify ( classifyListBy )
 
-import HyLoRes.Core.Worker ( WorkerId )
-import qualified HyLoRes.Core.Worker as Worker
-import qualified HyLoRes.Core.Subsumer as Subsumer
+import HyLoRes.Core.Worker.Base ( Result (..) )
+
+import HyLoRes.Core.SMP.Base ( WorkerId,
+                               ChDispatcherToMain,
+                               ChWorkerToDispatcher,   ChDispatcherToWorker,
+                               ChSubsumerToDispatcher, ChDispatcherToSubsumer,
+                               MsgDispatcherToWorker(..),
+                               MsgDispatcherToSubsumer(..),
+                               MsgWorkerToDispatcher(..) )
 
 import HyLoRes.Logger ( MonadLogger, LoggerT, runLoggerT, LoggerCfg,
                         log, LoggerEvent(..) )
 
 import HyLoRes.ModelGen ( buildHerbrandModel )
 
-type MsgsToMain       = Chan Worker.Result
-type MsgsToWorker     = Worker.MsgsFromDispatcher
-type MsgsFromWorker   = Worker.MsgsToDispatcher
-type WorkerCount      = Int
-type MsgsToSubsumer   = Subsumer.MsgsFromDispatcher
-type MsgsFromSubsumer = Subsumer.MsgsToDispatcher
 
+type WorkerCount = Int
 
-data DispatcherChans = DC{dtoMain            :: MsgsToMain,
-                          toWorkers          :: Array WorkerId MsgsToWorker,
-                          fromWorkers        :: MsgsFromWorker,
-                          toSubsumer         :: MsgsToSubsumer,
-                          fromSubsumer       :: MsgsFromSubsumer}
+data DispatcherChans = DC{dtoMain      :: ChDispatcherToMain,
+                          toWorkers    :: Array WorkerId ChDispatcherToWorker,
+                          fromWorkers  :: ChWorkerToDispatcher,
+                          toSubsumer   :: ChDispatcherToSubsumer,
+                          fromSubsumer :: ChSubsumerToDispatcher}
 
 newtype Dispatcher a = D{unD :: ReaderT DispatcherChans (
                                 ReaderT WorkerCount     (
@@ -90,7 +94,7 @@ dispatcherLoop sf  init_cls =
        sendStopToWorkers
        inuse <- getInUseFromWorkers
        mch <- channel dtoMain
-       liftIO $ writeChan mch (Worker.SAT (buildHerbrandModel init_cls inuse ))
+       liftIO $ writeChan mch (SAT (buildHerbrandModel init_cls inuse ))
 
 loopAux :: SelFunc -> Int -> Dispatcher ()
 loopAux sf counter =
@@ -117,7 +121,7 @@ dispatchClauses sf =
        fullCls <- mapM (mkFullClause sf) sortedNew
        n <- workerCount
        ts <- channel toSubsumer
-       liftIO $ writeChan ts (Subsumer.CLAUSES (fullCls))
+       liftIO $ writeChan ts (D2S_CLAUSES fullCls)
        fs <- channel fromSubsumer
        emptyChan <- return False --liftIO $ isEmptyChan fs
        checked  <- do if (not emptyChan)
@@ -125,14 +129,13 @@ dispatchClauses sf =
                          else return []
        --
        let cl = classifyListBy ((`mod` n) . hash . symbol . label . distFormula) checked
-       mapM_ w (Map.toList cl)
+       mapM_ w (map (\(a,b) -> (fromIntegral a, b)) $ Map.toList cl)
        return $ length checked
-
 
 w ::  (WorkerId , [FullClause (At Nom Opaque)]) -> Dispatcher ()
 w (n,clauses)  =
     do workers <- channel toWorkers
-       liftIO $ writeChan (workers ! n) (Worker.CLAUSES clauses )
+       liftIO $ writeChan (workers ! n) (D2W_CLAUSES clauses )
 
 mkFullClause :: SelFunc
              -> BasicClause
@@ -144,7 +147,7 @@ mkFullClause sf cl = do newClauseId <- nextClauseId
 
 readWorkerMsgs :: Dispatcher (Int, [BasicClause])
 readWorkerMsgs = do workerChan <- channel fromWorkers
-                    Worker.NEW p n <- liftIO $ readChan workerChan
+                    NEW p n <- liftIO $ readChan workerChan
                     return (p,n)
 
 addToNew :: BasicClause -> Dispatcher ()
@@ -171,17 +174,17 @@ addAllToNew cls = do putNew []
 
 sendStopToWorkers :: Dispatcher ()
 sendStopToWorkers =
-    do n <- workerCount
+    do n <- fromIntegral <$> workerCount
        forM_ [0..n-1] $ \workerId -> do
            workers <- channel toWorkers
-           liftIO $ writeChan (workers ! workerId) (Worker.GET_INUSE)
+           liftIO $ writeChan (workers ! workerId) GET_INUSE
 
 getInUseFromWorkers :: Dispatcher InUseClauseSet
 getInUseFromWorkers =
     do n <- workerCount
        workerChan <- channel fromWorkers
        clauses <- forM [1..n] $ \_ -> do
-                    Worker.INUSE cls <- liftIO $ readChan workerChan
+                    INUSE cls <- liftIO $ readChan workerChan
                     return cls
        let cls = foldl (++) [] clauses
        return $ execState(mapM_ addToInUse cls) newSet

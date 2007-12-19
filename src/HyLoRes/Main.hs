@@ -56,7 +56,7 @@ import HyLoRes.ModelGen ( inducedModel, expand )
 
 import HyLoRes.Config ( Params(..) )
 
-import HyLoRes.Core.Worker ( Result(..) )
+import HyLoRes.Core.Worker.Base ( Result(..) )
 import HyLoRes.Core.SMP    ( runHyLoRes_smp )
 
 import HyLoRes.FrontEnd.PrettyPrint ( printFinalStats )
