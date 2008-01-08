@@ -106,7 +106,6 @@ withGivenAsMain rule given =
        --
        return . flip map ss $ \side ->
            do r <- runBinaryRule rule given side
-              return undefined
               --
               when (sidePremiseSubsumption r /= None) $
                   disableSubsumedPremise (sidePremiseSubsumption r) side
