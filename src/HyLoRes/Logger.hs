@@ -2,7 +2,7 @@
                 -fallow-undecidable-instances
                 -fallow-overlapping-instances #-}
 module HyLoRes.Logger (
-    MonadLogger, LoggerT, runLoggerT, LoggerCfg(..),
+    MonadLogger(..), LoggerT, runLoggerT, LoggerCfg(..),
 
     LoggerEvent(..), log
  )

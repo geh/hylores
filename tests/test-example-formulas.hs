@@ -61,16 +61,16 @@ runExpecting exp_result file =
     do putStr (file ++ "......... ")
        r <- runHyLoRes file
        case (r, exp_result) of
-         (UNSAT, Unsat) -> putStrLn "OK!" >> return True
-         (UNSAT, Sat)   -> putStrLn "FAILED! (unsat)" >> return False
-         (SAT m, Sat)   -> do b <- isASatisfyingModel (inducedModel m)
-                              if b
-                                then do putStrLn "OK!"
-                                        return True
-                                else do putStrLn "MODELCHECK FAILED"
-                                        return False
-         (SAT _, Unsat) -> putStrLn "FAILED! (sat)" >> return False
-         (TIMEOUT, _)   -> putStrLn "FAILED! (timeout)" >> return False
+         (UNSAT, Unsat)  -> putStrLn "OK!" >> return True
+         (UNSAT, Sat)    -> putStrLn "FAILED! (unsat)" >> return False
+         (SAT m, Sat)    -> do b <- isASatisfyingModel (inducedModel m)
+                               if b
+                                 then do putStrLn "OK!"
+                                         return True
+                                 else do putStrLn "MODELCHECK FAILED"
+                                         return False
+         (SAT _, Unsat)  -> putStrLn "FAILED! (sat)" >> return False
+         (INTERRUPTED,_) -> putStrLn "FAILED! (timeout)" >> return False
     --
     where isASatisfyingModel m =
             do fs <- parse <$> readFile file

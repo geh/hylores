@@ -109,7 +109,7 @@ ruleId (UnaryRule r  _)  = r
 ruleId (BinRule r _ _ _) = r
 
 
-runUnaryRule :: Rule (Unary a) -> MainPremise a -> Worker UnaRuleResult
+runUnaryRule :: Rule (Unary a) -> MainPremise a -> Worker t UnaRuleResult
 runUnaryRule r main =
     do let main_split  = splitAtDist main
            --
@@ -132,7 +132,7 @@ runU (UnaryRule _ f) = f
 runBinaryRule :: Rule (Binary a b)
               -> MainPremise a
               -> SidePremise b
-              -> Worker BinRuleResult
+              -> Worker t BinRuleResult
 runBinaryRule r main side =
     do let main_split  = splitAtDist main
            side_split  = splitAtDist side
@@ -169,7 +169,7 @@ mainPremises (BinRule _ _ _ g) = g . distFormula
 
 runParUnitRule :: MainPremise (At Nom f)
                -> SidePremise (At Nom Nom)
-               -> Worker BinRuleResult
+               -> Worker t BinRuleResult
 runParUnitRule = runBinaryRule $ BinRule R_ParUnit par_unit void void
     where void = undefined
 

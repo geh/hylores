@@ -34,7 +34,7 @@ import Control.Monad.Fix ( fix )
 
 import Data.Set ( member )
 
-import HyLoRes.Formula ( At, Nom, Opaque, symbol, label )
+import HyLoRes.Formula ( Signature, At, Nom, Opaque, symbol, label )
 import qualified HyLoRes.Formula as F
 
 import HyLoRes.Clause             ( size )
@@ -63,26 +63,23 @@ import qualified HyLoRes.Statistics as Stats
 import HyLo.Util    ( sequenceUntil )
 import HyLoRes.Util ( atLeastOne    )
 
-import HyLoRes.Core.Worker.Base ( Result(..) )
-import HyLoRes.Core.Worker ( Worker, liftClauseSet,
-                            cycleCount, incCycleCount,
-                            param, readFromDispatcher,
-                            sendToDispatcher, sendToMain,
-                            sendInUseToDispatcher,
-                            MsgDispatcherToWorker(..) )
+import HyLoRes.Core.Worker.Base ( Result(..), Directive(..) )
+import HyLoRes.Core.Worker      ( Worker, liftClauseSet,
+                                  cycleCount, incCycleCount, param,
+                                  getDirective, unsatDetected, postProcessNew )
+
+import HyLoRes.ModelGen ( buildHerbrandModel )
 
 import HyLoRes.Config ( actHybr, actModal )
 
 import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState,
                                       logPremiseSubsumption )
 
-import HyLoRes.Logger ( log, LoggerEvent(..) )
 
+type GivenClause f = FullClause f
 
-type GivenClause t = FullClause t
-
-type RuleMatcher t = GivenClause t -> Worker [RuleApp]
-type RuleApp       = Worker RuleAppResult
+type RuleMatcher t f = GivenClause f -> Worker t [RuleApp t]
+type RuleApp     t   = Worker t RuleAppResult
 
 data RuleAppResult = R{emptyClauseWasDerived  :: Bool,
                        givenClauseSubsumption :: Subsumption}
@@ -92,14 +89,15 @@ noNeedToContinue :: RuleAppResult -> Bool
 noNeedToContinue = atLeastOne emptyClauseWasDerived givenClauseWasSubsumed
     where givenClauseWasSubsumed = (None /=) . givenClauseSubsumption
 
-withNoSidePremise :: Rule (Unary a) -> RuleMatcher a
+withNoSidePremise :: Rule (Unary a) -> RuleMatcher t a
 withNoSidePremise rule given = return [appUnary]
     where appUnary =
              do r <- runUnaryRule rule given
                 return R{emptyClauseWasDerived  = emptyClauseWasDerivedU r,
                          givenClauseSubsumption = Semantic}
 
-withGivenAsMain :: Rule (Binary (At Nom a) (At Nom b)) -> RuleMatcher (At Nom a)
+withGivenAsMain :: Rule (Binary (At Nom a) (At Nom b))
+                -> RuleMatcher t (At Nom a)
 withGivenAsMain rule given =
     do iu <- liftClauseSet CS.getInUse
        let ss = sidePremises rule given iu
@@ -113,7 +111,8 @@ withGivenAsMain rule given =
               return $ R{emptyClauseWasDerived  = emptyClauseWasDerivedB r,
                          givenClauseSubsumption = mainPremiseSubsumption r}
 
-withGivenAsSide :: Rule (Binary (At Nom a) (At Nom b)) -> RuleMatcher (At Nom b)
+withGivenAsSide :: Rule (Binary (At Nom a) (At Nom b))
+                -> RuleMatcher t (At Nom b)
 withGivenAsSide rule given =
     do iu <- liftClauseSet CS.getInUse
        let ms = mainPremises rule given iu
@@ -128,7 +127,7 @@ withGivenAsSide rule given =
                        givenClauseSubsumption = sidePremiseSubsumption r}
 
 -- par-unit with given as side premise
-parUnitS :: RuleMatcher (At Nom Nom)
+parUnitS :: RuleMatcher t (At Nom Nom)
 parUnitS given =
     do let i  = symbol . label . distFormula $ given
        --
@@ -157,7 +156,7 @@ parUnitS given =
                           givenClauseSubsumption = None}
 
 -- par-unit with given as main
-parUnitM :: RuleMatcher (At Nom f)
+parUnitM :: RuleMatcher t (At Nom f)
 parUnitM given =
     do let noms_given = occurringNoms given
        --
@@ -202,23 +201,23 @@ safeToApplyParUnit main side = F.doCase main_f (defaultIs (const True)) {
     where main_f = distFormula main
           side_f = distFormula side
 
-noApp :: RuleMatcher a
+noApp :: RuleMatcher t a
 noApp = \_     -> return []
 
-inOrder :: [RuleMatcher a] -> RuleMatcher a
+inOrder :: [RuleMatcher t a] -> RuleMatcher t a
 inOrder fs    = \given -> concat `liftM` sequence [f given | f <- fs]
 
-onlyIf :: RuleMatcher a -> Bool-> RuleMatcher a
+onlyIf :: RuleMatcher t a -> Bool-> RuleMatcher t a
 f `onlyIf` b = if b then f else noApp
 
 
 cond :: (GivenClause a -> Bool)
-     -> RuleMatcher a
-     -> RuleMatcher a
-     -> RuleMatcher a
+     -> RuleMatcher t a
+     -> RuleMatcher t a
+     -> RuleMatcher t a
 cond p a b = \c -> if p c then a c else b c
 
-mkRuleMatcher :: Bool -> Bool -> RuleMatcher (At Nom f)
+mkRuleMatcher :: Bool -> Bool -> RuleMatcher t (At Nom f)
 mkRuleMatcher modal hybr = \given ->
     doCase given Cases{
         atNom     = cond (\c -> size c == 1) -- is it a unit equality clause?
@@ -273,7 +272,7 @@ mkRuleMatcher modal hybr = \given ->
     }
 
 
-disableSubsumedPremise :: Subsumption -> FullClause (At Nom f) -> Worker ()
+disableSubsumedPremise :: Subsumption -> FullClause (At Nom f) -> Worker t ()
 disableSubsumedPremise s c =
     do logPremiseSubsumption c s
        Stats.recordSubsumedPremise
@@ -291,14 +290,20 @@ Return "the best" clause in Clauses, given the complexity criterium.
 Once every 6 cycles, it choses the oldest formula from Clauses, so
 that formulas are not delayed for ever.
 -}
-selectGiven :: Worker (FullClause (At Nom Opaque))
+selectGiven :: Worker t (FullClause (At Nom Opaque))
 selectGiven =
-    do
-        count <- cycleCount
-        incCycleCount
-        liftClauseSet $ if (count `mod` 6 == 0)
-                          then CS.oldestInClauses
-                          else CS.minInClauses
+    do count <- cycleCount
+       incCycleCount
+       --
+       given_clause <- liftClauseSet $ if (count `mod` 6 == 0)
+                                       then CS.oldestInClauses
+                                       else CS.minInClauses
+       --
+       logGivenClause given_clause
+       Stats.recordGivenClause given_clause
+       --
+       return given_clause
+
 
 {----------------------------------------------------------------------}
 {- Here begins the main loop ------------------------------------------}
@@ -306,68 +311,52 @@ selectGiven =
 
 {- solve:
 
-   Determines the rules needed and saturates the clauses set. Returns
-   True iff the set is satisfiable
+   Determines the rules needed and saturates the clauses set.
+   The signature is required to build a proper Herbrand model
 -}
-solve :: Worker ()
-solve =
+solve :: Signature -> Worker t Result
+solve sig =
     do modal <- param actModal
        hybr  <- param actHybr
-       let rules = mkRuleMatcher modal hybr
+       let rulesFor = mkRuleMatcher modal hybr
        --
        fix $ \tryNext ->
-         do block <- liftClauseSet CS.nothingInClauses
-            msgData <- readFromDispatcher block
-            case msgData of
-                GET_INUSE          ->
-                    do inUse <- liftClauseSet $ CS.getInUse
-                       sendInUseToDispatcher inUse
-                D2W_CLAUSES newClauses ->
-                    do liftClauseSet $ CS.addAllToClauses (newClauses)
-                       oldSize <- liftClauseSet CS.getClausesSize
-                       log L_Comm $ concat ["Old Size : ", show oldSize]
-                       --
-                       let go = workerInnerLoop rules 0
-                       unsat <- go
-                       if unsat
-                         then sendToMain UNSAT
-                         else do new <- liftClauseSet CS.getNew
-                                 log L_Comm $ concat ["New : ", show new]
-                                 --
-                                 newSize <- liftClauseSet CS.getClausesSize
-                                 log L_Comm $ concat ["New Size : ", show newSize]
-                                 let processed =  (oldSize - newSize)
-                                 sendToDispatcher processed new
-                                 log L_Comm $ concat ["Processed : ", show processed]
-                                 liftClauseSet CS.emptyNew
-                                 tryNext
-
-
-workerInnerLoop :: RuleMatcher (At Nom Opaque) -> Int -> Worker Bool
-workerInnerLoop ruleAppsFor iter =
-    do emptyCS <- liftClauseSet CS.nothingInClauses
-       if (not emptyCS && iter < 1)
-         then do logState
-                 givenClause <- selectGiven
-                 logGivenClause givenClause
-                 Stats.recordGivenClause givenClause
-                 rule_apps <- ruleAppsFor givenClause
-                 --
-                 rs <- sequenceUntil noNeedToContinue rule_apps
-                 let last_res = last rs
-                 case (null rs,
-                       emptyClauseWasDerived  last_res,
-                       givenClauseSubsumption last_res) of
-                   --
-                   (True,_,_) -> do liftClauseSet (CS.addToInUse givenClause)
-                                    workerInnerLoop ruleAppsFor (iter + 1)
-                   --
-                   (_,True,_) -> return True
-                   --
-                   (_,_,None) -> do liftClauseSet (CS.addToInUse givenClause)
-                                    workerInnerLoop ruleAppsFor (iter + 1)
-                   --
-                   (_,_,subs) -> do logPremiseSubsumption givenClause subs
-                                    Stats.recordSubsumedPremise
-                                    workerInnerLoop ruleAppsFor (iter + 1)
-         else return False
+         do action <- getDirective
+            case action of
+              Abort        -> return INTERRUPTED
+              --
+              Exhausted    -> do iu <- liftClauseSet $ CS.getInUse
+                                 return $ SAT (buildHerbrandModel sig iu)
+              --
+              Continue new ->
+                  do -- Continue implies that either Clauses or
+                     -- new is not empty
+                     --
+                    liftClauseSet $ CS.addAllToClauses new
+                    --
+                    logState
+                    --
+                    given_cl <- selectGiven
+                    --
+                    rule_apps <- rulesFor given_cl
+                    --
+                    rs <- sequenceUntil noNeedToContinue rule_apps
+                    let last_res = last rs
+                    case (null rs,
+                          emptyClauseWasDerived  last_res,
+                          givenClauseSubsumption last_res) of
+                      (True,_,_) -> do liftClauseSet $ CS.addToInUse given_cl
+                                       postProcessNew
+                                       tryNext
+                      --
+                      (_,True,_) -> do unsatDetected
+                                       return UNSAT
+                      --
+                      (_,_,None) -> do liftClauseSet $ CS.addToInUse given_cl
+                                       postProcessNew
+                                       tryNext
+                      --
+                      (_,_,subs) -> do logPremiseSubsumption given_cl subs
+                                       Stats.recordSubsumedPremise
+                                       postProcessNew
+                                       tryNext

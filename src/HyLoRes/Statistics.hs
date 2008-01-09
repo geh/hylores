@@ -29,7 +29,9 @@ USA.
 -}
 
 module HyLoRes.Statistics(
-    MonadStatistics, StatisticsT, runStatisticsT,
+    -- the original idea was not to export MonadStatistcs methods,
+    -- but this is required to implement the Worker type....
+    MonadStatistics(..), StatisticsT, runStatisticsT,
 
     StatsValues,
 

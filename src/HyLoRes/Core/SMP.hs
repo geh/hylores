@@ -4,26 +4,31 @@ where
 
 import Control.Concurrent
 
-import Control.Monad        ( forM, liftM )
+import Control.Monad
 
 import Data.Array
+import Data.Foldable ( foldMap )
 
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.SelFunction ( SelFunc, fromSelFuncString )
 
 import qualified HyLoRes.ClauseSet.Subsumption.SubsumptionTrie as ST
 
+import HyLo.Signature ( getSignature )
+
 import HyLoRes.Statistics ( StatsValues )
 
 import HyLoRes.Core.Worker.Base ( Result(..) )
 
 import HyLoRes.Core.SMP.Base       ( ChWorkerToMain )
-import HyLoRes.Core.SMP.Worker     ( WorkerChans(..), runWorker )
+import HyLoRes.Core.SMP.Worker     ( WorkerChans(..) )
 import HyLoRes.Core.SMP.Dispatcher ( DispatcherChans (..), runDispatcher )
 import HyLoRes.Core.SMP.Subsumer   ( Channels (..), runSubsumer )
 
 import qualified HyLoRes.Core.SMP.Worker   as WK
 import qualified HyLoRes.Core.SMP.Subsumer as SS
+
+import HyLoRes.Core.Worker ( runSMP )
 
 import HyLoRes.Core.GivenClauseAlg ( solve )
 
@@ -74,8 +79,9 @@ connectParts n sf input_clauses p build_stats =
                           WK.fromDispatcher = d2w ! i,
                           WK.toDispatcher   = w2d}
           --
-          threadId <- forkIO $ runWorker p chans i sf stats solve
-
+          let input_sig = foldMap getSignature input_clauses
+          let worker_action = solve input_sig >> return ()
+          threadId <- forkIO $ runSMP worker_action chans i p sf stats
           return (threadId, stats)
        --
        let dc = DC{dtoMain           = chanToMain,

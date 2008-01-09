@@ -110,11 +110,11 @@ runWithParams clp =
                                           (runHyLoRes_smp inputClauses
                                                           params
                                                           clp)
-                                          (return (TIMEOUT, Nothing))
+                                          (return (INTERRUPTED, Nothing))
                              else (runHyLoRes_smp inputClauses params clp)
                  --
                  r <- case result of
-                     (SAT m,  Just stats) ->
+                     (SAT m,  Just stats)  ->
                                do myPutStrLn "The formula is satisfiable"
                                   unless ( quietMode clp ) $
                                     printFinalStats  stats
@@ -127,15 +127,15 @@ runWithParams clp =
                                   saveGenModel m'
                                   return (SAT m')
 
-                     (UNSAT,  Just stats) ->
+                     (UNSAT,  Just stats)  ->
                                do myPutStrLn "The formula is unsatisfiable"
                                   unless (quietMode clp ) $
                                     printFinalStats stats
                                   return UNSAT
 
-                     (TIMEOUT,Nothing)    ->
+                     (INTERRUPTED,Nothing) ->
                                do myPutStrLn "Timeout reached."
-                                  return TIMEOUT
+                                  return INTERRUPTED
 
                      _                    ->
                                do error $ "Unexpected response"

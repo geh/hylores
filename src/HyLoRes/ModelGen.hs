@@ -16,7 +16,6 @@ import qualified Data.Set as Set
 import Data.Map ( Map, (!) )
 import qualified Data.Map as Map
 
-import Data.Foldable ( foldMap )
 import Data.Maybe    ( fromJust )
 
 import HyLo.Model          ( (|/=) )
@@ -32,12 +31,11 @@ import HyLo.Signature ( getSignature, buildSignature, nomSymbols )
 import qualified HyLo.Signature.Simple as S
 
 import HyLoRes.Clause             ( toFormulaList, toAscFormulaList )
-import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause  ( FullClause, distFormula, splitAtDist,
                                     doCase, AtFormulaCases(..) , defaultIs )
 
 import HyLoRes.Formula ( At, Nom, Prop, Diam, Opaque,
-                         NomSym, RelSym(..), PropSym, VarSym, NomId,
+                         Signature, NomSym, RelSym(..), PropSym, VarSym, NomId,
                          unHLR, isInputNom, inputNom, nomId, at, nom,
                          symbol, label, relSym, subf, flatten, spyU )
 import HyLoRes.Formula.NF ( fromNF )
@@ -49,10 +47,10 @@ import HyLoRes.Formula.Transformations ( fromHyLoResNom, fromHyLoResProp,
 
 type HerbrandModel = H.HerbrandModel S.NomSymbol S.PropSymbol S.RelSymbol
 
-buildHerbrandModel :: [BasicClause] -> InUseClauseSet -> HerbrandModel
-buildHerbrandModel inputCls iu = evalState go (nextNomId, Map.empty)
+buildHerbrandModel :: Signature -> InUseClauseSet -> HerbrandModel
+buildHerbrandModel input_sig iu = evalState go (nextNomId, Map.empty)
   where nextNomId    = 1 + maxNomId all_noms
-        all_noms     = Set.toList . nomSymbols $ foldMap getSignature inputCls
+        all_noms     = Set.toList $ nomSymbols input_sig
         --
         (_,es,ps,rs) = execState (mapM_ eps cls) (m_ids,ids,Set.empty,Set.empty)
         cls          = sortBy liftedOrdering $

@@ -14,8 +14,11 @@ import Control.Applicative ( (<$>) )
 
 import qualified Data.Map as Map
 
-import Data.Array ( Array, (!), bounds, rangeSize )
-import Data.List  (foldl', sortBy)
+import Data.Array    ( Array, (!), bounds, rangeSize )
+import Data.List     (foldl', sortBy)
+import Data.Foldable ( foldMap )
+
+import HyLo.Signature ( getSignature )
 
 import HyLoRes.Clause             ( toAscFormulaList , size)
 import HyLoRes.Clause.BasicClause ( BasicClause, mergeAllDiamonds)
@@ -94,24 +97,27 @@ dispatcherLoop sf  init_cls =
        sendStopToWorkers
        inuse <- getInUseFromWorkers
        mch <- channel dtoMain
-       liftIO $ writeChan mch (SAT (buildHerbrandModel init_cls inuse ))
+       let init_sig = foldMap getSignature init_cls
+       liftIO $ writeChan mch (SAT (buildHerbrandModel init_sig inuse ))
 
 loopAux :: SelFunc -> Int -> Dispatcher ()
 loopAux sf counter =
-    do log L_Comm $ concat [" Counter: ", show counter]
-       dispatched <- dispatchClauses sf
-       if ((counter == 0)  && (dispatched == 0))
-         then return ()
-         else do
-                 let counter' = counter + dispatched
-                 log L_Comm $ concat [" Counter': ",show counter']
-                 (processed, new') <- readWorkerMsgs
-                 addAllToNew new'
-                 let counter'' = counter' - processed
-                 log L_Comm $ concat [" Counter'': ",show counter'']
-                 if ((counter'' == 0)  && ((length new') == 0))
-                    then return ()
-                    else loopAux sf counter''
+    do dispatched <- dispatchClauses sf
+       log L_Comm $ concat [show dispatched, " more clauses dispatched"]
+       --
+       when (counter + dispatched > 0) $ do
+         (processed, new) <- readWorkerMsgs
+         let num_received = length new
+         --
+         log L_Comm $ concat [show processed, " clauses processed by workers, ",
+                              show num_received, " new clauses received"]
+         addAllToNew new
+         let currently_waiting = counter + dispatched - processed
+         log L_Comm $ concat ["Currently waiting for ", show currently_waiting,
+                              " clauses, and ",
+                              show $ length new, " to dispatch"]
+         when (currently_waiting > 0 || length new > 0) $
+           loopAux sf currently_waiting
 
 
 dispatchClauses :: SelFunc -> Dispatcher Int

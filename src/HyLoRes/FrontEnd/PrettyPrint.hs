@@ -63,19 +63,19 @@ import HyLoRes.Logger ( log, LoggerEvent(..) )
 
 import HyLoRes.Util ( separate )
 
-logGivenClause :: FullClause (At Nom f) -> Worker ()
+logGivenClause :: FullClause (At Nom f) -> Worker t ()
 logGivenClause cl = log L_Rules $ concat ["Given: ", showPretty cl, "\n"]
 
 
 -- Subsumption logging
 
-logPremiseSubsumption :: FullClause f -> Subsumption -> Worker ()
+logPremiseSubsumption :: FullClause f -> Subsumption -> Worker t ()
 logPremiseSubsumption cl s = log L_State $ concat ["Premise ",
                                                    show (clauseId cl),
                                                    " was subsumed!",
                                                    " (", show s, ")\n"]
 
-logSubsumptions :: [FullClause (At Nom Opaque)] -> Worker ()
+logSubsumptions :: [FullClause (At Nom Opaque)] -> Worker t ()
 logSubsumptions fcls = log L_State $ concatMap showSubsumption fcls
 
 showSubsumption :: FullClause (At Nom Opaque) -> String
@@ -84,7 +84,7 @@ showSubsumption fcl =
                     showPretty fcl,
                     " was subsumed by the clause set!\n"]
 
-logDuplicated :: Int -> Int -> Worker ()
+logDuplicated :: Int -> Int -> Worker t ()
 logDuplicated n elim = log L_State $ concat ["New: ", show n,
                                              " Eliminated: ", show  elim ,
                                              " duplicated clauses"]
@@ -110,7 +110,7 @@ logConsequentsForBinaryRule :: RuleId
                             -> ClauseId
                             -> ClauseId
                             -> [BasicClause]
-                            -> Worker ()
+                            -> Worker t ()
 logConsequentsForBinaryRule ruleId mainPId sidePId cs =
     log L_Rules $ concat [binaryRuleHeader ruleId mainPId sidePId,
                           showConsequents cs]
@@ -119,7 +119,7 @@ logConsequentsForBinaryRule ruleId mainPId sidePId cs =
 logConsequentsForUnaryRule :: RuleId
                            -> ClauseId
                            -> [BasicClause]
-                           -> Worker ()
+                           -> Worker t ()
 logConsequentsForUnaryRule ruleId mainPId cs  =
     log L_Rules $ concat [unaryRuleHeader ruleId mainPId,
                           showConsequents cs]
@@ -133,7 +133,7 @@ printFinalStats =  mapM_ (\s -> showAllMetrics s >>= putStrLn)
 
 {- Printing Functions ---------------------------------}
 
-logState :: Worker ()
+logState :: Worker t ()
 logState = do showCS <- liftClauseSet showClauseSet
               log L_State $ unlines ["---------------",
                                      showCS,

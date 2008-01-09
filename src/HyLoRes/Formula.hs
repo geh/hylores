@@ -27,7 +27,7 @@ USA.
 module HyLoRes.Formula(
 
   -- Signature
-  NomSym, RelSym(..), PropSym(..), VarSym(..),
+  Signature, NomSym, RelSym(..), PropSym(..), VarSym(..),
 
   -- nominals
   NomId, spyU, evalPoint, inputNom, toNom,
@@ -98,6 +98,7 @@ import HyLo.Formula.NNF.TypeLevel ( Top, Prop, Nom, SVar,
                                     Diam, Box, At, Down,
                                     Opaque )
 
+import qualified HyLo.Signature as S
 import HyLo.Signature ( HasSignature(..), nomSymbols, merge,
                         HasVariables(..), IsRelSym(..) )
 import HyLo.Model     ( ModelsRel(..), Model, Valuation )
@@ -110,6 +111,8 @@ import           Text.ParserCombinators.ReadP         ( string )
 -- =============================== Signature ============================ --
 --       (this ought to be in a separate module, but ghc's
 --        support for mutually recursive modules is quite poor)
+
+type Signature = S.Signature NomSym PropSym RelSym
 
 newtype VarSym = Var Int deriving (Eq, Ord, Arbitrary)
 

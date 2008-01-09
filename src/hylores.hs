@@ -16,7 +16,7 @@ import Paths_hylores ( version )
 
 import HyLoRes.FrontEnd.CommandLine ( getCmdLineParams, showHelp, usage )
 import HyLoRes.Main                 ( runWithParams )
-import HyLoRes.Core.Worker.Base     ( Result(SAT, UNSAT, TIMEOUT) )
+import HyLoRes.Core.Worker.Base     ( Result(SAT, UNSAT, INTERRUPTED) )
 
 main :: IO ()
 main = do r <- runCmdLineVersion
@@ -25,10 +25,10 @@ main = do r <- runCmdLineVersion
                     exit r_RUNTIME_ERROR
           --
           case r of
-            Nothing      -> exit r_DID_NOT_RUN
-            Just (SAT _) -> exit r_SAT
-            Just UNSAT   -> exit r_UNSAT
-            Just TIMEOUT -> exit r_TIMEOUT
+            Nothing          -> exit r_DID_NOT_RUN
+            Just (SAT _)     -> exit r_SAT
+            Just UNSAT       -> exit r_UNSAT
+            Just INTERRUPTED -> exit r_TIMEOUT
     --
     where r_SAT           = 1
           r_UNSAT         = 2
