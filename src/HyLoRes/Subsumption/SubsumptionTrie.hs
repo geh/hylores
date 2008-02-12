@@ -1,6 +1,6 @@
 ----------------------------------------------------
 --                                                --
--- HyLoRes.ClauseSet.Subsumption.SubsumptionTrie: --
+-- HyLoRes.Subsumption.SubsumptionTrie:           --
 -- Structure to check if new clauses are subsumed --
 -- by the set of clauses                          --
 --                                                --
@@ -25,7 +25,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module HyLoRes.ClauseSet.Subsumption.SubsumptionTrie(
+module HyLoRes.Subsumption.SubsumptionTrie(
     SubsumptionTrie, empty, add, subsumes,
     unit_tests)
 

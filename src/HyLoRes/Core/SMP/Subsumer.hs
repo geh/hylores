@@ -12,8 +12,8 @@ import Control.Concurrent.Chan
 import HyLoRes.Logger ( LoggerT, runLoggerT, LoggerCfg(..),
                         log, LoggerEvent(..) )
 
-import HyLoRes.ClauseSet.Subsumption.SubsumptionTrie ( SubsumptionTrie )
-import qualified HyLoRes.ClauseSet.Subsumption.SubsumptionTrie as ST
+import HyLoRes.Subsumption.SubsumptionTrie ( SubsumptionTrie )
+import qualified HyLoRes.Subsumption.SubsumptionTrie as ST
 
 import HyLoRes.Core.SMP.Base ( ChSubsumerToDispatcher, ChDispatcherToSubsumer,
                                MsgDispatcherToSubsumer(..) )

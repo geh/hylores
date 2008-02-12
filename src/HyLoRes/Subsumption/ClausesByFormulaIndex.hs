@@ -1,6 +1,6 @@
 --------------------------------------------------------------
 --                                                          --
--- HyLoRes.ClauseSet.Subsumption.ClausesByFormulaIndex:     --
+-- HyLoRes.Subsumption.ClausesByFormulaIndex:               --
 -- This is an index that allows to retrieve the             --
 -- id of all the clauses that contain a given               --
 -- formula id. It implements a [hopefully] fast             --
@@ -26,7 +26,7 @@ along with this program; if not, write to the Free Software
 Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
-module HyLoRes.ClauseSet.Subsumption.ClausesByFormulaIndex(
+module HyLoRes.Subsumption.ClausesByFormulaIndex(
     ClausesByFormulaIndex, SetOfClauseIds,
     emptyIndex,
     addToIndex, addToIndexLookupSubs,

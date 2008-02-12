@@ -12,7 +12,7 @@ import Data.Foldable ( foldMap )
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.SelFunction ( SelFunc, fromSelFuncString )
 
-import qualified HyLoRes.ClauseSet.Subsumption.SubsumptionTrie as ST
+import qualified HyLoRes.Subsumption.SubsumptionTrie as ST
 
 import HyLo.Signature ( getSignature )
 
