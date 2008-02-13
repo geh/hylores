@@ -50,15 +50,12 @@ import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause ( FullClause, ClauseId,
                                    clauseId, showPretty )
 
-import HyLoRes.ClauseSet ( showClauseSet )
-
-
 import HyLoRes.Statistics ( StatsValues,
                             showAllMetrics, logInspectionMetrics )
 
 import HyLoRes.Core.Rule.Metadata ( RuleId, Subsumption )
 
-import HyLoRes.Core.Worker ( Worker, liftClauseSet )
+import HyLoRes.Core.Worker ( Worker, fromClauseSet )
 import HyLoRes.Logger ( log, LoggerEvent(..) )
 
 import HyLoRes.Util ( separate )
@@ -134,7 +131,7 @@ printFinalStats =  mapM_ (\s -> showAllMetrics s >>= putStrLn)
 {- Printing Functions ---------------------------------}
 
 logState :: Worker t ()
-logState = do showCS <- liftClauseSet showClauseSet
+logState = do showCS <- fromClauseSet show
               log L_State $ unlines ["---------------",
                                      showCS,
                                      "---------------"]

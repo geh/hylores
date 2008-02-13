@@ -10,14 +10,16 @@ module HyLoRes.Core.SMP.Worker(
 
     cycleCount, incCycleCount,
 
-    liftClauseSet,
+    onClauseSet, onClauseSet_, fromClauseSet,
 
     getDirective, unsatDetected, postProcessNew
 )
 
 where
 
-import Prelude hiding ( log )
+import Prelude hiding ( log, cycle )
+
+import Control.Applicative ( (<$>) )
 
 import Control.Concurrent.Chan
 import Control.Monad.State
@@ -26,6 +28,7 @@ import Control.Monad.Reader
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.SelFunction ( SelFunc )
 
+import HyLoRes.ClauseSet ( ClauseSet )
 import qualified HyLoRes.ClauseSet as CS
 
 import HyLoRes.Core.Worker.Base ( Result(..), CycleCount, Directive(..) )
@@ -53,16 +56,18 @@ newtype Worker a = WR {unWR :: ReaderT Params      (
                                ReaderT WorkerId    (
                                LoggerT             (
                                StatisticsT         (
-                               StateT ClausesSize  (
-                               StateT CycleCount   (
-                               StateT CS.CSRecord
-                               IO))))))) a}
+                               StateT WorkerState
+                               IO))))) a}
                          deriving (Functor, Monad, MonadIO,
                                    MonadStatistics, MonadLogger)
 
-type ClausesSize = Int -- Used to calculate the number of clauses removed from
-                       -- from Clauses on each cycle (because of ParUnit, this
-                       -- can be arbitrarly large)
+data WorkerState = S{cycle       :: CycleCount,
+                     clauseSet   :: ClauseSet,
+                     clausesSize :: Int} -- Used to calculate the number of
+                                         -- clauses removed from
+                                         -- from Clauses on each cycle (because
+                                         -- of ParUnit, this can be arbitrarly
+                                         -- large)
 
 readFromDispatcher :: Bool -> Worker MsgDispatcherToWorker
 readFromDispatcher ok_to_block =
@@ -93,49 +98,59 @@ runWorker :: Worker a
           -> SelFunc
           -> StatsValues
           -> IO a
-runWorker w wc wId p sf s =  evalClauseSetT
-                        . (`evalStateT` 0)
-                        . (`evalStateT` 0)
-                        . (`runStatisticsT` s)
-                        . (`runLoggerT` (logPref, loggerCfg p))
-                        . (`runReaderT` wId)
-                        . (`runReaderT` wc)
-                        . (`runReaderT` p)
-                        . unWR $ w
-    where evalClauseSetT = CS.initialClauseSetFor (clausesOrd p) sf evalStateT
+runWorker w wc wId p sf s = (`evalStateT` initialState)
+                          . (`runStatisticsT` s)
+                          . (`runLoggerT` (logPref, loggerCfg p))
+                          . (`runReaderT` wId)
+                          . (`runReaderT` wc)
+                          . (`runReaderT` p)
+                          . unWR $ w
+    where initialState = S{cycle       = 0,
+                           clauseSet   = CS.empty (clausesOrd p) sf,
+                           clausesSize = 0}
           logPref        = concat ["[", show wId, "]: "]
 
 
-liftClauseSet :: StateT CS.CSRecord IO a  -> Worker a
-liftClauseSet = WR . lift . lift . lift . lift . lift . lift . lift
+onClauseSet_ :: (ClauseSet -> ClauseSet) -> Worker ()
+onClauseSet_ f = WR (lift . lift . lift . lift . lift $ m)
+    where m = modify $ \s -> s{clauseSet = f (clauseSet s)}
 
+onClauseSet :: (ClauseSet -> (ClauseSet, a)) -> Worker a
+onClauseSet f = WR (lift . lift . lift . lift . lift $ m)
+    where m = do s <- get
+                 let (cs',r) = f (clauseSet s)
+                 put s{clauseSet = cs'}
+                 return r
+
+fromClauseSet :: (ClauseSet -> a) -> Worker a
+fromClauseSet f = WR (lift . lift . lift . lift . lift $ gets (f . clauseSet))
 
 cycleCount :: Worker CycleCount
-cycleCount = WR  (lift . lift . lift . lift . lift . lift $ get)
+cycleCount = WR  (lift . lift . lift . lift . lift  $ gets cycle)
 
 incCycleCount :: Worker ()
-incCycleCount = WR (lift . lift . lift . lift . lift . lift $ modify (1 +))
+incCycleCount = WR (lift . lift . lift . lift . lift  $ modify addOne)
+    where addOne s = s{cycle = 1 + cycle s}
 
-savedClausesSize :: Worker ClausesSize
-savedClausesSize = WR (lift . lift . lift . lift . lift $ get)
+savedClausesSize :: Worker Int
+savedClausesSize = WR (lift . lift . lift . lift . lift $ gets clausesSize)
 
 resetSavedClausesSize :: Int -> Worker ()
-resetSavedClausesSize num_new_cls = do s <- liftClauseSet $ CS.getClausesSize
-                                       WR $ liftSCS (put $ s + num_new_cls)
-    where liftSCS = lift . lift . lift . lift . lift
+resetSavedClausesSize n = WR (lift . lift . lift . lift . lift $ m)
+    where m = modify $ \s -> s{clausesSize = n + CS.clausesSize (clauseSet s)}
 
 params :: Worker Params
 params = WR ask
 
 param :: (Params -> a) -> Worker a
-param f = f `liftM` params
+param f = f <$> params
 
 getDirective :: Worker Directive
-getDirective = do ok_to_block   <- liftClauseSet CS.nothingInClauses
+getDirective = do ok_to_block   <- fromClauseSet CS.nothingInClauses
                   msg_from_disp <- readFromDispatcher ok_to_block
                   case msg_from_disp of
                     GET_INUSE ->
-                        do in_use <- liftClauseSet CS.getInUse
+                        do in_use <- fromClauseSet CS.inUse
                            sendInUseToDispatcher in_use
                            return Abort
                     --
@@ -152,25 +167,25 @@ unsatDetected = sendToMain UNSAT
 
 postProcessNew :: Worker ()
 postProcessNew =
-    do new <- liftClauseSet CS.getNew
+    do new <- fromClauseSet CS.new
        log L_Comm $ concat ["New : ", show new]
        --
-       newSize <- liftClauseSet CS.getClausesSize
+       newSize <- fromClauseSet CS.clausesSize
        log L_Comm $ concat ["New Size : ", show newSize]
        --
        clauses_size_on_start <- savedClausesSize
-       current_clauses_size  <- liftClauseSet CS.getClausesSize
+       current_clauses_size  <- fromClauseSet CS.clausesSize
        let processed_clauses = clauses_size_on_start - current_clauses_size
        --
        sendToDispatcher processed_clauses new
        --
-       liftClauseSet CS.emptyNew
+       onClauseSet_ CS.emptyNew
 
 channels :: Worker WorkerChans
 channels = WR (lift ask)
 
 channel :: (WorkerChans -> a) -> Worker a
-channel f = f `liftM` channels
+channel f = f <$> channels
 
 workerId :: Worker WorkerId
-workerId = WR $ (lift . lift) ask
+workerId = WR (lift . lift $ ask)

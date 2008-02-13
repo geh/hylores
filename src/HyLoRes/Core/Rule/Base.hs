@@ -64,7 +64,7 @@ import qualified HyLoRes.Statistics as Stats ( recordFiredRule )
 import HyLoRes.FrontEnd.PrettyPrint ( logConsequentsForBinaryRule,
                                       logConsequentsForUnaryRule )
 
-import HyLoRes.Core.Worker ( Worker, liftClauseSet )
+import HyLoRes.Core.Worker ( Worker, onClauseSet_ )
 
 type MainPremise  f = FullClause f
 type MainPremiseF f = (Formula f, BasicClause)
@@ -118,7 +118,7 @@ runUnaryRule r main =
            --
            rule_id     = ruleId r
        --
-       liftClauseSet $ addAllToNew consequents
+       onClauseSet_ $ addAllToNew consequents
        --
        Stats.recordFiredRule rule_id consequents
        logConsequentsForUnaryRule rule_id (clauseId main) consequents
@@ -142,7 +142,7 @@ runBinaryRule r main side =
            --
            rule_id     = ruleId r
        --
-       liftClauseSet $ addAllToNew consequents
+       onClauseSet_ $ addAllToNew consequents
        --
        Stats.recordFiredRule rule_id consequents
        logConsequentsForBinaryRule rule_id

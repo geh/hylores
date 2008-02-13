@@ -29,37 +29,30 @@ USA.
 
 module HyLoRes.ClauseSet(
     -- types
-    CSRecord, ClauseSet, ClauseId,
+    ClauseSet, ClauseId,
 
-    initialClauseSetFor,
+    -- new
+    emptyNew, addToNew, addAllToNew,
+    new, sizeOfNew, newContainsEmptyClause,
 
-    -- manipulators
-    addToNew, addAllToNew, addAllToClauses, minInClauses, oldestInClauses,
-    addToInUse, removeAllFromInUse, removeFromInUse, removeClauseById, emptyNew, removeAllFromClauses,
-
-    -- observers
-    sizeOfNew, nothingInNew, newContainsEmptyClause,
-    nothingInClauses, getAllFullClauses, getClausesSize,
+    -- clauses
+    addAllToClauses,
+    minInClauses, oldestInClauses, nothingInClauses, clausesSize,
 
     -- in-use
-    getInUse,
+    addToInUse, removeFromInUse, inUse,
 
-    getNew,
-
-    showClauseSet
+    -- as a whole
+    empty, removeClauseById, getAllFullClauses
 )
 
 where
 
-import Control.Monad ( liftM )
-import Control.Monad.State ( MonadState, get, gets, put )
-
+import Data.List ( foldl' )
 import Data.Foldable (any)
 import qualified Data.Foldable as Foldable
 import Data.EnumMap ( EnumMap, (!) )
 import qualified Data.EnumMap as EMap
-import Data.Map ( member, (!) )
-import qualified Data.Map as Map
 
 import HyLoRes.Formula ( At, Nom, Opaque )
 
@@ -81,11 +74,9 @@ type New     = [BasicClause]
 type Clauses = ClausesClauseSet
 type InUse   = InUseClauseSet
 
-type ClauseSet a = forall m. (MonadState CSRecord m) => m a
-
 data ClauseLocation = Clauses | InUse
 
-data CSRecord = CR{
+data ClauseSet = CS{
     new            :: New,
     clauses        :: Clauses,
     inUse          :: InUse,
@@ -94,7 +85,7 @@ data CSRecord = CR{
     selFunc        :: SelFunc}
 
 
-{- emptyClauseSet: Given
+{- empty: Given
 
   - a complexity param string pan
   - a selection function s
@@ -102,24 +93,16 @@ data CSRecord = CR{
   returns a new, empty, clause repository, with s as its selection function and
   p as the complexity filter of the Clauses set.
 -}
-emptyClauseSet :: ComplexityParamStr -> SelFunc -> CSRecord
-emptyClauseSet p s = CR{new              = [],
-                        clauses          = CCS.newSet p,
-                        inUse            = IU.newSet,
-                        allFullClauses   = EMap.empty,
-                        selFunc          = s}
-
-initialClauseSetFor :: MonadState CSRecord m
-                    => ComplexityParamStr
-                    -> SelFunc
-                    -> (m a -> CSRecord -> b)
-                    -> m a
-                    -> b
-initialClauseSetFor p s f = flip f $ emptyClauseSet p s
+empty :: ComplexityParamStr -> SelFunc -> ClauseSet
+empty p s = CS{new              = [],
+               clauses          = CCS.newSet p,
+               inUse            = IU.newSet,
+               allFullClauses   = EMap.empty,
+               selFunc          = s}
 
 
-getAllFullClauses :: ClauseSet [FullClause (At Nom Opaque)]
-getAllFullClauses = gets (map snd . EMap.elems . allFullClauses)
+getAllFullClauses :: ClauseSet -> [FullClause (At Nom Opaque)]
+getAllFullClauses = map snd . EMap.elems . allFullClauses
 
 -------------------------------------------------------------------------------
 -- New clauses set                                                           --
@@ -132,12 +115,8 @@ getAllFullClauses = gets (map snd . EMap.elems . allFullClauses)
 
   merges all diamonds in cl and adds the result to cs.New
 -}
-addToNew :: BasicClause -> ClauseSet ()
-addToNew cl = do cs <- get
-                 let oldNew = new cs
-                 put cs{new = cl:oldNew}
-
-
+addToNew :: BasicClause -> ClauseSet -> ClauseSet
+addToNew cl cs = cs{new = cl:new cs}
 
 {- addAllToNew: Given
 
@@ -146,210 +125,106 @@ addToNew cl = do cs <- get
 
   adds all the given clauses to New (using addToNew)
 -}
-addAllToNew :: [BasicClause] -> ClauseSet ()
-addAllToNew cls = sequence_ (map addToNew cls)
+addAllToNew :: [BasicClause] -> ClauseSet -> ClauseSet
+addAllToNew cls cs = cs{new = cls ++ new cs}
 
 
-{- nothingInNew:
-  returns True iff the New set is empty
--}
-nothingInNew :: ClauseSet Bool
-nothingInNew  = gets (null . new)
-
-
-{- newContainsEmptyClause: Given
-
-  - a ClauseSet cs
-
+{- newContainsEmptyClause:
   returns True iff the New clauses set contains the empty clause
 -}
-newContainsEmptyClause :: ClauseSet Bool
-newContainsEmptyClause = gets (Foldable.any isEmpty . new)
+newContainsEmptyClause :: ClauseSet -> Bool
+newContainsEmptyClause = Foldable.any isEmpty . new
 
-{- sizeOfNew: Given
-  - a ClauseSet cs
-
+{- sizeOfNew:
   returns the number of clauses in New
 -}
-sizeOfNew :: ClauseSet Int
-sizeOfNew = gets $ length . new
+sizeOfNew :: ClauseSet -> Int
+sizeOfNew = length . new
 
-
-getNew :: ClauseSet [BasicClause]
-getNew = gets new
-
-emptyNew :: ClauseSet ()
-emptyNew = do cs <- get
-              put cs {new =[]}
+emptyNew :: ClauseSet -> ClauseSet
+emptyNew cs = cs {new =[]}
 
 -------------------------------------------------------------------------------
 -- Clauses set                                                               --
 -------------------------------------------------------------------------------
 
-addAllToClauses :: [FullClause (At Nom Opaque)] -> ClauseSet Int
-addAllToClauses cls = do l <- mapM addToClauses cls
-                         return $ sum l
+addAllToClauses :: [FullClause (At Nom Opaque)] -> ClauseSet -> ClauseSet
+addAllToClauses cls cs = foldl' addToClauses cs cls
 
-addToClauses :: FullClause (At Nom Opaque) -> ClauseSet Int
-addToClauses fullCl =
-    do
-        cs             <- get
-        let complexity = CCS.complexityOf (clauses cs) fullCl
-        let exist = Map.member complexity (CCS.queuesByComplexity (clauses cs))
-        if not exist then
-           do put cs{clauses          = CCS.add fullCl (clauses cs),
-                  allFullClauses   = EMap.insert (clauseId fullCl)
-                                          (Clauses, fullCl)
-                                          (allFullClauses cs)}
-              return 0
-           else do
-                  let exist' = Foldable.any (f fullCl)   ((Map.!) (CCS.queuesByComplexity (clauses cs))  complexity)
-                  if exist' then
-                     return 1
-                     else do put cs{clauses          = CCS.add fullCl (clauses cs),
-                                    allFullClauses   = EMap.insert (clauseId fullCl)
-                                                      (Clauses, fullCl)
-                                                      (allFullClauses cs)}
-                             return 0
-      where f cl cl2 = toFormulaList cl == (toFormulaList . fst) cl2
+addToClauses :: ClauseSet -> FullClause (At Nom Opaque) -> ClauseSet
+addToClauses cs cl = cs{clauses        = CCS.add cl (clauses cs),
+                        allFullClauses = EMap.insert (clauseId cl)
+                                                     (Clauses, cl)
+                                                     (allFullClauses cs)}
 
+removeFromClauses :: FullClause (At Nom Opaque) -> ClauseSet -> ClauseSet
+removeFromClauses cl cs = removeFromIndexes cl cs'
+    where cs' = cs{clauses = CCS.removeById (clauseId cl) (clauses cs)}
 
-removeAllFromClauses :: [FullClause (At Nom Opaque)] -> ClauseSet Int
-removeAllFromClauses cls = do cs <- get
-                              let oldSize = CCS.size (clauses cs)
-                              mapM_ removeFromClauses cls
-                              cs' <- get
-                              let newSize = CCS.size (clauses cs')
-                              return $ oldSize - newSize
+removeFromIndexes :: FullClause f ->  ClauseSet -> ClauseSet
+removeFromIndexes cl cs = cs{allFullClauses = new_afc}
+    where new_afc = EMap.delete (clauseId cl) (allFullClauses cs)
 
-removeFromClauses :: FullClause (At Nom Opaque) -> ClauseSet ()
-removeFromClauses cl =
-    do
-        cs <- get
-        put cs{clauses = CCS.removeById (clauseId cl) (clauses cs)}
-        removeFromIndexes cl
+clausesSize :: ClauseSet -> Int
+clausesSize = CCS.size . clauses
 
-
-removeFromIndexes :: FullClause f -> ClauseSet ()
-removeFromIndexes cl =
-    do
-        cs <- get
-        let clId = clauseId cl
-        let atc' = EMap.delete clId (allFullClauses cs)
-        put cs{allFullClauses   = atc'}
-
-
-getClausesSize :: ClauseSet Int
-getClausesSize = do cls <- gets clauses
-                    return $ CCS.size cls
-
-{- nothingInClauses: Given
-
-  - a ClauseSet cs
-
+{- nothingInClauses:
   returns True iff the Clauses set is empty
 -}
-nothingInClauses :: ClauseSet Bool
-nothingInClauses = gets (CCS.isEmpty . clauses)
+nothingInClauses :: ClauseSet -> Bool
+nothingInClauses = CCS.isEmpty . clauses
 
 
-{- minInClauses: Given
-
-  - a ClauseSet cs (with a non-empty Clauses set)
-
+{- minInClauses:
   returns the minimum clause in the Clauses set (according to
-  the complexity string) and removes it from Clauses
+  the complexity string) and removes it from Clauses.
+  Clauses must be non-empty.
 -}
-minInClauses :: ClauseSet (FullClause (At Nom Opaque))
-minInClauses =
-    do
-        cs            <- get
-        Just (cl, c') <- return $! CCS.minView (clauses cs)
-        put cs{clauses = c'}
-        removeFromIndexes cl
-        return cl
+minInClauses :: ClauseSet -> (ClauseSet, FullClause (At Nom Opaque))
+minInClauses cs = (removeFromIndexes cl cs{clauses = c'}, cl)
+    where Just (cl, c') = CCS.minView (clauses cs)
 
 
 {- oldestInClauses: Given
-
-  - a ClauseSet cs (with a non-empty Clauses set)
-
   returns the oldest clause in the Clauses set and removes it from Clauses
+  Clauses must be non-empty
 -}
-oldestInClauses :: ClauseSet (FullClause (At Nom Opaque))
-oldestInClauses =
-    do
-        cs            <- get
-        Just (cl, c') <- return $! CCS.oldView (clauses cs)
-        put cs{clauses = c'}
-        removeFromIndexes cl
-        return cl
+oldestInClauses :: ClauseSet -> (ClauseSet, FullClause (At Nom Opaque))
+oldestInClauses cs = (removeFromIndexes cl cs{clauses = c'}, cl)
+    where Just (cl, c') = CCS.oldView (clauses cs)
 
 -------------------------------------------------------------------------------
 -- InUse clauses set                                                         --
 -------------------------------------------------------------------------------
 
-{- addToInUse: Given
-
-  - a FullClause cl
-  - a ClauseSet cs
-
+{- addToInUse:
   adds cl to InUse. As a precondition, cl
-  must have been formerly part of the clause set (since it won't be
-  added to the ordered tree list)
+  must have been formerly part of the clause set
 -}
-addToInUse :: FullClause (At Nom f) -> ClauseSet ()
-addToInUse cl =
-    do
-      cs      <- get
-      put cs{inUse            = IU.add cl (inUse cs),
-             allFullClauses   = EMap.insert (clauseId cl)
-                                           (InUse, opaqueClause cl)
-                                           (allFullClauses cs)
-             }
+addToInUse ::  FullClause (At Nom f) -> ClauseSet -> ClauseSet
+addToInUse cl cs = cs{inUse          = IU.add cl (inUse cs),
+                      allFullClauses = EMap.insert (clauseId cl)
+                                                   (InUse, opaqueClause cl)
+                                                   (allFullClauses cs)
+                    }
 
-
-removeAllFromInUse :: [FullClause (At Nom f)] -> ClauseSet ()
-removeAllFromInUse cls = do mapM_ removeFromInUse cls
-
-
-
-{- removeFromInUse: Given
-
-  - a FullClause cl
-  - a ClauseSet cs
-
-  removes cl from the in-use set. it's assumed that cl is removed because it is
-  subsumed by another clause in cs, so we don't remove it from the subsumption
-  trie
+{- removeFromInUse:
+  removes cl from the in-use set
 -}
-removeFromInUse :: FullClause (At Nom f) -> ClauseSet ()
-removeFromInUse cl =
-    do
-        cs <- get
-        put cs{inUse = IU.remove cl (inUse cs)}
-        removeFromIndexes cl
+removeFromInUse :: FullClause (At Nom f) -> ClauseSet -> ClauseSet
+removeFromInUse cl cs = removeFromIndexes cl cs{inUse = IU.remove cl (inUse cs)}
 
 
-getInUse :: ClauseSet InUseClauseSet
-getInUse = gets inUse
-
-
-removeClauseById :: ClauseId -> ClauseSet ()
-removeClauseById clId =
-    do
-        (location, fullClause) <- gets $ (EMap.! clId) . allFullClauses
-        case location of
-            Clauses -> removeFromClauses fullClause
-            InUse   -> removeFromInUse fullClause
-
+removeClauseById :: ClauseId -> ClauseSet -> ClauseSet
+removeClauseById clId cs = case location of
+                             Clauses -> removeFromClauses fullClause cs
+                             InUse   -> removeFromInUse fullClause cs
+    where (location, fullClause) = allFullClauses cs ! clId
 
 
 -------------------------------------------------------------------------------
 -- Show                                                                      --
 -------------------------------------------------------------------------------
 
-showClauseSet :: ClauseSet String
-showClauseSet  = do clausesAsStr <- (show          . clauses) `liftM` get
-                    inUseAsStr   <- (IU.showPretty . inUse)   `liftM` get
-                    return $ unlines [clausesAsStr, "", inUseAsStr]
+instance Show ClauseSet where
+    show cs = unlines [show $ clauses cs, "", IU.showPretty $ inUse cs]

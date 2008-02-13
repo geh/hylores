@@ -6,7 +6,7 @@ module HyLoRes.Core.Worker (
 
     --
 
-    liftClauseSet,
+    onClauseSet, onClauseSet_, fromClauseSet,
 
     cycleCount, incCycleCount,
 
@@ -17,11 +17,9 @@ module HyLoRes.Core.Worker (
 
 where
 
-import Control.Monad.State ( StateT )
-
 import HyLoRes.Logger     ( MonadLogger(..) )
 import HyLoRes.Statistics ( MonadStatistics(..) )
-import HyLoRes.ClauseSet  ( CSRecord )
+import HyLoRes.ClauseSet  ( ClauseSet )
 
 import HyLoRes.Config             ( Params (..) )
 import HyLoRes.Clause.SelFunction ( SelFunc )
@@ -90,8 +88,15 @@ instance MonadStatistics (Worker t) where
     getStatsValues = Wrap $ pick (error "FIX ME") getStatsValues
     performIO a    = Wrap $ pick (error "FIX ME") (performIO a)
 
-liftClauseSet :: StateT CSRecord IO a  -> Worker t a
-liftClauseSet a = Wrap $ pick (error "FIX ME") (SMP.liftClauseSet a)
+onClauseSet_ :: (ClauseSet -> ClauseSet)  -> Worker t ()
+onClauseSet_ f = Wrap $ pick (error "FIX ME") (SMP.onClauseSet_ f)
+
+onClauseSet :: (ClauseSet -> (ClauseSet, a))  -> Worker t a
+onClauseSet f = Wrap $ pick (error "FIX ME") (SMP.onClauseSet f)
+
+fromClauseSet :: (ClauseSet -> a)  -> Worker t a
+fromClauseSet f = Wrap $ pick (error "FIX ME") (SMP.fromClauseSet f)
+
 
 cycleCount :: Worker t CycleCount
 cycleCount = Wrap $ pick (error "FIX ME") SMP.cycleCount

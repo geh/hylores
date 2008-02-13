@@ -64,7 +64,8 @@ import HyLo.Util    ( sequenceUntil )
 import HyLoRes.Util ( atLeastOne    )
 
 import HyLoRes.Core.Worker.Base ( Result(..), Directive(..) )
-import HyLoRes.Core.Worker      ( Worker, liftClauseSet,
+import HyLoRes.Core.Worker      ( Worker,
+                                  fromClauseSet, onClauseSet, onClauseSet_,
                                   cycleCount, incCycleCount, param,
                                   getDirective, unsatDetected, postProcessNew )
 
@@ -99,7 +100,7 @@ withNoSidePremise rule given = return [appUnary]
 withGivenAsMain :: Rule (Binary (At Nom a) (At Nom b))
                 -> RuleMatcher t (At Nom a)
 withGivenAsMain rule given =
-    do iu <- liftClauseSet CS.getInUse
+    do iu <- fromClauseSet CS.inUse
        let ss = sidePremises rule given iu
        --
        return . flip map ss $ \side ->
@@ -114,7 +115,7 @@ withGivenAsMain rule given =
 withGivenAsSide :: Rule (Binary (At Nom a) (At Nom b))
                 -> RuleMatcher t (At Nom b)
 withGivenAsSide rule given =
-    do iu <- liftClauseSet CS.getInUse
+    do iu <- fromClauseSet CS.inUse
        let ms = mainPremises rule given iu
        --
        return . flip map ms $ \main ->
@@ -131,7 +132,7 @@ parUnitS :: RuleMatcher t (At Nom Nom)
 parUnitS given =
     do let i  = symbol . label . distFormula $ given
        --
-       all_clauses <- liftClauseSet CS.getAllFullClauses
+       all_clauses <- fromClauseSet CS.getAllFullClauses
        --
        -- Apply parUnit to every clause containing the reducing nominal.
        -- IMPORTANT: The given clause must be kept after this. There are
@@ -160,7 +161,7 @@ parUnitM :: RuleMatcher t (At Nom f)
 parUnitM given =
     do let noms_given = occurringNoms given
        --
-       iu <- liftClauseSet CS.getInUse
+       iu <- fromClauseSet CS.inUse
        --
        return $ [parUnitAppM given c | c <- allClausesIdx (unitEqIdx iu),
                                        let eq = distFormula c,
@@ -277,7 +278,7 @@ disableSubsumedPremise s c =
     do logPremiseSubsumption c s
        Stats.recordSubsumedPremise
        --
-       liftClauseSet $ case s of
+       onClauseSet_ $ case s of
          IsSubset  -> CS.removeFromInUse c
          Semantic  -> CS.removeFromInUse c
          ByParUnit -> CS.removeClauseById (clauseId c)
@@ -295,7 +296,7 @@ selectGiven =
     do count <- cycleCount
        incCycleCount
        --
-       given_clause <- liftClauseSet $ if (count `mod` 6 == 0)
+       given_clause <- onClauseSet $ if (count `mod` 6 == 0)
                                        then CS.oldestInClauses
                                        else CS.minInClauses
        --
@@ -325,14 +326,14 @@ solve sig =
             case action of
               Abort        -> return INTERRUPTED
               --
-              Exhausted    -> do iu <- liftClauseSet $ CS.getInUse
+              Exhausted    -> do iu <- fromClauseSet $ CS.inUse
                                  return $ SAT (buildHerbrandModel sig iu)
               --
               Continue new ->
                   do -- Continue implies that either Clauses or
                      -- new is not empty
                      --
-                    liftClauseSet $ CS.addAllToClauses new
+                    onClauseSet_ $ CS.addAllToClauses new
                     --
                     logState
                     --
@@ -345,14 +346,14 @@ solve sig =
                     case (null rs,
                           emptyClauseWasDerived  last_res,
                           givenClauseSubsumption last_res) of
-                      (True,_,_) -> do liftClauseSet $ CS.addToInUse given_cl
+                      (True,_,_) -> do onClauseSet_ $ CS.addToInUse given_cl
                                        postProcessNew
                                        tryNext
                       --
                       (_,True,_) -> do unsatDetected
                                        return UNSAT
                       --
-                      (_,_,None) -> do liftClauseSet $ CS.addToInUse given_cl
+                      (_,_,None) -> do onClauseSet_ $ CS.addToInUse given_cl
                                        postProcessNew
                                        tryNext
                       --
