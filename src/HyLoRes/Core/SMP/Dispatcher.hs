@@ -65,12 +65,18 @@ data DispatcherChans = DC{dtoMain      :: ChDispatcherToMain,
 newtype Dispatcher a = D{unD :: ReaderT DispatcherChans (
                                 ReaderT WorkerCount     (
                                 LoggerT                 (
-                                StateT  [BasicClause]   (
-                                StateT  ClauseId        (
-                                StateT  FormRep         (
-                                IO)))))) a}
+                                StateT  DispatcherState (
+                                IO)))) a}
     deriving (Functor, Monad, MonadLogger, MonadIO)
 
+
+data DispatcherState = S{newClauses :: [BasicClause],
+                         nextClId   :: ClauseId,
+                         formRep    :: FormRep}
+
+instance MonadState DispatcherState Dispatcher where
+    get   = D (lift . lift . lift $ get)
+    put s = D (lift . lift . lift $ put s)
 
 hash :: NomSym -> Int
 hash nom  = maybe (level nom) fromIntegral (nomId nom)
@@ -80,15 +86,16 @@ runDispatcher :: DispatcherChans
               -> SelFunc
               -> [BasicClause]
               -> IO ()
-runDispatcher chans lc sf init_cls = (`evalStateT` FR.empty)
-                                   . (`evalStateT` 0)
-                                   . (`evalStateT` [])
+runDispatcher chans lc sf init_cls = (`evalStateT` initialState)
                                    . (`runLoggerT` ("[D]: ", lc))
                                    . (`runReaderT` wc)
                                    . (`runReaderT` chans)
                                    . unD
                                    $ dispatcherLoop sf init_cls
     where wc = rangeSize . bounds $ toWorkers chans
+          initialState = S{newClauses = [],
+                           nextClId   = 0,
+                           formRep    = FR.empty}
 
 dispatcherLoop :: SelFunc -> [BasicClause] -> Dispatcher ()
 dispatcherLoop sf  init_cls =
@@ -123,8 +130,8 @@ loopAux sf counter =
 
 dispatchClauses :: SelFunc -> Dispatcher Int
 dispatchClauses sf =
-    do new <- newClauses
-       let sortedNew = sortBy (compareUsing size) (new)
+    do new <- gets newClauses
+       let sortedNew = sortBy (compareUsing size) new
        fullCls <- mapM (mkFullClause sf) sortedNew
        n <- workerCount
        ts <- channel toSubsumer
@@ -147,10 +154,9 @@ w (n,clauses)  =
 mkFullClause :: SelFunc
              -> BasicClause
              -> Dispatcher (FullClause (At Nom Opaque))
-mkFullClause sf cl = do newClauseId <- nextClauseId
-                        incClauseId
-                        fr <- formRep
-                        return $ makeFullClause fr sf newClauseId cl
+mkFullClause sf cl = do s <- get
+                        put s{nextClId = 1 + nextClId s}
+                        return $ makeFullClause (formRep s) sf (nextClId s) cl
 
 readWorkerMsgs :: Dispatcher (Int, [BasicClause])
 readWorkerMsgs = do workerChan <- channel fromWorkers
@@ -158,13 +164,11 @@ readWorkerMsgs = do workerChan <- channel fromWorkers
                     return (p,n)
 
 addToNew :: BasicClause -> Dispatcher ()
-addToNew cl = do oldNew <- newClauses
+addToNew cl = do s <- get
                  let cl' = mergeAllDiamonds cl
                  let fs =  map fromNF (toAscFormulaList cl')
-                 fr <- formRep
-                 fr' <- return $ foldl' FR.insert fr fs
-                 putFormRep fr'
-                 putNew (cl':oldNew)
+                 put s{formRep    = foldl' FR.insert (formRep s) fs,
+                       newClauses = cl':newClauses s}
 
 
 {- addAllToNew: Given
@@ -175,8 +179,8 @@ addToNew cl = do oldNew <- newClauses
   adds all the given clauses to New (using addToNew)
 -}
 addAllToNew :: [BasicClause] -> Dispatcher ()
-addAllToNew cls = do putNew []
-                     sequence_ (map addToNew cls)
+addAllToNew cls = do modify $ \s -> s{newClauses = []}
+                     mapM_ addToNew cls
 
 
 sendStopToWorkers :: Dispatcher ()
@@ -200,28 +204,9 @@ getInUseFromWorkers =
 addToInUse ::FullClause (At Nom Opaque) -> State InUseClauseSet ()
 addToInUse cl = do iu <- get
                    put $ IU.add cl iu
-{- nextClauseId:
-  returns the next clause Id from the Dispatcher -}
-nextClauseId :: Dispatcher ClauseId
-nextClauseId =  D . lift. lift . lift . lift $ get
-
-incClauseId :: Dispatcher ()
-incClauseId = D . lift . lift . lift . lift $ modify (+ 1)
 
 workerCount :: Dispatcher WorkerCount
 workerCount =  D $ lift ask
-
-formRep :: Dispatcher FormRep
-formRep =  D . lift . lift . lift . lift . lift $ get
-
-putFormRep :: FormRep -> Dispatcher ()
-putFormRep = D . lift . lift . lift . lift . lift . put
-
-newClauses :: Dispatcher [BasicClause]
-newClauses = D . lift . lift . lift $ get
-
-putNew :: [BasicClause] -> Dispatcher ()
-putNew = D . lift . lift . lift . put
 
 channel :: (DispatcherChans -> a) -> Dispatcher a
 channel = D . asks
