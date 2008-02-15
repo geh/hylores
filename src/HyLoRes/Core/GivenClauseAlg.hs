@@ -73,9 +73,8 @@ import HyLoRes.ModelGen ( buildHerbrandModel )
 
 import HyLoRes.Config ( actHybr, actModal )
 
-import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logState,
-                                      logPremiseSubsumption )
-
+import HyLoRes.FrontEnd.PrettyPrint ( logGivenClause, logPremiseSubsumption )
+import HyLoRes.Logger               ( LoggerEvent(..), log )
 
 type GivenClause f = FullClause f
 
@@ -304,6 +303,13 @@ selectGiven =
        Stats.recordGivenClause given_clause
        --
        return given_clause
+
+logState :: Worker t ()
+logState = do showCS <- fromClauseSet show
+              log L_State $ unlines ["---------------",
+                                     showCS,
+                                     "---------------"]
+              Stats.logInspectionMetrics
 
 
 {----------------------------------------------------------------------}

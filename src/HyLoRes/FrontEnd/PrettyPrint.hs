@@ -25,9 +25,6 @@ USA.
 
 module HyLoRes.FrontEnd.PrettyPrint (
 
-    -- Print Functions
-    logState,
-
     -- Print Functions for Resolution Rules
     logConsequentsForBinaryRule, logConsequentsForUnaryRule,
 
@@ -50,38 +47,33 @@ import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause ( FullClause, ClauseId,
                                    clauseId, showPretty )
 
-import HyLoRes.Statistics ( StatsValues,
-                            showAllMetrics, logInspectionMetrics )
+import HyLoRes.Statistics ( StatsValues, showAllMetrics )
 
 import HyLoRes.Core.Rule.Metadata ( RuleId, Subsumption )
 
-import HyLoRes.Core.Worker ( Worker, fromClauseSet )
-import HyLoRes.Logger ( log, LoggerEvent(..) )
+import HyLoRes.Logger ( MonadLogger, LoggerEvent(..), log )
 
 import HyLoRes.Util ( separate )
 
-logGivenClause :: FullClause (At Nom f) -> Worker t ()
+logGivenClause :: MonadLogger m => FullClause (At Nom f) -> m ()
 logGivenClause cl = log L_Rules $ concat ["Given: ", showPretty cl, "\n"]
 
 
 -- Subsumption logging
 
-logPremiseSubsumption :: FullClause f -> Subsumption -> Worker t ()
+logPremiseSubsumption :: MonadLogger m => FullClause f -> Subsumption -> m ()
 logPremiseSubsumption cl s = log L_State $ concat ["Premise ",
                                                    show (clauseId cl),
                                                    " was subsumed!",
                                                    " (", show s, ")\n"]
 
-logSubsumptions :: [FullClause (At Nom Opaque)] -> Worker t ()
+logSubsumptions :: MonadLogger m => [FullClause (At Nom Opaque)] -> m ()
 logSubsumptions fcls = log L_State $ concatMap showSubsumption fcls
+    where showSubsumption fcl = concat ["Clause ",
+                                        showPretty fcl,
+                                        " was subsumed by the clause set!\n"]
 
-showSubsumption :: FullClause (At Nom Opaque) -> String
-showSubsumption fcl =
-            concat ["Clause ",
-                    showPretty fcl,
-                    " was subsumed by the clause set!\n"]
-
-logDuplicated :: Int -> Int -> Worker t ()
+logDuplicated :: MonadLogger m => Int -> Int -> m ()
 logDuplicated n elim = log L_State $ concat ["New: ", show n,
                                              " Eliminated: ", show  elim ,
                                              " duplicated clauses"]
@@ -103,20 +95,22 @@ showConsequents cs  = concat ["{", lf_indent,
                               "}\n"]
     where lf_indent = "\n        "
 
-logConsequentsForBinaryRule :: RuleId
+logConsequentsForBinaryRule :: MonadLogger m
+                            => RuleId
                             -> ClauseId
                             -> ClauseId
                             -> [BasicClause]
-                            -> Worker t ()
+                            -> m ()
 logConsequentsForBinaryRule ruleId mainPId sidePId cs =
     log L_Rules $ concat [binaryRuleHeader ruleId mainPId sidePId,
                           showConsequents cs]
 
 
-logConsequentsForUnaryRule :: RuleId
+logConsequentsForUnaryRule :: MonadLogger m
+                           => RuleId
                            -> ClauseId
                            -> [BasicClause]
-                           -> Worker t ()
+                           -> m ()
 logConsequentsForUnaryRule ruleId mainPId cs  =
     log L_Rules $ concat [unaryRuleHeader ruleId mainPId,
                           showConsequents cs]
@@ -126,13 +120,3 @@ logConsequentsForUnaryRule ruleId mainPId cs  =
 
 printFinalStats :: [StatsValues] -> IO ()
 printFinalStats =  mapM_ (\s -> showAllMetrics s >>= putStrLn)
-
-
-{- Printing Functions ---------------------------------}
-
-logState :: Worker t ()
-logState = do showCS <- fromClauseSet show
-              log L_State $ unlines ["---------------",
-                                     showCS,
-                                     "---------------"]
-              logInspectionMetrics
