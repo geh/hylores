@@ -36,10 +36,10 @@ module HyLoRes.Formula.Rep (
      getIndex,
 
     -- insert
-    insertInRep, insertInRepIdx,
+    insert, insertIdx,
 
     -- empty
-    emptyFR,
+    empty,
 
     -- for debugging
     buildFromList,
@@ -73,11 +73,11 @@ newtype IFormula = IF Int deriving (Eq, Ord, Show, Read, Num, Enum, Arbitrary )
 
 newtype FormRep = FormRep (Map AtFormula IFormula) deriving Show
 
-emptyFR :: FormRep
-emptyFR = FormRep Map.empty
+empty :: FormRep
+empty = FormRep Map.empty
 
-insertInRepIdx :: FormRep -> AtFormula -> (IFormula, FormRep)
-insertInRepIdx (FormRep m) f = (properVal, FormRep newMap)
+insertIdx :: FormRep -> AtFormula -> (IFormula, FormRep)
+insertIdx (FormRep m) f = (properVal, FormRep newMap)
     where (valInMap, newMap)   = insertLookup properF aNewVal m
           aNewVal              = IF $ Map.size m + 1  -- 0 is an illegal value,
                                                       -- for 0 == (negate 0)
@@ -86,8 +86,8 @@ insertInRepIdx (FormRep m) f = (properVal, FormRep newMap)
                                    then (neg f, negate val)
                                    else (    f,        val)
 
-insertInRep :: FormRep -> AtFormula -> FormRep
-insertInRep = snd $. insertInRepIdx
+insert :: FormRep -> AtFormula -> FormRep
+insert = snd $. insertIdx
 
 lookupIndex :: FormRep -> AtFormula -> Maybe IFormula
 lookupIndex (FormRep m) f
@@ -103,8 +103,8 @@ getIndex = fromJust $. lookupIndex
 -------------------------------------------------------------------------------
 
 buildFromList :: [AtFormula] -> ([IFormula], FormRep)
-buildFromList xs = runState allInserts emptyFR
-    where allInserts = mapM (State . flip insertInRepIdx) xs
+buildFromList xs = runState allInserts empty
+    where allInserts = mapM (State . flip insertIdx) xs
 
 prop_indexesDontChange :: [AtFormula] -> Bool
 prop_indexesDontChange fs = map i severalCopiesOfFs == indexes
@@ -115,13 +115,13 @@ prop_indexesDontChange fs = map i severalCopiesOfFs == indexes
 
 prop_negPropsAreNeg :: Formula (At Nom (Neg Prop)) -> Bool
 prop_negPropsAreNeg f =  idx_f < 0 && idx_neg_f == negate idx_f
-    where rep       = insertInRep emptyFR (asAtOpaque f)
+    where rep       = insert empty (asAtOpaque f)
           idx_f     = getIndex rep (asAtOpaque f)
           idx_neg_f = getIndex rep (asAtOpaque $ neg f)
 
 prop_negNomsAreNeg :: Formula (At Nom (Neg Nom)) -> Bool
 prop_negNomsAreNeg f =  idx_f < 0 && idx_neg_f == negate idx_f
-    where rep       = insertInRep emptyFR (asAtOpaque f)
+    where rep       = insert empty (asAtOpaque f)
           idx_f     = getIndex rep (asAtOpaque f)
           idx_neg_f = getIndex rep (asAtOpaque $ neg f)
 

@@ -31,9 +31,10 @@ import qualified HyLoRes.ClauseSet.InUse as IU
 import HyLoRes.Util ( compareUsing )
 
 import HyLoRes.Formula ( NomSym, At, Nom, Opaque, symbol, label, level, nomId )
-import HyLoRes.Formula.Rep ( FormRep, emptyFR, insertInRep )
 import HyLoRes.Formula.NF  ( fromNF )
+import HyLoRes.Formula.Rep ( FormRep )
 import qualified HyLoRes.Formula.Rep as FR
+
 
 import HyLoRes.Util.Classify ( classifyListBy )
 
@@ -79,7 +80,7 @@ runDispatcher :: DispatcherChans
               -> SelFunc
               -> [BasicClause]
               -> IO ()
-runDispatcher chans lc sf init_cls = (`evalStateT` emptyFR)
+runDispatcher chans lc sf init_cls = (`evalStateT` FR.empty)
                                    . (`evalStateT` 0)
                                    . (`evalStateT` [])
                                    . (`runLoggerT` ("[D]: ", lc))
@@ -161,7 +162,7 @@ addToNew cl = do oldNew <- newClauses
                  let cl' = mergeAllDiamonds cl
                  let fs =  map fromNF (toAscFormulaList cl')
                  fr <- formRep
-                 fr' <- return $ foldl' FR.insertInRep fr fs
+                 fr' <- return $ foldl' FR.insert fr fs
                  putFormRep fr'
                  putNew (cl':oldNew)
 

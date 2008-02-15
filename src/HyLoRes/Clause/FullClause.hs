@@ -72,7 +72,8 @@ import HyLoRes.Clause.BasicClause ( BasicClause,
 import HyLoRes.Clause.SelFunction ( SelFunc,
                                     isSelectable, nil, fromSelFuncString )
 
-import HyLoRes.Formula.Rep ( IFormula, FormRep, getIndex, insertInRep, emptyFR )
+import HyLoRes.Formula.Rep ( IFormula, FormRep )
+import qualified HyLoRes.Formula.Rep as FR
 
 import HyLo.Signature ( HasSignature(..), HasVariables(..), nomSymbols )
 import HyLo.Model     ( ModelsRel(..), Model, Valuation )
@@ -193,7 +194,7 @@ makeFullClause fr sf clId cl = FullClause{
                                  restOfClause   = delete dist_f cl,
                                  toBasicClause  = cl,
                                  occurringNoms  = nomSymbols $ getSignature cl,
-                                 toIFormulaList = map (getIndex fr . fromNF)
+                                 toIFormulaList = map (FR.getIndex fr . fromNF)
                                                       (toFormulaList cl)}
     where selected = selectFormula sf cl
           dist_f   = fromNF $ fromMaybe (maxFormula cl) selected
@@ -236,7 +237,7 @@ splitAtDist cl = (distFormula cl, restOfClause cl)
 -----------------------------------------------------
 
 randomList :: Int ->  Gen [FullClause (At Nom Opaque)]
-randomList n = do let fr = emptyFR
+randomList n = do let fr = FR.empty
                   let sf = fromSelFuncString $ "dboan"
                   l <- createList 0 n fr sf  []
                   return l
@@ -245,7 +246,7 @@ randomList n = do let fr = emptyFR
                 then return list
                 else do aBC <- arbitrary
                         let clId   = ClauseId counter
-                        let loadFR = foldl' (\r f -> insertInRep r (fromNF f))
+                        let loadFR = foldl' (\r f -> FR.insert r (fromNF f))
                                             formRep
                         if not . isEmpty $ aBC
                           then do let fr' = loadFR $ toFormulaList aBC
@@ -268,7 +269,7 @@ instance Arbitrary (FullClause (At Nom Opaque)) where
                                                let idx = raw_idx `mod` length fs
                                                return $ fs !! idx
                                     ]
-           let loadFR   =  foldl' (\r f -> insertInRep r (fromNF f)) emptyFR
+           let loadFR   =  foldl' (\r f -> FR.insert r (fromNF f)) FR.empty
            if not . isEmpty $ aBasicClause
              then return $ makeFullClause (loadFR $ toFormulaList aBasicClause)
                                           sf
@@ -280,7 +281,7 @@ instance Arbitrary (FullClause (At Nom Opaque)) where
                  else do f      <- arbitrary
                          let _  = f :: Formula (At Nom (Box Opaque))
                          let f' = onSubf opaque f
-                         return $ makeFullClause (insertInRep emptyFR f')
+                         return $ makeFullClause (FR.insert FR.empty f')
                                                   sf
                                                   clId
                                                   (singletonClause f')
