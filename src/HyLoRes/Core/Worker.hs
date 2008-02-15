@@ -127,7 +127,6 @@ runSMP  :: Worker SMP a
         -> SMP.WorkerChans
         -> SMP.WorkerId
         -> Params
-        -> SelFunc
         -> StatsValues
         -> IO a
 runSMP (Wrap worker) = case worker SMP of

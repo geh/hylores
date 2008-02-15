@@ -58,7 +58,6 @@ import HyLoRes.Formula ( At, Nom, Opaque )
 
 import HyLoRes.Clause             ( Clause(..) )
 import HyLoRes.Clause.BasicClause ( BasicClause )
-import HyLoRes.Clause.SelFunction ( SelFunc )
 import HyLoRes.Clause.FullClause  ( FullClause, ClauseId,
                                     clauseId, opaqueClause )
 
@@ -81,24 +80,22 @@ data ClauseSet = CS{
     clauses        :: Clauses,
     inUse          :: InUse,
     allFullClauses :: EnumMap ClauseId (ClauseLocation,
-                                        FullClause (At Nom Opaque)),
-    selFunc        :: SelFunc}
+                                        FullClause (At Nom Opaque))
+    }
 
 
 {- empty: Given
 
   - a complexity param string pan
-  - a selection function s
 
-  returns a new, empty, clause repository, with s as its selection function and
+  returns a new, empty, clause repository, with
   p as the complexity filter of the Clauses set.
 -}
-empty :: ComplexityParamStr -> SelFunc -> ClauseSet
-empty p s = CS{new              = [],
-               clauses          = CCS.newSet p,
-               inUse            = IU.newSet,
-               allFullClauses   = EMap.empty,
-               selFunc          = s}
+empty :: ComplexityParamStr -> ClauseSet
+empty p = CS{new              = [],
+             clauses          = CCS.newSet p,
+             inUse            = IU.newSet,
+             allFullClauses   = EMap.empty}
 
 
 getAllFullClauses :: ClauseSet -> [FullClause (At Nom Opaque)]

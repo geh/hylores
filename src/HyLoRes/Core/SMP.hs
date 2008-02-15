@@ -81,7 +81,7 @@ connectParts n sf input_clauses p build_stats =
           --
           let input_sig = foldMap getSignature input_clauses
           let worker_action = solve input_sig >> return ()
-          threadId <- forkIO $ runSMP worker_action chans i p sf stats
+          threadId <- forkIO $ runSMP worker_action chans i p stats
           return (threadId, stats)
        --
        let dc = DC{dtoMain           = chanToMain,

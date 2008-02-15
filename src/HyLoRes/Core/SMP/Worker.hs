@@ -26,7 +26,7 @@ import Control.Monad.State
 import Control.Monad.Reader
 
 import HyLoRes.Clause.BasicClause ( BasicClause )
-import HyLoRes.Clause.SelFunction ( SelFunc )
+import HyLoRes.ClauseSet.InUse (InUseClauseSet, allClauses)
 
 import HyLoRes.ClauseSet ( ClauseSet )
 import qualified HyLoRes.ClauseSet as CS
@@ -38,10 +38,7 @@ import HyLoRes.Core.SMP.Base ( WorkerId,
                                ChWorkerToDispatcher, MsgWorkerToDispatcher(..),
                                ChDispatcherToWorker, MsgDispatcherToWorker(..) )
 
-import HyLoRes.ClauseSet.InUse (InUseClauseSet, allClauses)
-
 import HyLoRes.Config ( Params (..) )
-
 import HyLoRes.Logger ( MonadLogger, LoggerT, runLoggerT, log, LoggerEvent(..) )
 
 import HyLoRes.Statistics ( StatisticsT, runStatisticsT,
@@ -95,18 +92,17 @@ runWorker :: Worker a
           -> WorkerChans
           -> WorkerId
           -> Params
-          -> SelFunc
           -> StatsValues
           -> IO a
-runWorker w wc wId p sf s = (`evalStateT` initialState)
-                          . (`runStatisticsT` s)
-                          . (`runLoggerT` (logPref, loggerCfg p))
-                          . (`runReaderT` wId)
-                          . (`runReaderT` wc)
-                          . (`runReaderT` p)
-                          . unWR $ w
+runWorker w wc wId p s = (`evalStateT` initialState)
+                       . (`runStatisticsT` s)
+                       . (`runLoggerT` (logPref, loggerCfg p))
+                       . (`runReaderT` wId)
+                       . (`runReaderT` wc)
+                       . (`runReaderT` p)
+                       . unWR $ w
     where initialState = S{cycle       = 0,
-                           clauseSet   = CS.empty (clausesOrd p) sf,
+                           clauseSet   = CS.empty (clausesOrd p),
                            clausesSize = 0}
           logPref        = concat ["[", show wId, "]: "]
 
