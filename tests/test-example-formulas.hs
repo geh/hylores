@@ -20,15 +20,22 @@ import HyLoRes.Core.Worker.Base ( Result(..) )
 import HyLoRes.FrontEnd.CommandLine
 import qualified HyLoRes.Main as HyLoRes
 
+type NumWorkers = Int
 
 main :: IO ()
 main =
   do (sat_dir, unsat_dir) <- parseArgs
      --
-     sat_tests   <- map (runExpecting Sat)   <$> frmFiles sat_dir
-     unsat_tests <- map (runExpecting Unsat) <$> frmFiles unsat_dir
+     sat_files   <- frmFiles sat_dir
+     unsat_files <- frmFiles unsat_dir
      --
-     success <- and <$> sequenceUntil not (sat_tests ++ unsat_tests)
+     let (serial,n1) = (Nothing, Just 1)
+     let all_tests   = concat [map (runExpecting Sat   serial) sat_files,
+                               map (runExpecting Sat   n1)     sat_files,
+                               map (runExpecting Unsat serial) unsat_files,
+                               map (runExpecting Unsat n1)     unsat_files]
+     --
+     success <- and <$> sequenceUntil not all_tests
      if success
        then putStrLn "SUCCESS"
        else putStrLn "FAILURE" >> exitFailure
@@ -47,19 +54,19 @@ frmFiles dir = map (dir </>) . filter (endsWith ".frm") <$>
 endsWith :: String -> String -> Bool
 endsWith t s = t `elem` (tails s)
 
-runHyLoRes :: FilePath -> IO Result
-runHyLoRes f = HyLoRes.runWithParams clp
-    where clp = defaultParams{filename   = Just f,
-                              maxtimeout = 20,
-                              quietMode  = True}
+runHyLoRes :: Maybe NumWorkers -> FilePath -> IO Result
+runHyLoRes wc f = HyLoRes.runWithParams clp
+    where clp = defaultParams{filename    = Just f,
+                              maxtimeout  = 20,
+                              quietMode   = True,
+                              workerCount = wc}
 
 
-
-
-runExpecting :: Expected -> FilePath -> IO Bool
-runExpecting exp_result file =
-    do putStr (file ++ "......... ")
-       r <- runHyLoRes file
+runExpecting :: Expected -> Maybe NumWorkers -> FilePath -> IO Bool
+runExpecting exp_result wc file =
+    do putStr $ concat ["(", maybe "serial" (\i -> "-n " ++ show i) wc, ") ",
+                        file, "......... "]
+       r <- runHyLoRes wc file
        case (r, exp_result) of
          (UNSAT, Unsat)  -> putStrLn "OK!" >> return True
          (UNSAT, Sat)    -> putStrLn "FAILED! (unsat)" >> return False
