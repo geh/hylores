@@ -50,21 +50,20 @@ module HyLoRes.Formula.Rep (
 
 where
 
-import Data.Maybe(fromJust, fromMaybe)
+import Data.Maybe ( fromMaybe )
 
-import Data.Map(Map)
-import qualified Data.Map as Map(empty, lookup, size)
+import Data.Map ( Map )
+import qualified Data.Map as Map
 
-import Control.Monad.State(State(..), liftM)
+import Control.Monad.State ( State(..), liftM )
 
 import Test.QuickCheck ( Arbitrary )
 import HyLo.Test       ( UnitTest, runTest )
 
-import HyLoRes.Util( ($.), insertLookup )
+import HyLoRes.Util ( ($.), insertLookup )
 
-import HyLoRes.Formula ( AtFormula, Formula, At, Nom, Prop, Neg,
-                                  neg, asAtOpaque )
-
+import HyLoRes.Formula      ( AtFormula, Formula, At, Nom, Prop, Neg,
+                              neg, asAtOpaque )
 import HyLoRes.Formula.Util ( isAtNegLit )
 
 
@@ -95,7 +94,8 @@ lookupIndex (FormRep m) f
     | otherwise    = Map.lookup f m
 
 getIndex :: FormRep -> AtFormula -> IFormula
-getIndex = fromJust $. lookupIndex
+getIndex = fromMaybe err_msg $. lookupIndex
+    where err_msg = error "HyLoRes.Formula.Rep.getIndex: not found"
 
 
 -------------------------------------------------------------------------------
