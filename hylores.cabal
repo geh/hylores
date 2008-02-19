@@ -11,14 +11,4 @@ Build-Depends:       base, haskell98, mtl, filepath, QuickCheck, hylolib==1.1-de
 Executable:          hylores
 Main-is:             hylores.hs
 hs-source-dirs:      src
-ghc-options:         -O2 -Wall -smp
-
-Executable:          mcheck
-Main-is:             mcheck.hs
-hs-source-dirs:      src
-ghc-options:         -O2 -Wall
-
-Executable:          testsubsumer
-Main-is:             testsubsumer.hs
-hs-source-dirs:      src
-ghc-options:         -O2 -Wall
+ghc-options:         -O2 -Wall -threaded
