@@ -114,7 +114,7 @@ import           Text.ParserCombinators.ReadP         ( string )
 
 type Signature = S.Signature NomSym PropSym RelSym
 
-newtype VarSym = Var Int deriving (Eq, Ord, Arbitrary)
+newtype VarSym = Var Int deriving (Eq, Ord, Enum, Arbitrary)
 
 instance Show VarSym where
     show (Var x) = 'X' : show x

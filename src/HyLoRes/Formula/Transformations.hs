@@ -92,6 +92,11 @@ embedUnivMod fs = case runState (mapM embed fs) (Set.empty,Set.empty,False) of
          embed (F.A f)        = do univHit; F.At spyU . F.Box  Univ <$> embed f
          embed (F.E f)        = do univHit; F.At spyU . F.Diam Univ <$> embed f
          --
+         embed (F.D f)        = embed (F.Down x . F.E $ F.Neg svar_x F.:&: f)
+                                  where (x, svar_x) = (freshVar f, F.SVar x)
+         embed (F.B f)        = embed (F.Down x . F.A $ F.Neg svar_x F.:-->: f)
+                                  where (x, svar_x) = (freshVar f, F.SVar x)
+         --
          embed (F.Down x f)   = F.Down x <$> embed f
          --
          addNom n = do (ns, rs, b) <- get; put (Set.insert n ns, rs, b)
@@ -103,6 +108,8 @@ embedUnivMod fs = case runState (mapM embed fs) (Set.empty,Set.empty,False) of
              where reachable = F.Down x . F.At spyU . F.Diam Univ $ F.SVar x
                        where x = Var 1
 
+freshVar :: F.Formula NomSym PropSym RelSym VarSym -> VarSym
+freshVar = succ . maximum . (Var 1 :) . F.freeVars
 
 -- -----------------------------
 -- QuickCheck stuff

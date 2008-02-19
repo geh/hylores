@@ -5,7 +5,7 @@ License:             GPL
 License-file:        LICENSE
 Author:              Carlos Areces, Daniel Gorín and Juan Heguiabehere
 Maintainer:          dgorin@dc.uba.ar
-Build-Depends:       base, haskell98, mtl, filepath, QuickCheck, hylolib
+Build-Depends:       base, haskell98, mtl, filepath, QuickCheck, hylolib==1.1-devel
 
 
 Executable:          hylores

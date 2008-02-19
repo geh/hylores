@@ -64,7 +64,7 @@ import qualified Data.EnumMap as IMap
 import HyLoRes.Util ( ShowRight(..), commaSeparateHdr, compareUsing,
                       adjustOrInsert, filterFirst )
 
-import HyLo.Formula    ( Formula(..), composeFold )
+import HyLo.Formula    ( Formula(Prop, Nom, SVar, Diam, Box), composeFold )
 import HyLoRes.Formula ( At, Nom, Opaque, level, label, symbol, unNNF )
 
 import HyLoRes.Formula.NF ( fromNF )
