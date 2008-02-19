@@ -1,4 +1,4 @@
-module HyLoRes.Core.SMP ( runHyLoRes_smp )
+module HyLoRes.Core.SMP ( runHyLoRes )
 
 where
 
@@ -36,12 +36,13 @@ import HyLoRes.Config               ( Params(..))
 import HyLoRes.FrontEnd.CommandLine ( CmdLineParams(..), configureStats )
 
 
-runHyLoRes_smp :: [BasicClause]
-               -> Params
-               -> CmdLineParams
-               -> IO (Result, Maybe [StatsValues])
-runHyLoRes_smp input_clauses params clp =
-    do (wIds, dId, sId, c) <- connectParts (workerCount clp)
+runHyLoRes :: Int    -- number of workers
+           -> [BasicClause]
+           -> Params
+           -> CmdLineParams
+           -> IO (Result, Maybe [StatsValues])
+runHyLoRes num_workers input_clauses params clp =
+    do (wIds, dId, sId, c) <- connectParts num_workers
                                            (fromSelFuncString $ selFuncStr clp)
                                            input_clauses
                                            params

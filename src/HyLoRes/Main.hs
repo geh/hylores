@@ -57,7 +57,9 @@ import HyLoRes.ModelGen ( inducedModel, expand )
 import HyLoRes.Config ( Params(..) )
 
 import HyLoRes.Core.Worker.Base ( Result(..) )
-import HyLoRes.Core.SMP    ( runHyLoRes_smp )
+
+import qualified HyLoRes.Core.SMP    as SMP
+import qualified HyLoRes.Core.Serial as Ser
 
 import HyLoRes.FrontEnd.PrettyPrint ( printFinalStats )
 
@@ -105,13 +107,12 @@ runWithParams clp =
                                                     --  input nominals or
                                                     --  state variables)
                                 }
+                 let run = maybe Ser.runHyLoRes SMP.runHyLoRes (workerCount clp)
                  result <- if (maxtimeout clp) /= 0
                              then timeout (maxtimeout clp)
-                                          (runHyLoRes_smp inputClauses
-                                                          params
-                                                          clp)
+                                          (run inputClauses params clp)
                                           (return (INTERRUPTED, Nothing))
-                             else (runHyLoRes_smp inputClauses params clp)
+                             else (run inputClauses params clp)
                  --
                  r <- case result of
                      (SAT m,  Just stats)  ->

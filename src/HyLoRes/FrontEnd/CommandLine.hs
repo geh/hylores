@@ -75,7 +75,7 @@ data CmdLineParams = CLP {
            complexityStr :: ComplexityParamStr,
            selFuncStr    :: SelFuncString,
            maxtimeout    :: Int,
-           workerCount   :: Int,
+           workerCount   :: Maybe Int,
            statsStr      :: String
          } deriving (Show)
 
@@ -114,8 +114,9 @@ options =
    Option ['n']
           ["worker-count"]
           (ReqArg setWorkerCount "N")
-          (unlines["create N workers",
-                   "default is " ++ (show $ workerCount defaultParams)]),
+          (unlines["set SMP mode to on, running N workers (experimental)",
+                   "default is " ++
+                    maybe "off" show (workerCount defaultParams)]),
    Option ['m']
           ["save-model"]
           (ReqArg ((not . null) ?-> \s c -> return c{genModel = Just s}) "FILE")
@@ -226,7 +227,7 @@ setTimeout :: String -> CLPModifier
 setTimeout = (all isDigit) ?-> \s c -> return c{maxtimeout = read s}
 
 setWorkerCount :: String -> CLPModifier
-setWorkerCount = (all isDigit) ?-> \s c -> return c{workerCount = read s}
+setWorkerCount = (all isDigit) ?-> \s c -> return c{workerCount = Just $ read s}
 
 setSelectGiven :: String -> CLPModifier
 setSelectGiven = all (`elem` complexityStrVal) ?->
@@ -260,7 +261,7 @@ defaultParams = CLP {showHelp      = False,
                      complexityStr = "sDMBLV",
                      selFuncStr    = "dboan",
                      maxtimeout    = 0,
-                     workerCount   = 1,
+                     workerCount   = Nothing,
                      statsStr      = "rgGl:0:ac"}
 
 
