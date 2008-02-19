@@ -81,47 +81,47 @@ pick serial smp = \w -> case w of
                           SMP    -> I2 smp
 
 instance MonadLogger (Worker t) where
-    mustLogEvent e = Wrap $ pick (error "FIX ME") (mustLogEvent e)
-    performLog   s = Wrap $ pick (error "FIX ME") (performLog   s)
+    mustLogEvent e = Wrap $ pick (mustLogEvent e) (mustLogEvent e)
+    performLog   s = Wrap $ pick (performLog   s) (performLog   s)
 
 instance MonadStatistics (Worker t) where
-    getStatsValues = Wrap $ pick (error "FIX ME") getStatsValues
-    performIO a    = Wrap $ pick (error "FIX ME") (performIO a)
+    getStatsValues = Wrap $ pick getStatsValues getStatsValues
+    performIO a    = Wrap $ pick (performIO a)  (performIO a)
 
 onClauseSet_ :: (ClauseSet -> ClauseSet)  -> Worker t ()
-onClauseSet_ f = Wrap $ pick (error "FIX ME") (SMP.onClauseSet_ f)
+onClauseSet_ f = Wrap $ pick (Serial.onClauseSet_ f) (SMP.onClauseSet_ f)
 
 onClauseSet :: (ClauseSet -> (ClauseSet, a))  -> Worker t a
-onClauseSet f = Wrap $ pick (error "FIX ME") (SMP.onClauseSet f)
+onClauseSet f = Wrap $ pick (Serial.onClauseSet f) (SMP.onClauseSet f)
 
 fromClauseSet :: (ClauseSet -> a)  -> Worker t a
-fromClauseSet f = Wrap $ pick (error "FIX ME") (SMP.fromClauseSet f)
+fromClauseSet f = Wrap $ pick (Serial.fromClauseSet f) (SMP.fromClauseSet f)
 
 
 cycleCount :: Worker t CycleCount
-cycleCount = Wrap $ pick (error "FIX ME") SMP.cycleCount
+cycleCount = Wrap $ pick Serial.cycleCount SMP.cycleCount
 
 incCycleCount :: Worker t ()
-incCycleCount = Wrap $ pick (error "FIX ME") SMP.incCycleCount
+incCycleCount = Wrap $ pick Serial.incCycleCount SMP.incCycleCount
 
 params :: Worker t Params
-params = Wrap $ pick (error "FIX ME") SMP.params
+params = Wrap $ pick Serial.params SMP.params
 
 param :: (Params -> a) -> Worker t a
-param f = Wrap $ pick (error "FIX ME") (SMP.param f)
+param f = Wrap $ pick (Serial.param f) (SMP.param f)
 
 getDirective :: Worker t Directive
-getDirective = Wrap $ pick (error "FIX ME") SMP.getDirective
+getDirective = Wrap $ pick Serial.getDirective SMP.getDirective
 
 unsatDetected :: Worker t ()
-unsatDetected = Wrap $ pick (error "FIX ME") SMP.unsatDetected
+unsatDetected = Wrap $ pick (return ()) SMP.unsatDetected
 
 postProcessNew :: Worker t ()
-postProcessNew = Wrap $ pick (error "FIX ME") SMP.postProcessNew
+postProcessNew = Wrap $ pick Serial.postProcessNew SMP.postProcessNew
 
-runSerial :: Worker Serial a -> IO a
+runSerial :: Worker Serial a -> Params -> SelFunc -> StatsValues -> IO a
 runSerial (Wrap m) = case m Serial of
-                       I1 m' -> m'
+                       I1 m' -> Serial.runWorker m'
 
 runSMP  :: Worker SMP a
         -> SMP.WorkerChans

@@ -1,7 +1,176 @@
+{-# OPTIONS_GHC -fglasgow-exts #-}
 module HyLoRes.Core.Worker.Serial (
-    Worker
+    Worker, runWorker,
+
+    onClauseSet, onClauseSet_, fromClauseSet,
+    cycleCount, incCycleCount,
+
+    param, params,
+
+    getDirective, postProcessNew
 )
 
 where
 
-type Worker = IO
+import Prelude hiding ( cycle )
+
+import Data.List            ( sortBy, foldl' )
+
+import qualified Data.EnumSet as Set
+
+import Control.Monad.Trans  ( MonadIO, lift )
+import Control.Monad.Reader ( MonadReader(..), ReaderT, runReaderT, asks )
+import Control.Monad.State  ( MonadState(..), StateT, evalStateT, gets, modify )
+
+import HyLoRes.Statistics   ( StatisticsT, runStatisticsT,
+                              MonadStatistics, StatsValues )
+import HyLoRes.Logger       ( MonadLogger, LoggerT, runLoggerT )
+
+import HyLoRes.ClauseSet    ( ClauseSet, ClauseId )
+import qualified HyLoRes.ClauseSet as CS
+
+import HyLoRes.Subsumption.SubsumptionTrie ( SubsumptionTrie )
+import qualified HyLoRes.Subsumption.SubsumptionTrie as ST
+
+import HyLoRes.Subsumption.ClausesByFormulaIndex ( ClausesByFormulaIndex )
+import qualified HyLoRes.Subsumption.ClausesByFormulaIndex as CbFI
+
+import HyLoRes.Clause             ( Clause(size, toAscFormulaList) )
+import HyLoRes.Clause.BasicClause ( BasicClause, mergeAllDiamonds )
+import HyLoRes.Clause.FullClause  ( FullClause, makeFullClause )
+import HyLoRes.Clause.SelFunction ( SelFunc )
+
+import HyLoRes.Formula     ( At, Nom, Opaque )
+import HyLoRes.Formula.NF  ( fromNF )
+import HyLoRes.Formula.Rep ( FormRep )
+import qualified HyLoRes.Formula.Rep as FR
+
+import HyLoRes.FrontEnd.PrettyPrint ( logSubsumptions, logBwSubsumptions )
+
+import HyLoRes.Core.Worker.Base ( CycleCount, Directive(..) )
+
+import HyLoRes.Config ( Params (..) )
+
+import HyLoRes.Util ( compareUsing )
+
+newtype Worker a = W{unHLR :: ReaderT WorkerEnv   (
+                              LoggerT             (
+                              StatisticsT         (
+                              StateT  WorkerState (
+                              IO)))) a}
+                    deriving (Functor, Monad, MonadIO,
+                              MonadStatistics, MonadLogger)
+
+instance MonadState WorkerState Worker where
+    get   = W (lift . lift . lift $ get)
+    put s = W (lift . lift . lift $ put s)
+
+instance MonadReader WorkerEnv Worker where
+    ask   = W ask
+    local r (W m) = W (local r m)
+
+data WorkerState = S{cycle     :: CycleCount,
+                     nextClId  :: ClauseId,
+                     clauseSet :: ClauseSet,
+                     formRep   :: FormRep,
+                     subsTrie  :: SubsumptionTrie,
+                     cbfIdx    :: ClausesByFormulaIndex}
+
+data WorkerEnv = E{parameters  :: Params, selFunc :: SelFunc}
+
+runWorker :: Worker a -> Params -> SelFunc -> StatsValues -> IO a
+runWorker w p sf s = (`evalStateT` initialState)
+                   . (`runStatisticsT` s)
+                   . (`runLoggerT` ("", loggerCfg p))
+                   . (`runReaderT` E{parameters = p, selFunc = sf})
+                   . unHLR $ w
+    where initialState = S{cycle     = 0,
+                           nextClId  = 0,
+                           clauseSet = CS.empty (clausesOrd p),
+                           formRep   = FR.empty,
+                           subsTrie  = ST.empty,
+                           cbfIdx    = CbFI.emptyIndex}
+
+onClauseSet_ :: (ClauseSet -> ClauseSet) -> Worker ()
+onClauseSet_ f =  modify $ \s -> s{clauseSet = f (clauseSet s)}
+
+onClauseSet :: (ClauseSet -> (ClauseSet, a)) -> Worker a
+onClauseSet f = do s <- get
+                   let (cs',r) = f (clauseSet s)
+                   put s{clauseSet = cs'}
+                   return r
+
+fromClauseSet :: (ClauseSet -> a) -> Worker a
+fromClauseSet f = gets (f . clauseSet)
+
+cycleCount :: Worker CycleCount
+cycleCount = gets cycle
+
+incCycleCount :: Worker ()
+incCycleCount = modify (\s -> s{cycle = cycle s + 1})
+
+params :: Worker Params
+params = asks parameters
+
+param :: (Params -> a) -> Worker a
+param f = asks (f . parameters)
+
+getDirective :: Worker Directive
+getDirective =
+    do new <- fromClauseSet CS.new
+       --
+       clauses_is_empty <- fromClauseSet CS.nothingInClauses
+       onClauseSet_ CS.emptyNew
+       --
+       -- sort by size so potential subsumers are added first
+       let sorted_new = sortBy (compareUsing size) new
+       full_cls <- mapM toFullClause sorted_new
+       (survived, subsumed) <- partitionM subsumptionCheck full_cls
+       logSubsumptions subsumed
+       return $ if clauses_is_empty && null survived
+                then Exhausted
+                else Continue survived
+
+partitionM :: Monad m => (a -> m Bool) -> [a] -> m ([a],[a])
+partitionM p xs = sequence (map p' xs) >>= return . partitionEithers
+    where p' a = do r <- p a; return $ if r then Left a else Right a
+
+partitionEithers :: [Either a b] -> ([a],[b])
+partitionEithers = foldr (either left right) ([],[])
+    where left  a (l, r) = (a:l, r)
+          right a (l, r) = (l, a:r)
+
+toFullClause :: BasicClause -> Worker (FullClause (At Nom Opaque))
+toFullClause cl = do s  <- get
+                     sf <- asks selFunc
+                     put s{nextClId = 1 + nextClId s}
+                     return $ makeFullClause (formRep s) sf (nextClId s) cl
+
+
+subsumptionCheck :: FullClause (At Nom Opaque) -> Worker Bool
+subsumptionCheck cl =
+    do s <- get
+       let wasSubsumed = ST.subsumes (subsTrie s) cl
+       if wasSubsumed
+         then return False
+         else do cbf <- gets cbfIdx
+                 let (bwSubs,cbf') = CbFI.addToIndexLookupSubs cl cbf
+                 let bws = Set.toList bwSubs
+                 --
+                 mapM_ (onClauseSet_ . CS.removeClauseById) bws
+                 logBwSubsumptions cl bws
+                 --
+                 put s{subsTrie = ST.add cl (subsTrie s),
+                       cbfIdx   = cbf'}
+                 --
+                 return True
+
+
+postProcessNew :: Worker ()
+postProcessNew = do new' <- mapM postProcess =<< fromClauseSet CS.new
+                    onClauseSet_ (CS.addAllToNew new' . CS.emptyNew)
+    where postProcess cl =
+              do let cl' = mergeAllDiamonds cl
+                 let fs  = map fromNF (toAscFormulaList cl')
+                 modify $ \s -> s{formRep = foldl' FR.insert (formRep s) fs}
+                 return cl'

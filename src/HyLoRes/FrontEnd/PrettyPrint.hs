@@ -35,7 +35,7 @@ module HyLoRes.FrontEnd.PrettyPrint (
     logGivenClause,
 
     -- Subsumption
-    logPremiseSubsumption , logSubsumptions, logDuplicated
+    logPremiseSubsumption , logSubsumptions, logBwSubsumptions,
 
 ) where
 
@@ -73,10 +73,17 @@ logSubsumptions fcls = log L_State $ concatMap showSubsumption fcls
                                         showPretty fcl,
                                         " was subsumed by the clause set!\n"]
 
-logDuplicated :: MonadLogger m => Int -> Int -> m ()
-logDuplicated n elim = log L_State $ concat ["New: ", show n,
-                                             " Eliminated: ", show  elim ,
-                                             " duplicated clauses"]
+logBwSubsumptions :: MonadLogger m
+                  => FullClause (At Nom Opaque)
+                  -> [ClauseId]
+                  -> m ()
+logBwSubsumptions cl cls = log L_State $ concatMap showBwSubsumption cls
+    where showBwSubsumption clId = concat ["In-use clause ",
+                                           show clId,
+                                           " was subsumed by new clause ",
+                                           show (clauseId cl),
+                                           "!\n"]
+
 -- Rule logging
 
 binaryRuleHeader :: RuleId -> ClauseId -> ClauseId -> String
