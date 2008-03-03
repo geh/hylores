@@ -12,7 +12,7 @@ import Data.Foldable ( foldMap )
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.SelFunction ( SelFunc, fromSelFuncString )
 
-import qualified HyLoRes.Subsumption.SubsumptionTrie as ST
+import qualified HyLoRes.Subsumption.STMSubsumptionTrie as ST
 
 import HyLo.Signature ( getSignature )
 
@@ -34,6 +34,8 @@ import HyLoRes.Core.GivenClauseAlg ( solve )
 
 import HyLoRes.Config               ( Params(..))
 import HyLoRes.FrontEnd.CommandLine ( CmdLineParams(..), configureStats )
+
+import Control.Concurrent.STM
 
 
 runHyLoRes :: Int    -- number of workers
@@ -93,6 +95,7 @@ connectParts n sf input_clauses p build_stats =
        let sch = CH{SS.fromDispatcher = d2s,
                     SS.toDispatcher   = s2d}
        dId  <- forkIO $ runDispatcher dc (loggerCfg p) sf input_clauses
-       sId  <- forkIO $ runSubsumer sch (loggerCfg p) ST.empty
+       trie <- newTVarIO ST.empty
+       sId  <- forkIO $ runSubsumer sch (loggerCfg p) trie
        --
        return (wIds, dId, sId, chanToMain)

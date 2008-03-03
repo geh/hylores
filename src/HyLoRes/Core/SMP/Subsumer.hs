@@ -12,14 +12,15 @@ import Control.Concurrent.Chan
 import HyLoRes.Logger ( LoggerT, runLoggerT, LoggerCfg(..),
                         log, LoggerEvent(..) )
 
-import HyLoRes.Subsumption.SubsumptionTrie ( SubsumptionTrie )
-import qualified HyLoRes.Subsumption.SubsumptionTrie as ST
+import HyLoRes.Subsumption.STMSubsumptionTrie ( STMSubsumptionTrie )
+import qualified HyLoRes.Subsumption.STMSubsumptionTrie as ST
 
 import HyLoRes.Core.SMP.Base ( ChSubsumerToDispatcher, ChDispatcherToSubsumer,
                                MsgDispatcherToSubsumer(..) )
 
 import HyLoRes.Clause.FullClause ( FullClause )
 import HyLoRes.Formula           ( At, Nom, Opaque )
+import Control.Concurrent.STM
 
 
 type ChChildToSubsumer = Chan SubsumptionResult
@@ -35,35 +36,34 @@ data SData = SD{ checked  :: [FullClause (At Nom Opaque)] }
 
 type Subsumer = ReaderT Channels       (
                 LoggerT                (
-                StateT SubsumptionTrie (
+                StateT (TVar STMSubsumptionTrie) (
                 StateT SData
                 IO)))
 
-type SubsumerChild = ReaderT ChChildToSubsumer (StateT SubsumptionTrie IO)
 
 emptySD :: SData
 emptySD = SD{checked = []}
 
-runSubsumer :: Channels -> LoggerCfg -> SubsumptionTrie -> IO ()
+runSubsumer :: Channels -> LoggerCfg -> TVar STMSubsumptionTrie -> IO ()
 runSubsumer chs lc tr =  (`evalStateT` emptySD)
                          . (`evalStateT` tr)
                          . (`runLoggerT` ("[S]: ", lc))
                          . (`runReaderT` chs) $ subsumerLoop
 
 runSubsumerChild :: ChChildToSubsumer
-                 -> SubsumptionTrie
+                 -> TVar STMSubsumptionTrie
                  -> FullClause (At Nom Opaque)
                  -> IO ()
-runSubsumerChild fs tr cl = (`evalStateT` tr)
-                             . (`runReaderT` fs) $ subsumes cl
+runSubsumerChild fs tr cl = do result <- atomically (do subsumes cl tr)
+                               writeChan fs result
 
 
-subsumes :: FullClause (At Nom Opaque) -> SubsumerChild ()
-subsumes cl = do fc <- ask
-                 tr <- lift get
-                 if ST.subsumes tr cl
-                    then liftIO $ writeChan fc SUBSUMED
-                    else liftIO $ writeChan fc (CLAUSE cl)
+subsumes :: FullClause (At Nom Opaque) -> TVar STMSubsumptionTrie->  STM (SubsumptionResult)
+subsumes cl tr = do subsumed <- ST.subsumes tr cl
+                    if subsumed
+                     then return $ SUBSUMED
+                     else do ST.add cl tr
+                             return $ CLAUSE cl
 
 subsumerLoop :: Subsumer ()
 subsumerLoop =
@@ -74,18 +74,19 @@ subsumerLoop =
        D2S_CLAUSES cls ->
          do let toCheck = length cls
             log L_Comm $ concat ["Clauses from Dispatcher: ", show toCheck]
-            let (_,notSubsumed) = execState (mapM_ checkLocalSubsumption cls)
-                                            (ST.empty, [])
+            tr <- trie
+        --    let notSubsumed = mapM checkLocalSubsumption cls tr
             --
             fc <- liftIO $ newChan
-            tr <- trie
-            forM_ notSubsumed $ \cl -> do
+
+            forM_ cls $ \cl ->
               liftIO $ (forkIO $ runSubsumerChild fc tr cl)
-            forM_ notSubsumed $ \_ -> do
-              msg <- liftIO $ readChan fc
-              case msg of
-                CLAUSE cl' -> addToTrie cl'
-                _         -> return ()
+            forM_ cls $ \_ -> do
+               msg <- liftIO $ readChan fc
+               case msg of
+                 CLAUSE cl' -> addToChecked cl'
+                 _          -> return ()
+
             --
             sd' <- sdata
             let subsumed = toCheck - (length $ checked sd')
@@ -94,24 +95,16 @@ subsumerLoop =
             log L_Comm $ concat ["Subsumed : ", show subsumed]
             lift . lift . lift $ put sd'{checked=[]}
             subsumerLoop
+                                                    
 
-checkLocalSubsumption :: FullClause (At Nom Opaque)
-                      -> State (SubsumptionTrie,[FullClause (At Nom Opaque)]) ()
-checkLocalSubsumption cl = do (st, cls) <- get
-                              if not (ST.subsumes st cl)
-                               then put $ (ST.add cl st, cl : cls)
-                               else put $ (st, cls)
-
-addToTrie :: FullClause (At Nom Opaque) -> Subsumer ()
-addToTrie cl = do sd <- sdata
-                  lift . lift . lift $ put sd{checked = cl : (checked sd)}
-                  st <- trie
-                  lift . lift $ put (ST.add cl st)
+addToChecked :: FullClause (At Nom Opaque) -> Subsumer ()
+addToChecked cl = do sd <- sdata
+                     lift . lift . lift $ put sd{checked = cl : (checked sd)}
 
 channels :: Subsumer Channels
 channels = ask
 
-trie :: Subsumer SubsumptionTrie
+trie :: Subsumer (TVar STMSubsumptionTrie)
 trie = lift . lift $ get
 
 sdata :: Subsumer SData
