@@ -17,20 +17,25 @@ import qualified Data.Map as Map
 import Data.Array    ( Array, (!), bounds, rangeSize )
 import Data.List     (foldl', sortBy)
 import Data.Foldable ( foldMap )
+import Data.Maybe ( Maybe (..), catMaybes )
 
 import HyLo.Signature ( getSignature )
 
 import HyLoRes.Clause             ( toAscFormulaList , size)
 import HyLoRes.Clause.BasicClause ( BasicClause, mergeAllDiamonds)
 import HyLoRes.Clause.FullClause  ( FullClause, ClauseId,
-                                    distFormula, makeFullClause )
+                                    distFormula, makeFullClause, doCase,
+			            defaultIs, AtFormulaCases(..), opaqueClause )
 import HyLoRes.Clause.SelFunction ( SelFunc )
 import HyLoRes.ClauseSet.InUse    ( InUseClauseSet, add, newSet )
 import qualified HyLoRes.ClauseSet.InUse as IU
 
+import HyLo.Signature  ( hasInv )
+
 import HyLoRes.Util ( compareUsing )
 
-import HyLoRes.Formula ( NomSym, At, Nom, Opaque, symbol, label, level, nomId )
+import HyLoRes.Formula ( NomSym, At, Nom, Opaque, symbol, label, level, nomId,
+			 subf, relSym, flatten, Diam)
 import HyLoRes.Formula.NF  ( fromNF )
 import HyLoRes.Formula.Rep ( FormRep )
 import qualified HyLoRes.Formula.Rep as FR
@@ -100,7 +105,7 @@ runDispatcher chans lc sf init_cls = (`evalStateT` initialState)
 dispatcherLoop :: SelFunc -> [BasicClause] -> Dispatcher ()
 dispatcherLoop sf  init_cls =
     do addAllToNew init_cls
-       loopAux sf 0
+       loopAux sf 0 0
        --
        sendStopToWorkers
        inuse <- getInUseFromWorkers
@@ -108,9 +113,9 @@ dispatcherLoop sf  init_cls =
        let init_sig = foldMap getSignature init_cls
        liftIO $ writeChan mch (SAT (buildHerbrandModel init_sig inuse ))
 
-loopAux :: SelFunc -> Int -> Dispatcher ()
-loopAux sf counter =
-    do dispatched <- dispatchClauses sf
+loopAux :: SelFunc -> Int -> Int -> Dispatcher ()
+loopAux sf counter waiting =
+    do (dispatched ,waiting') <- dispatchClauses waiting sf
        log L_Comm $ concat [show dispatched, " more clauses dispatched"]
        --
        when (counter + dispatched > 0) $ do
@@ -125,11 +130,11 @@ loopAux sf counter =
                               " clauses, and ",
                               show $ length new, " to dispatch"]
          when (currently_waiting > 0 || length new > 0) $
-           loopAux sf currently_waiting
+           loopAux sf currently_waiting waiting'
 
 
-dispatchClauses :: SelFunc -> Dispatcher Int
-dispatchClauses sf =
+dispatchClauses :: Int -> SelFunc -> Dispatcher (Int, Int)
+dispatchClauses waiting sf =
     do new <- gets newClauses
        let sortedNew = sortBy (compareUsing size) new
        fullCls <- mapM (mkFullClause sf) sortedNew
@@ -137,19 +142,47 @@ dispatchClauses sf =
        ts <- channel toSubsumer
        liftIO $ writeChan ts (D2S_CLAUSES fullCls)
        fs <- channel fromSubsumer
-       emptyChan <- return False --liftIO $ isEmptyChan fs
-       checked  <- do if (not emptyChan)
+       checked  <- do if (waiting > 0  || length fullCls > 0)
                          then do liftIO $ readChan fs
                          else return []
+       let notEq = filter ( not .(isEq) )  checked
        --
-       let cl = classifyListBy ((`mod` n) . hash . symbol . label . distFormula) checked
-       mapM_ w (map (\(a,b) -> (fromIntegral a, b)) $ Map.toList cl)
-       return $ length checked
+       let cl = classifyListBy ((`mod` n) . hash . symbol . label . distFormula) notEq 
+       let eq = filter ( isEq )  checked
+       
+       _ <- if (length eq > 0)
+          	then sendToAllWorkers eq
+		else return ()
+       
+       let inv =  catMaybes $ map asRelInv  checked
+       let cl2 = classifyListBy ((`mod` n) . hash . thrd . flatten .  distFormula) inv
+
+       mapM_ w (map (\(a,b) -> (fromIntegral a, b)) $ (Map.toList cl))
+       mapM_ w (map (\(a,b) -> (fromIntegral a, (map opaqueClause b))) $ (Map.toList cl2))
+       return $ ((length inv + length notEq + ((length eq ) * n )),waiting + length fullCls)
+    where thrd (_,_,x) = x
+
+isEq :: FullClause (At Nom Opaque) -> Bool
+isEq cl =
+   doCase cl (defaultIs (const False)){
+          atNom     = \c -> if size c == 1
+                           then True
+			   else False
+          }
+
+asRelInv :: FullClause (At Nom Opaque) -> Maybe (FullClause (At Nom (Diam Nom)))
+asRelInv cl =
+   doCase cl (defaultIs (const Nothing)){
+              atDiamNom = \c -> if hasInv (relSym . subf $ distFormula c) 
+                           then Just c
+                           else Nothing
+          }
 
 w ::  (WorkerId , [FullClause (At Nom Opaque)]) -> Dispatcher ()
 w (n,clauses)  =
     do workers <- channel toWorkers
-       liftIO $ writeChan (workers ! n) (D2W_CLAUSES clauses )
+       liftIO $ writeChan (workers ! n) (D2W_CLAUSES (clauses) )
+       log L_Comm $ concat ["Sent ", show (length $ (clauses)), " to Worker ", show n]
 
 mkFullClause :: SelFunc
              -> BasicClause
@@ -189,6 +222,13 @@ sendStopToWorkers =
        forM_ [0..n-1] $ \workerId -> do
            workers <- channel toWorkers
            liftIO $ writeChan (workers ! workerId) GET_INUSE
+
+sendToAllWorkers :: [FullClause (At Nom Opaque)] -> Dispatcher ()
+sendToAllWorkers fcls =
+    do n <- fromIntegral <$> workerCount
+       forM_ [0..n-1] $ \workerId -> do
+           workers <- channel toWorkers
+           liftIO $ writeChan (workers ! workerId) (D2W_CLAUSES fcls)
 
 getInUseFromWorkers :: Dispatcher InUseClauseSet
 getInUseFromWorkers =

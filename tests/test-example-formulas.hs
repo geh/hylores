@@ -29,11 +29,11 @@ main =
      sat_files   <- frmFiles sat_dir
      unsat_files <- frmFiles unsat_dir
      --
-     let (serial,n1) = (Nothing, Just 1)
+     let (serial,n2) = (Nothing, Just 2)
      let all_tests   = concat [map (runExpecting Sat   serial) sat_files,
-                               map (runExpecting Sat   n1)     sat_files,
+                               map (runExpecting Sat   n2)     sat_files,
                                map (runExpecting Unsat serial) unsat_files,
-                               map (runExpecting Unsat n1)     unsat_files]
+                               map (runExpecting Unsat n2)     unsat_files]
      --
      success <- and <$> sequenceUntil not all_tests
      if success
