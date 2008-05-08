@@ -5,8 +5,14 @@ License:             GPL
 License-file:        LICENSE
 Author:              Carlos Areces, Daniel Gorín and Juan Heguiabehere
 Maintainer:          dgorin@dc.uba.ar
-Build-Depends:       base, haskell98, mtl, filepath, QuickCheck, hylolib==1.1-devel, stm
-
+Build-Depends:       base >= 3, base < 4,
+                     containers < 1,
+                     array < 1,
+                     mtl >= 1, mtl < 2,
+                     filepath >= 1, filepath < 2,
+                     directory >= 1, directory < 2,
+                     QuickCheck >= 1, QuickCheck < 2,
+                     hylolib==1.1-devel-ghc608, stm
 
 Executable:          hylores
 Main-is:             hylores.hs
