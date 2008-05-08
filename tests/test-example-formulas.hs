@@ -57,7 +57,7 @@ endsWith t s = t `elem` (tails s)
 runHyLoRes :: Maybe NumWorkers -> FilePath -> IO Result
 runHyLoRes wc f = HyLoRes.runWithParams clp
     where clp = defaultParams{filename    = Just f,
-                              maxtimeout  = 20,
+                              maxtimeout  = 30,
                               quietMode   = True,
                               workerCount = wc}
 
