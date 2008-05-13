@@ -15,7 +15,7 @@ import Control.Applicative ( (<$>) )
 import qualified Data.Map as Map
 
 import Data.Array    ( Array, (!), bounds, rangeSize )
-import Data.List     (foldl', sortBy)
+import Data.List     (foldl', sortBy, partition)
 import Data.Foldable ( foldMap )
 import Data.Maybe    ( Maybe (..), catMaybes )
 
@@ -32,12 +32,10 @@ import qualified HyLoRes.ClauseSet.InUse as IU
 
 import HyLo.Signature  ( hasInv )
 
-import HyLoRes.Util         ( compareUsing )
-import HyLoRes.Util.Timeout ( TimeoutSignal, isTimeout )
-
+import HyLoRes.Util ( compareUsing )
 
 import HyLoRes.Formula ( NomSym, At, Nom, Opaque, symbol, label, level, nomId,
-       subf, relSym, flatten, Diam)
+			 subf, relSym, flatten, Diam)
 import HyLoRes.Formula.NF  ( fromNF )
 import HyLoRes.Formula.Rep ( FormRep )
 import qualified HyLoRes.Formula.Rep as FR
@@ -169,19 +167,21 @@ dispatchClauses waiting sf =
        checked  <- do if (waiting > 0  || length fullCls > 0)
                          then do liftIO $ readChan fs
                          else return []
-       let notEq = filter ( not .(isEq) )  checked
+       let (eq, notEq)  = partition isEq  checked
        --
-       let cl = classifyListBy ((`mod` n) . hash . symbol . label . distFormula) notEq
+       let cl = classifyListBy ((`mod` n) . hash . symbol . label . distFormula) notEq 
        let eq = filter ( isEq )  checked
-       --
-       when (length eq > 0) $ sendToAllWorkers eq
-       --
-       let inv =  catMaybes $ map asRelInv checked
+       
+       _ <- if (length eq > 0)
+          	then sendToAllWorkers eq
+		else return ()
+       
+       let inv =  catMaybes $ map asRelInv  checked
        let cl2 = classifyListBy ((`mod` n) . hash . thrd . flatten .  distFormula) inv
 
        mapM_ w (map (\(a,b) -> (fromIntegral a, b)) $ (Map.toList cl))
        mapM_ w (map (\(a,b) -> (fromIntegral a, (map opaqueClause b))) $ (Map.toList cl2))
-       return $ ((length inv + length notEq + ((length eq ) * n )),waiting + length fullCls)
+       return $ ((length diam + length notEq + ((length eq ) * n )),waiting + length fullCls)
     where thrd (_, _, x) = x
 
 isEq :: FullClause (At Nom Opaque) -> Bool
@@ -190,11 +190,12 @@ isEq cl =
           atNom     = \c -> size c == 1
           }
 
-asRelInv :: FullClause (At Nom Opaque) -> Maybe (FullClause (At Nom (Diam Nom)))
-asRelInv cl =
+asRelDiam :: FullClause (At Nom Opaque) -> Maybe (FullClause (At Nom (Diam Nom)))
+asRelDiam cl =
    doCase cl (defaultIs (const Nothing)){
-            atDiamNom = \c -> do guard (hasInv . relSym . subf $ distFormula c)
-                                 return c
+              atDiamNom = \c -> if hasInv (relSym . subf $ distFormula c) 
+                           then Just c
+                           else Nothing
           }
 
 w ::  (WorkerId , [FullClause (At Nom Opaque)]) -> Dispatcher ()
