@@ -17,6 +17,8 @@ module HyLoRes.Core.Worker (
 
 where
 
+import Control.Concurrent ( MVar )
+
 import HyLoRes.Logger     ( MonadLogger(..) )
 import HyLoRes.Statistics ( MonadStatistics(..) )
 import HyLoRes.ClauseSet  ( ClauseSet )
@@ -119,7 +121,12 @@ unsatDetected = Wrap $ pick (return ()) SMP.unsatDetected
 postProcessNew :: Worker t ()
 postProcessNew = Wrap $ pick Serial.postProcessNew SMP.postProcessNew
 
-runSerial :: Worker Serial a -> Params -> SelFunc -> StatsValues -> IO a
+runSerial :: Worker Serial a
+          -> Params
+          -> SelFunc
+          -> StatsValues
+          -> MVar ()
+          -> IO a
 runSerial (Wrap m) = case m Serial of
                        I1 m' -> Serial.runWorker m'
 

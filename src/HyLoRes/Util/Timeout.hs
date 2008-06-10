@@ -1,48 +1,16 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
-module HyLoRes.Util.Timeout(timeout) where
+module HyLoRes.Util.Timeout( withNoTimeout, notifyOnTimeout ) where
 
+import Control.Concurrent      ( forkIO, threadDelay )
+import Control.Concurrent.MVar ( MVar, newEmptyMVar, putMVar )
 
-import Control.Exception  ( Exception(DynException), throwDyn, catchDyn,
-                           block, unblock )
-import Control.Concurrent ( threadDelay, throwTo, myThreadId,
-                            forkIO, killThread )
+notifyOnTimeout :: Int -> (MVar () -> IO a) -> IO a
+notifyOnTimeout secs action = do timeout_signal <- newEmptyMVar
+                                 forkIO $ watchdog_thread timeout_signal
+                                 action timeout_signal
+    --
+    where watchdog_thread mv = do threadDelay (secs * 1000000)
+                                  putMVar mv ()
 
-import Data.Dynamic ( Typeable, toDyn )
-import Data.Unique  ( Unique, newUnique )
-
-
-data TimeOut = TimeOut Unique deriving Typeable
-
-timeout :: Int -> IO a -> IO a -> IO a
-timeout secs action on_timeout =
-    let {
-     timeout_thread seconds parent i =
-     do {
-         threadDelay (seconds * 1000000);
-         throwTo parent (DynException (toDyn (TimeOut i)))
-        }
-    } in
-   do {
-       parent  <- myThreadId;
-       i       <- newUnique;
-       block (do
-          timeoutThreadId <- forkIO (timeout_thread secs parent i);
-          Control.Exception.catchDyn
-            ( unblock (
-                do {
-                   result <- action;
-                   killThread timeoutThreadId;
-                   return result;
-                   }
-              )
-            )
-            ( \exception ->
-                case exception of
-                    TimeOut u | u == i -> unblock on_timeout
-                    _ -> do {
-                                killThread timeoutThreadId;
-                                throwDyn exception
-                                }
-            )
-         )
-       }
+withNoTimeout :: (MVar () -> IO a) -> IO a
+withNoTimeout = (newEmptyMVar >>=)

@@ -42,13 +42,15 @@ runHyLoRes :: Int    -- number of workers
            -> [BasicClause]
            -> Params
            -> CmdLineParams
-           -> IO (Result, Maybe [StatsValues])
-runHyLoRes num_workers input_clauses params clp =
+           -> MVar ()
+           -> IO (Result, [StatsValues])
+runHyLoRes num_workers input_clauses params clp timeout_signal =
     do (wIds, dId, sId, c) <- connectParts num_workers
                                            (fromSelFuncString $ selFuncStr clp)
                                            input_clauses
                                            params
                                            (configureStats clp)
+                                           timeout_signal
        --
        result <- readChan c
        --
@@ -56,7 +58,7 @@ runHyLoRes num_workers input_clauses params clp =
        forM all_thread_ids $ \threadId ->
             killThread threadId
         --
-       return (result, Just $ map snd wIds);
+       return (result, map snd wIds);
 
 
 connectParts :: Int
@@ -64,13 +66,14 @@ connectParts :: Int
              -> [BasicClause]
              -> Params
              -> IO StatsValues
+             -> MVar ()
              -> IO ([(ThreadId,StatsValues)],ThreadId,ThreadId,ChWorkerToMain)
-connectParts n sf input_clauses p build_stats =
+connectParts n sf input_clauses p build_stats timeout_signal =
     do chanToMain <- newChan
        --
        let maxWId = fromIntegral (n - 1)
        --
-       d2w <- listArray (0, maxWId) `liftM` sequence [newChan | _ <- [1..n]]
+       d2w <- listArray (0, maxWId) `liftM` sequence [newChan | _ <- [1 .. n]]
        w2d <- newChan
        d2s <- newChan
        s2d <- newChan
@@ -94,7 +97,7 @@ connectParts n sf input_clauses p build_stats =
                    fromSubsumer      = s2d}
        let sch = CH{SS.fromDispatcher = d2s,
                     SS.toDispatcher   = s2d}
-       dId  <- forkIO $ runDispatcher dc (loggerCfg p) sf input_clauses
+       dId  <- forkIO $ runDispatcher dc (loggerCfg p) sf input_clauses timeout_signal
        trie <- newTVarIO ST.empty
        sId  <- forkIO $ runSubsumer sch (loggerCfg p) trie
        --

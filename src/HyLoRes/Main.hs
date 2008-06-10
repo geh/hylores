@@ -65,7 +65,7 @@ import HyLoRes.FrontEnd.PrettyPrint ( printFinalStats )
 
 import HyLoRes.FrontEnd.CommandLine ( CmdLineParams(..) )
 
-import HyLoRes.Util.Timeout ( timeout )
+import HyLoRes.Util.Timeout ( withNoTimeout, notifyOnTimeout )
 
 import HyLoRes.Logger ( LoggerCfg(..) )
 
@@ -95,9 +95,9 @@ runWithParams clp =
          then do myPutStrLn "The formula is unsatisfiable\nClauses generated: 0"
                  return UNSAT
          else do let params  = P{loggerCfg  = LoggerCfg{
-                                                logState = mustLogState clp,
-                                                logRules = mustLogRules clp,
-                                                logComm  = mustLogComm  clp
+                                              logState = mustLogState clp,
+                                              logRules = mustLogRules clp,
+                                              logComm  = mustLogComm  clp
                                               },
                                  clausesOrd = complexityStr clp,
                                  timeoutVal = maxtimeout clp,
@@ -108,38 +108,33 @@ runWithParams clp =
                                                     --  state variables)
                                 }
                  let run = maybe Ser.runHyLoRes SMP.runHyLoRes (workerCount clp)
-                 result <- if (maxtimeout clp) /= 0
-                             then timeout (maxtimeout clp)
-                                          (run inputClauses params clp)
-                                          (return (INTERRUPTED, Nothing))
-                             else (run inputClauses params clp)
+                 let handleTimeout
+                      | (maxtimeout clp) > 0 = notifyOnTimeout (maxtimeout clp)
+                      | otherwise            = withNoTimeout
+                 --
+                 (result, stats) <- handleTimeout (run inputClauses params clp)
                  --
                  r <- case result of
-                     (SAT m,  Just stats)  ->
-                               do myPutStrLn "The formula is satisfiable"
-                                  unless ( quietMode clp ) $
-                                    printFinalStats  stats
-                                  -- HACK
-                                  -- the herbrand model is expanded to the
-                                  -- signature of the initial formulas, to
-                                  -- account for nominals that dissappeared
-                                  -- during conversion to NNF (e.g. N2:N1:P1)
-                                  let m' = expand sig m
-                                  saveGenModel m'
-                                  return (SAT m')
+                         (SAT m)      ->
+                           do myPutStrLn "The formula is satisfiable"
+                              -- HACK
+                              -- the herbrand model is expanded to the
+                              -- signature of the initial formulas, to
+                              -- account for nominals that dissappeared
+                              -- during conversion to NNF (e.g. N2:N1:P1)
+                              let m' = expand sig m
+                              saveGenModel m'
+                              return (SAT m')
 
-                     (UNSAT,  Just stats)  ->
-                               do myPutStrLn "The formula is unsatisfiable"
-                                  unless (quietMode clp ) $
-                                    printFinalStats stats
-                                  return UNSAT
+                         UNSAT        ->
+                           do myPutStrLn "The formula is unsatisfiable"
+                              return UNSAT
 
-                     (INTERRUPTED,Nothing) ->
-                               do myPutStrLn "Timeout reached."
-                                  return INTERRUPTED
-
-                     _                    ->
-                               do error $ "Unexpected response"
+                         INTERRUPTED  ->
+                           do myPutStrLn "Timeout reached."
+                              return INTERRUPTED
+                 --
+                 unless ( quietMode clp ) $ printFinalStats  stats
                  --
                  end <- getCPUTime
                  let elapsed_time = fromInteger (end - start) / 1000000000000.0
@@ -152,4 +147,3 @@ runWithParams clp =
               where doWrite f = do writeFile f (show $ inducedModel m)
                                    unless ( quietMode clp ) $
                                           putStrLn $ "Model saved as " ++ f
-

@@ -18,9 +18,10 @@ import Data.List            ( sortBy, foldl' )
 
 import qualified Data.EnumSet as Set
 
-import Control.Monad.Trans  ( MonadIO, lift )
+import Control.Monad.Trans  ( MonadIO(liftIO), lift )
 import Control.Monad.Reader ( MonadReader(..), ReaderT, runReaderT, asks )
 import Control.Monad.State  ( MonadState(..), StateT, evalStateT, gets, modify )
+import Control.Concurrent.MVar ( MVar, isEmptyMVar )
 
 import HyLoRes.Statistics   ( StatisticsT, runStatisticsT,
                               MonadStatistics, StatsValues )
@@ -76,20 +77,26 @@ data WorkerState = S{cycle     :: CycleCount,
                      subsTrie  :: SubsumptionTrie,
                      cbfIdx    :: ClausesByFormulaIndex}
 
-data WorkerEnv = E{parameters  :: Params, selFunc :: SelFunc}
+data WorkerEnv = E{parameters     :: Params,
+                   selFunc        :: SelFunc,
+                   timeout_signal :: MVar ()}
 
-runWorker :: Worker a -> Params -> SelFunc -> StatsValues -> IO a
-runWorker w p sf s = (`evalStateT` initialState)
-                   . (`runStatisticsT` s)
-                   . (`runLoggerT` ("", loggerCfg p))
-                   . (`runReaderT` E{parameters = p, selFunc = sf})
-                   . unHLR $ w
+runWorker :: Worker a -> Params -> SelFunc -> StatsValues -> MVar () -> IO a
+runWorker w p sf s ts = (`evalStateT` initialState)
+                      . (`runStatisticsT` s)
+                      . (`runLoggerT` ("", loggerCfg p))
+                      . (`runReaderT` initialEnv)
+                      . unHLR $ w
     where initialState = S{cycle     = 0,
                            nextClId  = 0,
                            clauseSet = CS.empty (clausesOrd p),
                            formRep   = FR.empty,
                            subsTrie  = ST.empty,
                            cbfIdx    = CbFI.emptyIndex}
+          --
+          initialEnv = E{parameters     = p,
+                         selFunc        = sf,
+                         timeout_signal = ts}
 
 onClauseSet_ :: (ClauseSet -> ClauseSet) -> Worker ()
 onClauseSet_ f =  modify $ \s -> s{clauseSet = f (clauseSet s)}
@@ -117,19 +124,22 @@ param f = asks (f . parameters)
 
 getDirective :: Worker Directive
 getDirective =
-    do new <- fromClauseSet CS.new
-       --
-       clauses_is_empty <- fromClauseSet CS.nothingInClauses
-       onClauseSet_ CS.emptyNew
-       --
-       -- sort by size so potential subsumers are added first
-       let sorted_new = sortBy (compareUsing size) new
-       full_cls <- mapM toFullClause sorted_new
-       (survived, subsumed) <- partitionM subsumptionCheck full_cls
-       logSubsumptions subsumed
-       return $ if clauses_is_empty && null survived
-                then Exhausted
-                else Continue survived
+    do continue <- liftIO . isEmptyMVar =<< asks timeout_signal
+       if not continue
+         then return Abort
+         else do new <- fromClauseSet CS.new
+                 --
+                 clauses_is_empty <- fromClauseSet CS.nothingInClauses
+                 onClauseSet_ CS.emptyNew
+                 --
+                 -- sort by size so potential subsumers are added first
+                 let sorted_new = sortBy (compareUsing size) new
+                 full_cls <- mapM toFullClause sorted_new
+                 (survived, subsumed) <- partitionM subsumptionCheck full_cls
+                 logSubsumptions subsumed
+                 return $ if clauses_is_empty && null survived
+                          then Exhausted
+                          else Continue survived
 
 partitionM :: Monad m => (a -> m Bool) -> [a] -> m ([a],[a])
 partitionM p xs = sequence (map p' xs) >>= return . partitionEithers
