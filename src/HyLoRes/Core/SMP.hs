@@ -35,6 +35,9 @@ import HyLoRes.Core.GivenClauseAlg ( solve )
 import HyLoRes.Config               ( Params(..))
 import HyLoRes.FrontEnd.CommandLine ( CmdLineParams(..), configureStats )
 
+import HyLoRes.Util.Timeout ( TimeoutSignal )
+
+
 import Control.Concurrent.STM
 
 
@@ -42,7 +45,7 @@ runHyLoRes :: Int    -- number of workers
            -> [BasicClause]
            -> Params
            -> CmdLineParams
-           -> MVar ()
+           -> TimeoutSignal
            -> IO (Result, [StatsValues])
 runHyLoRes num_workers input_clauses params clp timeout_signal =
     do (wIds, dId, sId, c) <- connectParts num_workers
@@ -66,7 +69,7 @@ connectParts :: Int
              -> [BasicClause]
              -> Params
              -> IO StatsValues
-             -> MVar ()
+             -> TimeoutSignal
              -> IO ([(ThreadId,StatsValues)],ThreadId,ThreadId,ChWorkerToMain)
 connectParts n sf input_clauses p build_stats timeout_signal =
     do chanToMain <- newChan
@@ -81,7 +84,7 @@ connectParts n sf input_clauses p build_stats timeout_signal =
        wIds <- forM (indices d2w) $ \i -> do
           stats <- build_stats
           --
-          let chans = WC {toMain         = chanToMain,
+          let chans = WC {toMain            = chanToMain,
                           WK.fromDispatcher = d2w ! i,
                           WK.toDispatcher   = w2d}
           --

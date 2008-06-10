@@ -18,10 +18,9 @@ import Data.List            ( sortBy, foldl' )
 
 import qualified Data.EnumSet as Set
 
-import Control.Monad.Trans  ( MonadIO(liftIO), lift )
+import Control.Monad.Trans  ( MonadIO, lift )
 import Control.Monad.Reader ( MonadReader(..), ReaderT, runReaderT, asks )
 import Control.Monad.State  ( MonadState(..), StateT, evalStateT, gets, modify )
-import Control.Concurrent.MVar ( MVar, isEmptyMVar )
 
 import HyLoRes.Statistics   ( StatisticsT, runStatisticsT,
                               MonadStatistics, StatsValues )
@@ -52,7 +51,9 @@ import HyLoRes.Core.Worker.Base ( CycleCount, Directive(..) )
 
 import HyLoRes.Config ( Params (..) )
 
-import HyLoRes.Util ( compareUsing )
+import HyLoRes.Util         ( compareUsing )
+import HyLoRes.Util.Timeout ( TimeoutSignal, isTimeout )
+
 
 newtype Worker a = W{unHLR :: ReaderT WorkerEnv   (
                               LoggerT             (
@@ -79,9 +80,9 @@ data WorkerState = S{cycle     :: CycleCount,
 
 data WorkerEnv = E{parameters     :: Params,
                    selFunc        :: SelFunc,
-                   timeout_signal :: MVar ()}
+                   timeout_signal :: TimeoutSignal}
 
-runWorker :: Worker a -> Params -> SelFunc -> StatsValues -> MVar () -> IO a
+runWorker :: Worker a -> Params -> SelFunc -> StatsValues -> TimeoutSignal -> IO a
 runWorker w p sf s ts = (`evalStateT` initialState)
                       . (`runStatisticsT` s)
                       . (`runLoggerT` ("", loggerCfg p))
@@ -124,8 +125,8 @@ param f = asks (f . parameters)
 
 getDirective :: Worker Directive
 getDirective =
-    do continue <- liftIO . isEmptyMVar =<< asks timeout_signal
-       if not continue
+    do timeout <- isTimeout =<< asks timeout_signal
+       if timeout
          then return Abort
          else do new <- fromClauseSet CS.new
                  --

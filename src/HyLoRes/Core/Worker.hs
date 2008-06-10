@@ -17,8 +17,6 @@ module HyLoRes.Core.Worker (
 
 where
 
-import Control.Concurrent ( MVar )
-
 import HyLoRes.Logger     ( MonadLogger(..) )
 import HyLoRes.Statistics ( MonadStatistics(..) )
 import HyLoRes.ClauseSet  ( ClauseSet )
@@ -31,6 +29,9 @@ import HyLoRes.Core.Worker.Base ( CycleCount, Directive )
 
 import qualified HyLoRes.Core.Worker.Serial as Serial
 import qualified HyLoRes.Core.SMP.Worker as SMP
+
+import HyLoRes.Util.Timeout ( TimeoutSignal )
+
 
 data Serial
 data SMP
@@ -125,10 +126,10 @@ runSerial :: Worker Serial a
           -> Params
           -> SelFunc
           -> StatsValues
-          -> MVar ()
+          -> TimeoutSignal
           -> IO a
-runSerial (Wrap m) = case m Serial of
-                       I1 m' -> Serial.runWorker m'
+runSerial (Wrap worker) = case worker Serial of
+                            I1 m -> Serial.runWorker m
 
 runSMP  :: Worker SMP a
         -> SMP.WorkerChans

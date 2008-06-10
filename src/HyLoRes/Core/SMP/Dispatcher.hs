@@ -9,7 +9,6 @@ import Control.Monad.State
 import Control.Monad.Reader
 
 import Control.Concurrent.Chan
-import Control.Concurrent.MVar( MVar, isEmptyMVar )
 
 import Control.Applicative ( (<$>) )
 
@@ -18,7 +17,7 @@ import qualified Data.Map as Map
 import Data.Array    ( Array, (!), bounds, rangeSize )
 import Data.List     (foldl', sortBy)
 import Data.Foldable ( foldMap )
-import Data.Maybe ( Maybe (..), catMaybes )
+import Data.Maybe    ( Maybe (..), catMaybes )
 
 import HyLo.Signature ( getSignature )
 
@@ -33,7 +32,9 @@ import qualified HyLoRes.ClauseSet.InUse as IU
 
 import HyLo.Signature  ( hasInv )
 
-import HyLoRes.Util ( compareUsing )
+import HyLoRes.Util         ( compareUsing )
+import HyLoRes.Util.Timeout ( TimeoutSignal, isTimeout )
+
 
 import HyLoRes.Formula ( NomSym, At, Nom, Opaque, symbol, label, level, nomId,
        subf, relSym, flatten, Diam)
@@ -68,7 +69,7 @@ data DispatcherChans = DC{dtoMain      :: ChDispatcherToMain,
 
 data DispatcherEnv = E{dispatcherChans :: DispatcherChans,
                        workerCount     :: Int,
-                       timeout_signal  :: MVar ()}
+                       timeout_signal  :: TimeoutSignal}
 
 newtype Dispatcher a = D{unD :: ReaderT DispatcherEnv   (
                                 LoggerT                 (
@@ -96,7 +97,7 @@ runDispatcher :: DispatcherChans
               -> LoggerCfg
               -> SelFunc
               -> [BasicClause]
-              -> MVar ()
+              -> TimeoutSignal
               -> IO ()
 runDispatcher chans lc sf init_cls ts
     = (`evalStateT` initialState)
@@ -131,8 +132,8 @@ dispatcherLoop sf init_cls =
 
 loopAux :: SelFunc -> Int -> Int -> Dispatcher Bool
 loopAux sf counter waiting =
-    do continue <- liftIO . isEmptyMVar =<< asks timeout_signal
-       if not continue
+    do timeout <- isTimeout =<< asks timeout_signal
+       if timeout
           then return False
           else do (dispatched, waiting') <- dispatchClauses waiting sf
                   log L_Comm $ concat [show dispatched, " more clauses dispatched"]

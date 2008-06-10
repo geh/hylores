@@ -3,7 +3,7 @@ module HyLoRes.Core.Serial ( runHyLoRes )
 where
 
 import Data.Foldable ( foldMap )
-import Control.Concurrent.MVar ( MVar )
+-- import Control.Concurrent.MVar ( MVar )
 
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.SelFunction ( fromSelFuncString )
@@ -21,11 +21,13 @@ import qualified HyLoRes.ClauseSet as CS
 import HyLoRes.Core.Worker         ( runSerial, postProcessNew, onClauseSet_ )
 import HyLoRes.Core.GivenClauseAlg ( solve )
 
+import HyLoRes.Util.Timeout ( TimeoutSignal )
+
 
 runHyLoRes :: [BasicClause]
            -> Params
            -> CmdLineParams
-           -> MVar ()
+           -> TimeoutSignal
            -> IO (Result, [StatsValues])
 runHyLoRes input_clauses params clp timeout_signal =
     do stats  <- configureStats clp
