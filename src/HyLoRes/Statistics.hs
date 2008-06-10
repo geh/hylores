@@ -35,7 +35,7 @@ module HyLoRes.Statistics(
 
     StatsValues,
 
-    recordGivenClause, recordNewClauseRep,
+    recordGivenClause, recordQueuedClauses,
     recordFiredRule, recordSubsumedPremise,
     recordLateSubsumedClause,
 
@@ -58,7 +58,7 @@ import Control.Monad.Reader ( ReaderT, runReaderT, ask )
 
 import Control.Applicative ( (<*>), (<$>) )
 
-import Data.List  (intersperse, nub, (\\) )
+import Data.List  ( intersperse, nub, (\\) )
 import Data.Maybe ( mapMaybe )
 
 import Data.Unique ( Unique, newUnique )
@@ -69,7 +69,7 @@ import Data.IORef    ( IORef, newIORef, readIORef, writeIORef )
 
 import HyLoRes.Clause             ( Clause(..) )
 import HyLoRes.Clause.BasicClause ( BasicClause )
-import HyLoRes.Clause.FullClause  ( FullClause, ClauseId )
+import HyLoRes.Clause.FullClause  ( FullClause )
 
 import HyLoRes.Core.Rule.Metadata ( RuleId )
 
@@ -159,8 +159,8 @@ recordSubsumedPremise = updateMetrics recordSubsumedPremiseM
 recordLateSubsumedClause :: MonadStatistics m => Int -> m ()
 recordLateSubsumedClause n = updateMetrics (recordLateSubsumedClauseM n)
 
-recordNewClauseRep :: MonadStatistics m => ClauseId -> m ()
-recordNewClauseRep nextId  = updateMetrics (recordNewClauseRepM nextId)
+recordQueuedClauses :: MonadStatistics m => [FullClause f] -> m ()
+recordQueuedClauses cls = updateMetrics (recordQueuedClausesM cls)
 
 showAllMetrics :: StatsValues -> IO String
 showAllMetrics stats = if noStats stats
@@ -259,9 +259,9 @@ recordGivenClauseM cl (GS s c) = do modifyIORef' s (size cl +)
                                     modifyIORef' c (1 +)
 recordGivenClauseM _   _       = return ()
 
-recordNewClauseRepM :: ClauseId -> Metric -> IO ()
-recordNewClauseRepM nextId (CG' x) = writeIORef x $! (fromEnum nextId - 1)
-recordNewClauseRepM _       _      = return ()
+recordQueuedClausesM :: [FullClause f] -> Metric -> IO ()
+recordQueuedClausesM cls (CG' x) = modifyIORef' x (length cls +)
+recordQueuedClausesM _   _       = return ()
 
 recordFiredRuleM :: RuleId -> [BasicClause] -> Metric -> IO ()
 recordFiredRuleM _    cls (CG x) = modifyIORef' x (length cls +)

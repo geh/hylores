@@ -340,6 +340,7 @@ solve sig =
                      -- new is not empty
                      --
                     onClauseSet_ $ CS.addAllToClauses new
+                    Stats.recordQueuedClauses new
                     --
                     logState
                     --
