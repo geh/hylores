@@ -30,16 +30,15 @@ import HyLoRes.Clause.SelFunction ( SelFunc )
 import HyLoRes.ClauseSet.InUse    ( InUseClauseSet, add, newSet )
 import qualified HyLoRes.ClauseSet.InUse as IU
 
-import HyLo.Signature  ( hasInv )
-
-import HyLoRes.Util ( compareUsing )
+import HyLoRes.Util         ( compareUsing )
+import HyLoRes.Util.Timeout ( TimeoutSignal, isTimeout )
 
 import HyLoRes.Formula ( NomSym, At, Nom, Opaque, symbol, label, level, nomId,
-			 subf, relSym, flatten, Diam)
+			 flatten, Diam)
+
 import HyLoRes.Formula.NF  ( fromNF )
 import HyLoRes.Formula.Rep ( FormRep )
 import qualified HyLoRes.Formula.Rep as FR
-
 
 import HyLoRes.Util.Classify ( classifyListBy )
 
@@ -164,20 +163,18 @@ dispatchClauses waiting sf =
        ts <- channel toSubsumer
        liftIO $ writeChan ts (D2S_CLAUSES fullCls)
        fs <- channel fromSubsumer
-       checked  <- do if (waiting > 0  || length fullCls > 0)
+       checked  <- do if waiting > 0  || not (null fullCls)
                          then do liftIO $ readChan fs
                          else return []
        let (eq, notEq)  = partition isEq  checked
        --
-       let cl = classifyListBy ((`mod` n) . hash . symbol . label . distFormula) notEq 
-       let eq = filter ( isEq )  checked
-       
-       _ <- if (length eq > 0)
-          	then sendToAllWorkers eq
-		else return ()
-       
-       let inv =  catMaybes $ map asRelInv  checked
-       let cl2 = classifyListBy ((`mod` n) . hash . thrd . flatten .  distFormula) inv
+       let cl = classifyListBy ((`mod` n) . hash . symbol . label . distFormula) notEq
+
+       when (not . null $ eq) $
+            sendToAllWorkers eq
+
+       let diam =  catMaybes $ map asRelDiam  notEq
+       let cl2 = classifyListBy ((`mod` n) . hash . thrd . flatten .  distFormula) diam
 
        mapM_ w (map (\(a,b) -> (fromIntegral a, b)) $ (Map.toList cl))
        mapM_ w (map (\(a,b) -> (fromIntegral a, (map opaqueClause b))) $ (Map.toList cl2))
@@ -193,9 +190,7 @@ isEq cl =
 asRelDiam :: FullClause (At Nom Opaque) -> Maybe (FullClause (At Nom (Diam Nom)))
 asRelDiam cl =
    doCase cl (defaultIs (const Nothing)){
-              atDiamNom = \c -> if hasInv (relSym . subf $ distFormula c) 
-                           then Just c
-                           else Nothing
+              atDiamNom = \c -> Just c
           }
 
 w ::  (WorkerId , [FullClause (At Nom Opaque)]) -> Dispatcher ()
