@@ -43,7 +43,7 @@ module HyLoRes.ClauseSet(
     addToInUse, removeFromInUse, inUse,
 
     -- as a whole
-    empty, removeClauseById, getAllFullClauses
+    empty, removeClauseById, getAllFullClauses, containsClause
 )
 
 where
@@ -126,6 +126,7 @@ addAllToNew :: [BasicClause] -> ClauseSet -> ClauseSet
 addAllToNew cls cs = cs{new = cls ++ new cs}
 
 
+
 {- newContainsEmptyClause:
   returns True iff the New clauses set contains the empty clause
 -}
@@ -157,6 +158,9 @@ addToClauses cs cl = cs{clauses        = CCS.add cl (clauses cs),
 removeFromClauses :: FullClause (At Nom Opaque) -> ClauseSet -> ClauseSet
 removeFromClauses cl cs = removeFromIndexes cl cs'
     where cs' = cs{clauses = CCS.removeById (clauseId cl) (clauses cs)}
+
+containsClause :: ClauseSet -> FullClause (At Nom Opaque) -> Bool
+containsClause cs cl = CCS.containsClause (clauseId cl) (clauses cs)
 
 removeFromIndexes :: FullClause f ->  ClauseSet -> ClauseSet
 removeFromIndexes cl cs = cs{allFullClauses = new_afc}

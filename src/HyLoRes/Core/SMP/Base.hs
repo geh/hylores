@@ -1,15 +1,13 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
 module HyLoRes.Core.SMP.Base (
-    WorkerId,
+    WorkerId, workerIdToInt,
     --
     ChWorkerToMain,
     ChDispatcherToMain,
     --
     ChWorkerToDispatcher,   MsgWorkerToDispatcher(..),
-    ChDispatcherToWorker,   MsgDispatcherToWorker(..),
+    ChDispatcherToWorker,   MsgDispatcherToWorker(..)
     --
-    ChSubsumerToDispatcher, MsgSubsumerToDispatcher,
-    ChDispatcherToSubsumer, MsgDispatcherToSubsumer(..)
 )
 
 where
@@ -20,7 +18,7 @@ import HyLoRes.Formula ( At, Nom, Opaque )
 
 import Data.Array ( Ix )
 
-import HyLoRes.Clause.BasicClause ( BasicClause )
+import HyLoRes.Clause.BasicClause  ( BasicClause )
 import HyLoRes.Clause.FullClause  ( FullClause )
 
 import HyLoRes.Core.Worker.Base ( Result )
@@ -33,16 +31,11 @@ type ChDispatcherToMain     = Chan Result
 type ChWorkerToDispatcher   = Chan MsgWorkerToDispatcher
 type ChDispatcherToWorker   = Chan MsgDispatcherToWorker
 
-type ChSubsumerToDispatcher = Chan MsgSubsumerToDispatcher
-type ChDispatcherToSubsumer = Chan MsgDispatcherToSubsumer
 
 data MsgDispatcherToWorker   = GET_INUSE
                              | D2W_CLAUSES [FullClause (At Nom Opaque)]
 
 data MsgWorkerToDispatcher   = NEW Int [BasicClause]
                              | INUSE [FullClause (At Nom Opaque)]
-
-type MsgSubsumerToDispatcher = [FullClause (At Nom Opaque)]
-
-data MsgDispatcherToSubsumer = STOP
-                             | D2S_CLAUSES [FullClause (At Nom Opaque)]
+workerIdToInt :: WorkerId -> Int
+workerIdToInt (W i) = i

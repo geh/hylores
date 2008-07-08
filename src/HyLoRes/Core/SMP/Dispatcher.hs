@@ -1,5 +1,5 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
-module HyLoRes.Core.SMP.Dispatcher( DispatcherChans(..), runDispatcher)
+module HyLoRes.Core.SMP.Dispatcher( DispatcherChans(..), runDispatcher )
 
 where
 
@@ -35,7 +35,7 @@ import qualified HyLoRes.ClauseSet.InUse as IU
 import HyLoRes.Util         ( compareUsing )
 import HyLoRes.Util.Timeout ( TimeoutSignal, isTimeout )
 
-import HyLoRes.Formula ( NomSym, At, Nom, Opaque, symbol, label, level, nomId,
+import HyLoRes.Formula ( NomSym, At, Nom, Opaque, symbol, label, 
 			 flatten, Diam)
 
 import HyLoRes.Formula.NF  ( fromNF )
@@ -49,9 +49,7 @@ import HyLoRes.Core.Worker.Base ( Result (..) )
 import HyLoRes.Core.SMP.Base ( WorkerId,
                                ChDispatcherToMain,
                                ChWorkerToDispatcher,   ChDispatcherToWorker,
-                               ChSubsumerToDispatcher, ChDispatcherToSubsumer,
                                MsgDispatcherToWorker(..),
-                               MsgDispatcherToSubsumer(..),
                                MsgWorkerToDispatcher(..) )
 
 import HyLoRes.Logger ( MonadLogger, LoggerT, runLoggerT, LoggerCfg,
@@ -59,16 +57,16 @@ import HyLoRes.Logger ( MonadLogger, LoggerT, runLoggerT, LoggerCfg,
 
 import HyLoRes.ModelGen ( buildHerbrandModel )
 
+type DispatchFunc = NomSym -> Int
 
 data DispatcherChans = DC{dtoMain      :: ChDispatcherToMain,
                           toWorkers    :: Array WorkerId ChDispatcherToWorker,
-                          fromWorkers  :: ChWorkerToDispatcher,
-                          toSubsumer   :: ChDispatcherToSubsumer,
-                          fromSubsumer :: ChSubsumerToDispatcher}
+                          fromWorkers  :: ChWorkerToDispatcher}
 
 data DispatcherEnv = E{dispatcherChans :: DispatcherChans,
                        workerCount     :: Int,
-                       timeout_signal  :: TimeoutSignal}
+                       timeout_signal  :: TimeoutSignal,
+                       dispatchFunc    :: DispatchFunc}
 
 newtype Dispatcher a = D{unD :: ReaderT DispatcherEnv   (
                                 LoggerT                 (
@@ -89,16 +87,15 @@ instance MonadState DispatcherState Dispatcher where
     get   = D (lift . lift $ get)
     put s = D (lift . lift $ put s)
 
-hash :: NomSym -> Int
-hash nom  = maybe (level nom) fromIntegral (nomId nom)
 
 runDispatcher :: DispatcherChans
               -> LoggerCfg
               -> SelFunc
               -> [BasicClause]
               -> TimeoutSignal
+              -> DispatchFunc
               -> IO ()
-runDispatcher chans lc sf init_cls ts
+runDispatcher chans lc sf init_cls ts df
     = (`evalStateT` initialState)
     . (`runLoggerT` ("[D]: ", lc))
     . (`runReaderT` env)
@@ -107,7 +104,8 @@ runDispatcher chans lc sf init_cls ts
     --
     where env = E{dispatcherChans = chans,
                   workerCount     = rangeSize . bounds $ toWorkers chans,
-                  timeout_signal  = ts}
+                  timeout_signal  = ts,
+                  dispatchFunc    = df}
           --
           initialState = S{newClauses = [],
                            nextClId   = 0,
@@ -162,25 +160,21 @@ dispatchClauses waiting sf =
        let sortedNew = sortBy (compareUsing size) new
        fullCls <- mapM (mkFullClause sf) sortedNew
        n <- asks workerCount
-       ts <- channel toSubsumer
-       liftIO $ writeChan ts (D2S_CLAUSES fullCls)
-       fs <- channel fromSubsumer
-       checked  <- do if waiting > 0  || not (null fullCls)
-                         then do liftIO $ readChan fs
-                         else return []
-       let (eq, notEq)  = partition isEq  checked
+       df <- asks dispatchFunc
+       let (eq, notEq)  = partition isEq fullCls 
        --
-       let cl = classifyListBy ((`mod` n) . hash . symbol . label . distFormula) notEq
+       let cl = classifyListBy  (df . symbol . label . distFormula) notEq
 
        when (not . null $ eq) $
             sendToAllWorkers eq
 
        let diam =  catMaybes $ map asRelDiam  notEq
-       let cl2 = classifyListBy ((`mod` n) . hash . thrd . flatten .  distFormula) diam
+       let cl2 = classifyListBy (df . thrd . flatten .  distFormula) diam
 
        mapM_ w (map (\(a,b) -> (fromIntegral a, b)) $ (Map.toList cl))
        mapM_ w (map (\(a,b) -> (fromIntegral a, (map opaqueClause b))) $ (Map.toList cl2))
-       return $ ((length diam + length notEq + ((length eq ) * n )),waiting + length fullCls)
+       let dispatched = (length diam + length notEq + ((length eq ) * n ))
+       return $ (dispatched,waiting + dispatched)
     where thrd (_, _, x) = x
 
 isEq :: FullClause (At Nom Opaque) -> Bool

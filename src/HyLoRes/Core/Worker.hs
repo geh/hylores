@@ -10,7 +10,7 @@ module HyLoRes.Core.Worker (
 
     cycleCount, incCycleCount,
 
-    param, params,
+    param, params, 
 
     getDirective, unsatDetected, postProcessNew
 )
@@ -24,11 +24,14 @@ import HyLoRes.ClauseSet  ( ClauseSet )
 import HyLoRes.Config             ( Params (..) )
 import HyLoRes.Clause.SelFunction ( SelFunc )
 import HyLoRes.Statistics         ( StatsValues )
-
 import HyLoRes.Core.Worker.Base ( CycleCount, Directive )
 
 import qualified HyLoRes.Core.Worker.Serial as Serial
 import qualified HyLoRes.Core.SMP.Worker as SMP
+
+import HyLoRes.Subsumption.STMSubsumptionTrie ( STMSubsumptionTrie )
+
+import Control.Concurrent.STM
 
 import HyLoRes.Util.Timeout ( TimeoutSignal )
 
@@ -136,6 +139,7 @@ runSMP  :: Worker SMP a
         -> SMP.WorkerId
         -> Params
         -> StatsValues
+	-> TVar STMSubsumptionTrie
         -> IO a
 runSMP (Wrap worker) = case worker SMP of
                          I2 m -> SMP.runWorker m

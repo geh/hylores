@@ -28,7 +28,7 @@ USA.
 -}
 
 module HyLoRes.Clause.FullClause(FullClause, ClauseId, IFormula,
-                                 makeFullClause, opaqueClause,
+                                 makeFullClause, opaqueClause, 
                                  clauseId, toIFormulaList,
                                  selectedFormula, distFormula, occurringNoms,
                                  splitAtDist,

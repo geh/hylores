@@ -8,6 +8,7 @@ import HyLoRes.ModelGen          ( HerbrandModel )
 
 data Result = SAT HerbrandModel | UNSAT | INTERRUPTED
 
-data Directive = Abort | Exhausted | Continue [FullClause (At Nom Opaque)]
+data Directive = Abort | Exhausted | Continue [FullClause (At Nom Opaque)] | AllSubsumed
 
 type CycleCount = Int -- Used for picking the oldest clause as given
+

@@ -1,6 +1,6 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
 module HyLoRes.Core.SMP.Worker(
-    Worker, WorkerId,
+    Worker, WorkerId, workerIdToInt,
 
     WorkerChans(..),
 
@@ -26,14 +26,23 @@ import Control.Monad.State
 import Control.Monad.Reader
 
 import HyLoRes.Clause.BasicClause ( BasicClause )
+import HyLoRes.Clause.FullClause ( FullClause ,doCase , defaultIs, AtFormulaCases(..))
+import HyLoRes.Clause             ( size)
+
 import HyLoRes.ClauseSet.InUse (InUseClauseSet, allClauses)
+import HyLoRes.Formula           ( At, Nom, Opaque )
 
 import HyLoRes.ClauseSet ( ClauseSet )
 import qualified HyLoRes.ClauseSet as CS
 
+import HyLoRes.Subsumption.STMSubsumptionTrie ( STMSubsumptionTrie )
+import qualified HyLoRes.Subsumption.STMSubsumptionTrie as ST
+
+import Control.Concurrent.STM
+
 import HyLoRes.Core.Worker.Base ( Result(..), CycleCount, Directive(..) )
 
-import HyLoRes.Core.SMP.Base ( WorkerId,
+import HyLoRes.Core.SMP.Base ( WorkerId, workerIdToInt,
                                ChWorkerToMain,
                                ChWorkerToDispatcher, MsgWorkerToDispatcher(..),
                                ChDispatcherToWorker, MsgDispatcherToWorker(..) )
@@ -44,6 +53,8 @@ import HyLoRes.Logger ( MonadLogger, LoggerT, runLoggerT, log, LoggerEvent(..) )
 import HyLoRes.Statistics ( StatisticsT, runStatisticsT,
                             MonadStatistics, StatsValues )
 
+import HyLoRes.FrontEnd.PrettyPrint ( logSubsumptions )
+
 data WorkerChans = WC {toMain         :: ChWorkerToMain,
                        fromDispatcher :: ChDispatcherToWorker,
                        toDispatcher   :: ChWorkerToDispatcher}
@@ -53,8 +64,9 @@ newtype Worker a = WR {unWR :: ReaderT Params      (
                                ReaderT WorkerId    (
                                LoggerT             (
                                StatisticsT         (
-                               StateT WorkerState
-                               IO))))) a}
+                               StateT WorkerState  (
+			       StateT (TVar STMSubsumptionTrie)
+                               IO)))))) a}
                          deriving (Functor, Monad, MonadIO,
                                    MonadStatistics, MonadLogger)
 
@@ -65,7 +77,6 @@ data WorkerState = S{cycle       :: CycleCount,
                                          -- from Clauses on each cycle (because
                                          -- of ParUnit, this can be arbitrarly
                                          -- large)
-
 readFromDispatcher :: Bool -> Worker MsgDispatcherToWorker
 readFromDispatcher ok_to_block =
     do chans     <- channels
@@ -88,19 +99,57 @@ sendToMain :: Result -> Worker ()
 sendToMain result = do chans <- channels
                        liftIO $ writeChan (toMain chans) result
 
+isEq :: FullClause (At Nom Opaque) -> Bool
+isEq cl =
+   doCase cl (defaultIs (const False)){
+          atNom     = \c -> size c == 1
+          }
+
+isRelDiam :: FullClause (At Nom Opaque) -> Bool
+isRelDiam cl =
+   doCase cl (defaultIs (const False)){
+              atDiamNom = \_ -> True
+          }
+
+subsumptionCheck :: FullClause (At Nom Opaque)
+         -> Worker (Bool)
+subsumptionCheck fcl =  -- Check if already in Clauses since a worker
+                        -- may receive the same clause twice 
+                        do already <- fromClauseSet CS.containsClause
+                           let exists = already fcl
+                           if exists
+                            then return False
+                            else do tr <- trie
+			            liftIO $ atomically (do subsumes fcl tr)
+
+subsumes :: FullClause (At Nom Opaque) -> TVar STMSubsumptionTrie->  STM (Bool)
+subsumes cl tr = -- If the clause is Eq or a Rel Diam add it to trie 
+		 -- and always return true since those clauses are sent to
+                 -- more than one Worker and all of them should process it 
+                 do if isEq cl || isRelDiam cl
+                     then do ST.add cl tr
+                             return True
+                     else do subsumed <- ST.subsumes tr cl
+                             if subsumed
+                               then return False
+                               else do ST.add cl tr
+                                       return True
+
 runWorker :: Worker a
           -> WorkerChans
           -> WorkerId
           -> Params
           -> StatsValues
+	  -> TVar STMSubsumptionTrie
           -> IO a
-runWorker w wc wId p s = (`evalStateT` initialState)
-                       . (`runStatisticsT` s)
-                       . (`runLoggerT` (logPref, loggerCfg p))
-                       . (`runReaderT` wId)
-                       . (`runReaderT` wc)
-                       . (`runReaderT` p)
-                       . unWR $ w
+runWorker w wc wId p s st = (`evalStateT` st)
+			    . (`evalStateT` initialState)
+                            . (`runStatisticsT` s)
+                            . (`runLoggerT` (logPref, loggerCfg p))
+                            . (`runReaderT` wId)
+                            . (`runReaderT` wc)
+                            . (`runReaderT` p)
+                            . unWR $ w
     where initialState = S{cycle       = 0,
                            clauseSet   = CS.empty (clausesOrd p),
                            clausesSize = 0}
@@ -123,6 +172,9 @@ fromClauseSet f = WR (lift . lift . lift . lift . lift $ gets (f . clauseSet))
 
 cycleCount :: Worker CycleCount
 cycleCount = WR  (lift . lift . lift . lift . lift  $ gets cycle)
+
+trie :: Worker (TVar STMSubsumptionTrie)
+trie = WR  (lift . lift . lift .lift . lift . lift  $ get)
 
 incCycleCount :: Worker ()
 incCycleCount = WR (lift . lift . lift . lift . lift  $ modify addOne)
@@ -151,12 +203,18 @@ getDirective = do ok_to_block   <- fromClauseSet CS.nothingInClauses
                            return Abort
                     --
                     D2W_CLAUSES new_clauses ->
-                        do  -- we reset the saved clauses size, taking into
+                        do  (survived, subsumed) <- partitionM subsumptionCheck new_clauses
+                            logSubsumptions subsumed
+                            clauses_is_empty <- fromClauseSet CS.nothingInClauses
+
+			    -- we reset the saved clauses size, taking into
                             -- into account the number of new clauses. this
                             -- value is later used during postprocessing to
                             -- infer the number of clauses actually processed
                             resetSavedClausesSize (length new_clauses)
-                            return $ Continue new_clauses
+			    if clauses_is_empty && null survived
+                               then return $ AllSubsumed
+                               else return $ Continue survived
 
 unsatDetected :: Worker ()
 unsatDetected = sendToMain UNSAT
@@ -166,8 +224,7 @@ postProcessNew =
     do new <- fromClauseSet CS.new
        log L_Comm $ concat ["New : ", show new]
        --
-       newSize <- fromClauseSet CS.clausesSize
-       log L_Comm $ concat ["New Size : ", show newSize]
+       log L_Comm $ concat ["New Size : ", show $ length new]
        --
        clauses_size_on_start <- savedClausesSize
        current_clauses_size  <- fromClauseSet CS.clausesSize
@@ -185,3 +242,12 @@ channel f = f <$> channels
 
 workerId :: Worker WorkerId
 workerId = WR (lift . lift $ ask)
+
+partitionM :: Monad m => (a -> m Bool) -> [a] -> m ([a],[a])
+partitionM p xs = sequence (map p' xs) >>= return . partitionEithers
+    where p' a = do r <- p a; return $ if r then Left a else Right a
+
+partitionEithers :: [Either a b] -> ([a],[b])
+partitionEithers = foldr (either left right) ([],[])
+    where left  a (l, r) = (a:l, r)
+          right a (l, r) = (l, a:r)

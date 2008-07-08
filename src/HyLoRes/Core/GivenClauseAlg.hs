@@ -335,6 +335,14 @@ solve sig =
               Exhausted    -> do iu <- fromClauseSet $ CS.inUse
                                  return $ SAT (buildHerbrandModel sig iu)
               --
+              AllSubsumed  ->
+                  do 
+                    --
+                    logState
+                    --
+                    postProcessNew
+                    tryNext
+              --
               Continue new ->
                   do -- Continue implies that either Clauses or
                      -- new is not empty
