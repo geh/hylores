@@ -22,7 +22,7 @@ import HyLoRes.Core.Worker.Base ( Result(..) )
 
 import HyLoRes.Core.SMP.Base       ( ChWorkerToMain )
 import HyLoRes.Core.SMP.Worker     ( WorkerChans(..) )
-import HyLoRes.Core.SMP.Dispatcher ( DispatcherChans (..), runDispatcher )
+import HyLoRes.Core.SMP.Dispatcher ( DispatcherChans (..), runDispatcher, DispatchAlgorithm (..), fromDispatchAlgString )
 
 import qualified HyLoRes.Core.SMP.Worker   as WK
 
@@ -35,8 +35,6 @@ import HyLoRes.FrontEnd.CommandLine ( CmdLineParams(..), configureStats )
 
 import HyLoRes.Util.Timeout ( TimeoutSignal )
 
-import HyLoRes.Formula ( NomSym, level , nomId )
-
 import Control.Concurrent.STM
 
 
@@ -48,6 +46,7 @@ runHyLoRes :: Int    -- number of workers
            -> IO (Result, [StatsValues])
 runHyLoRes num_workers input_clauses params clp timeout_signal =
     do (wIds, dId, c) <- connectParts num_workers
+                                      (fromDispatchAlgString $ dispatchAlg clp)
                                       (fromSelFuncString $ selFuncStr clp)
                                       input_clauses
                                       params
@@ -63,13 +62,14 @@ runHyLoRes num_workers input_clauses params clp timeout_signal =
        return (result, map snd wIds);
 
 connectParts :: Int
+             -> DispatchAlgorithm
              -> SelFunc
              -> [BasicClause]
              -> Params
              -> IO StatsValues
              -> TimeoutSignal
              -> IO ([(ThreadId,StatsValues)],ThreadId,ChWorkerToMain)
-connectParts n sf input_clauses p build_stats timeout_signal =
+connectParts n alg sf input_clauses p build_stats timeout_signal =
     do chanToMain <- newChan
        --
        let maxWId = fromIntegral (n - 1)
@@ -95,10 +95,8 @@ connectParts n sf input_clauses p build_stats timeout_signal =
                    fromWorkers       = w2d}
 
 
-       dId  <- forkIO $ runDispatcher dc (loggerCfg p) sf input_clauses timeout_signal ((`mod` n) . hash)
+       dId  <- forkIO $ runDispatcher dc (loggerCfg p) sf input_clauses timeout_signal alg
        --
        return (wIds, dId, chanToMain)
 
-hash :: NomSym -> Int
-hash nom  = maybe (level nom) fromIntegral (nomId nom)
 

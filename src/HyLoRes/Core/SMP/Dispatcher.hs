@@ -1,5 +1,6 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
-module HyLoRes.Core.SMP.Dispatcher( DispatcherChans(..), runDispatcher )
+module HyLoRes.Core.SMP.Dispatcher( DispatcherChans(..), runDispatcher,
+                                    DispatchAlgorithm (..), fromDispatchAlgString )
 
 where
 
@@ -36,17 +37,17 @@ import HyLoRes.Util         ( compareUsing )
 import HyLoRes.Util.Timeout ( TimeoutSignal, isTimeout )
 
 import HyLoRes.Formula ( NomSym, At, Nom, Opaque, symbol, label, 
-			 flatten, Diam)
+			 flatten, Diam, level, nomId)
 
 import HyLoRes.Formula.NF  ( fromNF )
 import HyLoRes.Formula.Rep ( FormRep )
 import qualified HyLoRes.Formula.Rep as FR
 
-import HyLoRes.Util.Classify ( classifyListBy )
+import HyLoRes.Util.Classify ( classifyListByM )
 
 import HyLoRes.Core.Worker.Base ( Result (..) )
 
-import HyLoRes.Core.SMP.Base ( WorkerId,
+import HyLoRes.Core.SMP.Base ( WorkerId (..), workerIdToInt,
                                ChDispatcherToMain,
                                ChWorkerToDispatcher,   ChDispatcherToWorker,
                                MsgDispatcherToWorker(..),
@@ -57,7 +58,11 @@ import HyLoRes.Logger ( MonadLogger, LoggerT, runLoggerT, LoggerCfg,
 
 import HyLoRes.ModelGen ( buildHerbrandModel )
 
-type DispatchFunc = NomSym -> Int
+type DispatchFunc = NomSym -> Dispatcher (WorkerId)
+
+type NomWorkerMap = Map.Map NomSym WorkerId
+
+data DispatchAlgorithm = HASH | RROBIN 
 
 data DispatcherChans = DC{dtoMain      :: ChDispatcherToMain,
                           toWorkers    :: Array WorkerId ChDispatcherToWorker,
@@ -81,7 +86,9 @@ instance MonadReader DispatcherEnv Dispatcher where
 
 data DispatcherState = S{newClauses :: [BasicClause],
                          nextClId   :: ClauseId,
-                         formRep    :: FormRep}
+                         formRep    :: FormRep,
+                         workerMap  :: NomWorkerMap,
+                         nextWorker :: WorkerId}
 
 instance MonadState DispatcherState Dispatcher where
     get   = D (lift . lift $ get)
@@ -93,9 +100,9 @@ runDispatcher :: DispatcherChans
               -> SelFunc
               -> [BasicClause]
               -> TimeoutSignal
-              -> DispatchFunc
+              -> DispatchAlgorithm
               -> IO ()
-runDispatcher chans lc sf init_cls ts df
+runDispatcher chans lc sf init_cls ts da
     = (`evalStateT` initialState)
     . (`runLoggerT` ("[D]: ", lc))
     . (`runReaderT` env)
@@ -105,12 +112,35 @@ runDispatcher chans lc sf init_cls ts df
     where env = E{dispatcherChans = chans,
                   workerCount     = rangeSize . bounds $ toWorkers chans,
                   timeout_signal  = ts,
-                  dispatchFunc    = df}
+                  dispatchFunc    = selectAlg (workerCount env) da}
           --
           initialState = S{newClauses = [],
                            nextClId   = 0,
-                           formRep    = FR.empty}
+                           formRep    = FR.empty,
+                           workerMap  = Map.empty,
+                           nextWorker = 0}
+fromDispatchAlgString :: String -> DispatchAlgorithm
+fromDispatchAlgString "HASH" = HASH
+fromDispatchAlgString "RROBIN" = RROBIN
+fromDispatchAlgString _ = undefined
 
+selectAlg :: Int -> DispatchAlgorithm -> DispatchFunc
+selectAlg n HASH = hash n
+selectAlg n RROBIN = rrobin n
+
+hash ::  Int -> NomSym -> Dispatcher (WorkerId)
+hash n nom  = do let wId = maybe (level nom) fromIntegral (nomId nom)
+		 return $ W (mod wId n)
+rrobin :: Int -> NomSym -> Dispatcher (WorkerId)
+rrobin n nom = do s <- get
+                  let i = Map.findWithDefault (-1) nom (workerMap s)
+                  if (not (i == -1))
+                    then return $ i
+                    else do let nw = workerIdToInt $ nextWorker s
+                            put s{nextWorker = W ( mod (nw + 1) n),
+                                  workerMap = Map.insert nom (W nw) (workerMap s) }
+                            return $ W nw
+ 
 dispatcherLoop :: SelFunc -> [BasicClause] -> Dispatcher ()
 dispatcherLoop sf init_cls =
     do addAllToNew init_cls
@@ -163,19 +193,26 @@ dispatchClauses waiting sf =
        df <- asks dispatchFunc
        let (eq, notEq)  = partition isEq fullCls 
        --
-       let cl = classifyListBy  (df . symbol . label . distFormula) notEq
+       cl <-  classifyListByM  ( df . symbol . label . distFormula) notEq
 
        when (not . null $ eq) $
             sendToAllWorkers eq
 
        let diam =  catMaybes $ map asRelDiam  notEq
-       let cl2 = classifyListBy (df . thrd . flatten .  distFormula) diam
+       
+       cl2 <- classifyListByM (df . thrd . flatten .  distFormula) diam
 
-       mapM_ w (map (\(a,b) -> (fromIntegral a, b)) $ (Map.toList cl))
-       mapM_ w (map (\(a,b) -> (fromIntegral a, (map opaqueClause b))) $ (Map.toList cl2))
+       mapM_ w (map (\(a,b) -> (a, b)) $ (Map.toList cl))
+       mapM_ w (map (\(a,b) -> (a, (map opaqueClause b))) $ (Map.toList cl2))
        let dispatched = (length diam + length notEq + ((length eq ) * n ))
        return $ (dispatched,waiting + dispatched)
     where thrd (_, _, x) = x
+
+w ::  (WorkerId , [FullClause (At Nom Opaque)]) -> Dispatcher ()
+w (n,clauses)  =
+    do workers <- channel toWorkers
+       liftIO $ writeChan (workers ! n) (D2W_CLAUSES (clauses) )
+       log L_Comm $ concat ["Sent ", show (length $ (clauses)), " to Worker ", show n]
 
 isEq :: FullClause (At Nom Opaque) -> Bool
 isEq cl = case specialize cl of { AtNom c -> size c == 1; _ -> False }
@@ -183,11 +220,6 @@ isEq cl = case specialize cl of { AtNom c -> size c == 1; _ -> False }
 asRelDiam :: FullClause (At Nom Opaque) -> Maybe (FullClause (At Nom (Diam Nom)))
 asRelDiam cl = case specialize cl of { AtDiamNom c -> Just c; _ -> Nothing }
 
-w ::  (WorkerId , [FullClause (At Nom Opaque)]) -> Dispatcher ()
-w (n,clauses)  =
-    do workers <- channel toWorkers
-       liftIO $ writeChan (workers ! n) (D2W_CLAUSES (clauses) )
-       log L_Comm $ concat ["Sent ", show (length $ (clauses)), " to Worker ", show n]
 
 mkFullClause :: SelFunc
              -> BasicClause

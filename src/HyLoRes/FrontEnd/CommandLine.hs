@@ -35,7 +35,7 @@ module HyLoRes.FrontEnd.CommandLine (
     filename,
     mustLogState, mustLogRules, mustLogComm, genModel,
     complexityStr, selFuncStr,
-    maxtimeout, configureStats, workerCount
+    maxtimeout, configureStats, workerCount,dispatchAlg
 )
 
 where
@@ -76,6 +76,7 @@ data CmdLineParams = CLP {
            selFuncStr    :: SelFuncString,
            maxtimeout    :: Int,
            workerCount   :: Maybe Int,
+           dispatchAlg   :: String,
            statsStr      :: String
          } deriving (Show)
 
@@ -192,6 +193,15 @@ options =
           "",
           "The default is `" ++ complexityStr defaultParams ++ "'",
           ""]),
+   Option ['D']
+          ["dispatch-alg"]
+          (ReqArg setDispatchAlg "ALG")
+          (unlines [
+          "ALG configures the dispatch algorithm used to distribute nominals to workers.",
+          "The valid ALG are:",
+          "  HASH = uses a simple hash function",
+          "  RROBIN = uses a round-robin assigment",
+          ""]),
    Option ['F']
           ["select-func"]
           (ReqArg setSelFunc "PAT")
@@ -229,6 +239,12 @@ setTimeout = (all isDigit) ?-> \s c -> return c{maxtimeout = read s}
 setWorkerCount :: String -> CLPModifier
 setWorkerCount = (all isDigit) ?-> \s c -> return c{workerCount = Just $ read s}
 
+setDispatchAlg :: String -> CLPModifier
+setDispatchAlg = isValid ?-> \s c -> return c{dispatchAlg = s}
+   where isValid "HASH" = True
+         isValid "RROBIN" = True
+         isValid _ = False
+
 setSelectGiven :: String -> CLPModifier
 setSelectGiven = all (`elem` complexityStrVal) ?->
                    \s c -> return c{complexityStr = s}
@@ -262,6 +278,7 @@ defaultParams = CLP {showHelp      = False,
                      selFuncStr    = "dboan",
                      maxtimeout    = 0,
                      workerCount   = Nothing,
+                     dispatchAlg   = "RROBIN",
                      statsStr      = "rgGl:0:ac"}
 
 

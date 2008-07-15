@@ -27,11 +27,13 @@ USA.
 
 module HyLoRes.Util.Classify(Classification, classifyBy,
                              classifyListBy, classifySetBy,
+                             classifyListByM,
                              criteria2, criteria3)
 
 where
 
 import Data.List(foldl')
+import Data.Foldable(foldlM)
 
 import Data.Map(Map)
 import qualified Data.Map as Map(empty, insertWith)
@@ -43,6 +45,13 @@ type Classification k v = Map k [v]
 
 classifyBy :: Ord k => (v -> k) -> v -> Classification k v -> Classification k v
 classifyBy criteria x = Map.insertWith (const (x:)) (criteria x) [x]
+
+classifyListByM :: (Monad m, Ord k) => (v -> m k) -> [v] -> m (Classification k v)
+classifyListByM criteria = foldlM (flip $ classifyByM criteria) Map.empty
+
+classifyByM :: (Monad a, Ord k) => (v -> a k) -> v -> Classification k v -> a (Classification k v)
+classifyByM criteria x m = do key <- criteria x
+                              return $ Map.insertWith (const (x:)) key [x] m
 
 classifyListBy :: Ord k => (v -> k) -> [v] -> Classification k v
 classifyListBy criteria = foldl' (flip $ classifyBy criteria) Map.empty

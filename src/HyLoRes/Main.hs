@@ -107,7 +107,7 @@ runWithParams clp =
                                                     --  input nominals or
                                                     --  state variables)
                                 }
-                 let run = maybe Ser.runHyLoRes SMP.runHyLoRes (workerCount clp)
+                 let run = maybe Ser.runHyLoRes SMP.runHyLoRes $ (workerCount clp)
                  let handleTimeout
                       | (maxtimeout clp) > 0 = notifyOnTimeout (maxtimeout clp)
                       | otherwise            = withNoTimeout

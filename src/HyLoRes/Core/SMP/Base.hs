@@ -1,6 +1,6 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
 module HyLoRes.Core.SMP.Base (
-    WorkerId, workerIdToInt,
+    WorkerId (..), workerIdToInt,
     --
     ChWorkerToMain,
     ChDispatcherToMain,
