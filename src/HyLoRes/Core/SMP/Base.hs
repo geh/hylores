@@ -1,6 +1,6 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
 module HyLoRes.Core.SMP.Base (
-    WorkerId (..), workerIdToInt,
+    WorkerId, workerIdToInt,
     --
     ChWorkerToMain,
     ChDispatcherToMain,
@@ -23,7 +23,7 @@ import HyLoRes.Clause.FullClause  ( FullClause )
 
 import HyLoRes.Core.Worker.Base ( Result )
 
-newtype WorkerId = W Int deriving (Read, Show, Eq, Ord, Enum, Ix,Num)
+newtype WorkerId = W Int deriving (Read, Show, Eq, Ord, Enum, Ix, Num, Real, Integral)
 
 type ChWorkerToMain         = Chan Result
 type ChDispatcherToMain     = Chan Result

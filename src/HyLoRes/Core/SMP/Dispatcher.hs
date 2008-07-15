@@ -47,7 +47,7 @@ import HyLoRes.Util.Classify ( classifyListByM )
 
 import HyLoRes.Core.Worker.Base ( Result (..) )
 
-import HyLoRes.Core.SMP.Base ( WorkerId (..), workerIdToInt,
+import HyLoRes.Core.SMP.Base ( WorkerId,
                                ChDispatcherToMain,
                                ChWorkerToDispatcher,   ChDispatcherToWorker,
                                MsgDispatcherToWorker(..),
@@ -129,18 +129,18 @@ selectAlg n HASH = hash n
 selectAlg n RROBIN = rrobin n
 
 hash ::  Int -> NomSym -> Dispatcher (WorkerId)
-hash n nom  = do let wId = maybe (level nom) fromIntegral (nomId nom)
-		 return $ W (mod wId n)
+hash n nom  = do let wId = maybe (fromIntegral $ level nom) fromIntegral (nomId nom)
+		 return $ wId `mod` (fromIntegral n)
+
 rrobin :: Int -> NomSym -> Dispatcher (WorkerId)
 rrobin n nom = do s <- get
-                  let i = Map.findWithDefault (-1) nom (workerMap s)
-                  if (not (i == -1))
-                    then return $ i
-                    else do let nw = workerIdToInt $ nextWorker s
-                            put s{nextWorker = W ( mod (nw + 1) n),
-                                  workerMap = Map.insert nom (W nw) (workerMap s) }
-                            return $ W nw
- 
+                  case Map.lookup nom (workerMap s) of
+                    Just i  -> return i
+                    Nothing -> do let nw = nextWorker s
+                                  put s{nextWorker = (nw + 1) `mod` (fromIntegral n),
+                                        workerMap = Map.insert nom nw (workerMap s) }
+                                  return nw
+
 dispatcherLoop :: SelFunc -> [BasicClause] -> Dispatcher ()
 dispatcherLoop sf init_cls =
     do addAllToNew init_cls
