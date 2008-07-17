@@ -42,8 +42,11 @@ where
 import Data.List( find, sortBy )
 import Data.Maybe( listToMaybe )
 
+import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
+
 import HyLoRes.Formula( level, symbol, label, subf,
-                        doCase, defaultIs, AtFormulaCases(..) )
+--                        doCase, defaultIs, AtFormulaCases(..),
+                        specialize )
 
 import HyLoRes.Formula.NF ( AtFormulaNF, fromNF )
 
@@ -54,7 +57,17 @@ A selection function must pick a formula from a list of
 type SelFunc = [AtFormulaNF] -> Maybe AtFormulaNF
 
 isSelectable :: AtFormulaNF -> Bool
-isSelectable f = doCase (fromNF f) (defaultIs (const False)){
+isSelectable f = case (specialize . fromNF) f of
+                     AtNegNom{}  -> True
+                     AtNegProp{} -> True
+                     AtConj{}    -> True
+                     AtDisj{}    -> True
+                     AtDiamF{}   -> True
+                     AtBoxF{}    -> True
+                     AtDownF{}   -> True
+                     _           -> False
+{-
+doCase (fromNF f) (defaultIs (const False)){
                                    atNegNom  = const True,
                                    atNegProp = const True,
                                    atConj    = const True,
@@ -62,6 +75,7 @@ isSelectable f = doCase (fromNF f) (defaultIs (const False)){
                                    atDiamF   = const True,
                                    atBoxF    = const True,
                                    atDownF   = const True}
+-}
 
 
 nil :: SelFunc
@@ -131,10 +145,16 @@ fromSelFuncString  xs      = buildUsing minInClass      xs
 
 buildUsing :: ([AtFormulaNF -> Bool] -> SelFunc) -> SelFuncString -> SelFunc
 buildUsing mkFun = mkFun . map (\f -> f . fromNF) . map c2f
-    where c2f 'n' f = doCase f (defaultIs (const False)){atNegNom  = const True,
-                                                         atNegProp = const True}
-          c2f 'a' f = doCase f (defaultIs (const False)){atConj    = const True}
-          c2f 'o' f = doCase f (defaultIs (const False)){atDisj    = const True}
-          c2f 'd' f = doCase f (defaultIs (const False)){atDiamF   = const True}
-          c2f 'b' f = doCase f (defaultIs (const False)){atBoxF    = const True}
+    where c2f 'n' f = case specialize f of
+                          { AtNegNom{} -> True; AtNegProp{} -> True; _ -> False }
+          {- doCase f (defaultIs (const False)){atNegNom  = const True,
+                                                         atNegProp = const True} -}
+          c2f 'a' f = case specialize f of { AtConj{} -> True; _ -> False }
+          {- doCase f (defaultIs (const False)){atConj    = const True} -}
+          c2f 'o' f = case specialize f of { AtDisj{} -> True; _ -> False }
+          {- doCase f (defaultIs (const False)){atDisj    = const True} -}
+          c2f 'd' f = case specialize f of { AtDiamF{} -> True; _ -> False }
+          {- doCase f (defaultIs (const False)){atDiamF   = const True} -}
+          c2f 'b' f = case specialize f of { AtBoxF{} -> True; _ -> False }
+          {- doCase f (defaultIs (const False)){atBoxF    = const True} -}
           c2f _   _ = error "Error in string specifying selection function.\n"

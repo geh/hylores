@@ -20,6 +20,7 @@ import Data.Maybe    ( fromJust )
 
 import HyLo.Model          ( (|/=) )
 import HyLo.Model.Herbrand ( inducedModel, expand, removeWorld )
+import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 import qualified HyLo.Model          as M
 import qualified HyLo.Model.Herbrand as H
 
@@ -32,7 +33,8 @@ import qualified HyLo.Signature.Simple as S
 
 import HyLoRes.Clause             ( toFormulaList, toAscFormulaList )
 import HyLoRes.Clause.FullClause  ( FullClause, distFormula, splitAtDist,
-                                    doCase, AtFormulaCases(..) , defaultIs )
+--                                    doCase, AtFormulaCases(..) , defaultIs,
+                                    specialize )
 
 import HyLoRes.Formula ( At, Nom, Prop, Diam, Opaque,
                          Signature, NomSym, RelSym(..), PropSym, VarSym, NomId,
@@ -95,17 +97,34 @@ eps c =
        --
        let weak_reduced f = let i = symbol . label $ f
                             in  i == M.valN i_c i
-           tr_false f     = NNF.doCase f (NNF.defaultIs (\_ -> (i_c, g) |/= f)){
+           tr_false f     = case specialize f of
+                                AtNom f'    -> or [ (i_c, g) |/= f,
+                                                     let (i, j) = flatten f' in m_es ! i > j]
+                                AtDiamNom{} -> (i_c, g) |/= f
+                                _           -> (i_c, g) |/= f
+                            -- in this context, i think it suffices
+                            -- to test for false, and by
+                            -- construction it will imply tr-false
+
+                            {-NNF.doCase f (NNF.defaultIs (\_ -> (i_c, g) |/= f)){
                    NNF.atNom     = \f' -> or [ (i_c, g) |/= f',
                                                let (i,j) = flatten f'
                                                in  m_es ! i > j],
                    NNF.atDiamNom = \f' -> (i_c, g) |/= f'
-                      -- in this context, i think it suffices
-                      -- to test for false, and by
-                      -- construction it will imply tr-false
-                 }
+                 } -}
        --
        when ( weak_reduced (distFormula c) && all tr_false (rest c) ) $
+         case specialize c of
+             AtNom cl     -> put (uncurry Map.insert (flatten $ distF cl) m_es,
+                                  Set.insert (distF cl) es,
+                                  ps,
+                                  rs)
+             AtProp cl    -> when ( (i_c, g) |/= distF cl ) $
+                               put (m_es, es,  Set.insert (distF cl) ps, rs)
+             AtDiamNom cl -> when ( (i_c, g) |/= distF cl ) $
+                               put (m_es, es, ps, Set.insert (distF cl) rs)
+             _            -> err
+{-
          doCase c (defaultIs err){
            atNom     = \cl -> put (uncurry Map.insert (flatten $ distF cl) m_es,
                                    Set.insert (distF cl) es,
@@ -116,6 +135,8 @@ eps c =
            atDiamNom = \cl -> when ( (i_c, g) |/= distF cl ) $
                                 put (m_es, es, ps, Set.insert (distF cl) rs)
               }
+-}
+
     where g       = anyValFor c
           err     = error "buildHerbrandModel: unexpected distFormula type"
           distF   = unHLR . distFormula

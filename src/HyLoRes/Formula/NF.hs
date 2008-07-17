@@ -13,19 +13,40 @@ import Text.Read ( Read(readPrec) )
 import HyLo.Signature ( HasSignature (..), HasVariables(..) )
 import HyLo.Model     ( ModelsRel(..), Model, Valuation )
 
+import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
+
 import HyLoRes.Formula ( Formula, At, Nom, Neg, Opaque,
                          NomSym, PropSym, RelSym, VarSym,
                          onSubf, opaque, at, nom , neg, flatten,
-                         doCase, defaultIs, AtFormulaCases(..) )
+--                         doCase, defaultIs, AtFormulaCases(..),
+                         specialize )
 
 newtype AtFormulaNF = NF{fromNF :: Formula (At Nom Opaque)} deriving (Eq, Ord)
 
 nf :: Formula (At Nom f) -> AtFormulaNF
-nf at_f = doCase at_f (defaultIs (NF . mkAtOpaque)){
+nf at_f = case specialize at_f of
+              AtTop f     -> (NF . mkAtOpaque) f
+              AtProp f    -> (NF . mkAtOpaque) f
+              AtNom f     -> (NF . mkAtOpaque . normalizeEq) f
+              --
+              AtNegTop f  -> (NF . mkAtOpaque) f
+              AtNegProp f -> (NF . mkAtOpaque) f
+              AtNegNom f  -> (NF . mkAtOpaque . normalizeNeq) f
+              --
+              AtDisj f    -> (NF . mkAtOpaque) f
+              AtConj f    -> (NF . mkAtOpaque) f
+              --
+              AtDiamNom f -> (NF . mkAtOpaque) f
+              AtDiamF f   -> (NF . mkAtOpaque) f
+              AtBoxF f    -> (NF . mkAtOpaque) f
+              --
+              AtDownF f   -> (NF . mkAtOpaque) f
+{-
+doCase at_f (defaultIs (NF . mkAtOpaque)){
                           atNom    = NF . mkAtOpaque . normalizeEq,
                           atNegNom = NF . mkAtOpaque . normalizeNeq
                       }
-
+-}
 mkAtOpaque :: Formula (At Nom f) -> Formula (At Nom Opaque)
 mkAtOpaque = onSubf opaque
 
@@ -65,16 +86,26 @@ instance Arbitrary AtFormulaNF where
     coarbitrary = coarbitrary . fromNF
 
 prop_orient_eq :: NomSym -> NomSym -> Bool
-prop_orient_eq i j  = doCase f (defaultIs undefined){
+prop_orient_eq i j = case specialize f of
+                         AtNom f' -> (uncurry (>=) . flatten) f'
+                         _        -> undefined
+{-
+doCase f (defaultIs undefined){
                                    atNom = uncurry (>=) . flatten
                                }
-    where f = fromNF . nf $ at i (nom j)
+-}
+                    where f = fromNF . nf $ at i (nom j)
 
 prop_orient_neq :: NomSym -> NomSym -> Bool
-prop_orient_neq i j = doCase f (defaultIs undefined){
+prop_orient_neq i j = case specialize f of
+                          AtNegNom f' -> (uncurry (>=) . flatten) f'
+                          _           -> undefined
+{-
+doCase f (defaultIs undefined){
                                    atNegNom = uncurry (>=) . flatten
                                }
-    where f = fromNF . nf $ at i (neg $ nom j)
+-}
+                      where f = fromNF . nf $ at i (neg $ nom j)
 
 unit_tests :: UnitTest
 unit_tests = [

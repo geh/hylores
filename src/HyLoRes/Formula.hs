@@ -56,7 +56,7 @@ module HyLoRes.Formula(
   -- Terms
   Symbols(..), asTerm,
 
-  doCase, AtFormulaCases(..), defaultIs,
+  specialize,
 
   -- Unit tests
   unit_tests
@@ -96,7 +96,8 @@ import qualified HyLo.Formula.NNF as NNF
 import HyLo.Formula.NNF.TypeLevel ( Top, Prop, Nom, SVar,
                                     Neg, Disj, Conj,
                                     Diam, Box, At, Down,
-                                    Opaque )
+                                    Opaque,
+                                    Specializable(..), Spec(..) )
 
 import qualified HyLo.Signature as S
 import HyLo.Signature ( HasSignature(..), nomSymbols, merge,
@@ -282,6 +283,25 @@ asAtOpaque = onSubf opaque
 instance NNF (Formula f) NomSym PropSym RelSym VarSym where
     unNNF (F f) = unNNF f
 
+instance Specializable Formula where
+    specialize (F f) = case specialize f of
+                           AtTop     f' -> (AtTop     . F) f'
+                           AtProp    f' -> (AtProp    . F) f'
+                           AtNom     f' -> (AtNom     . F) f'
+                           --
+                           AtNegTop  f' -> (AtNegTop  . F) f'
+                           AtNegProp f' -> (AtNegProp . F) f'
+                           AtNegNom  f' -> (AtNegNom  . F) f'
+                           --
+                           AtDisj    f' -> (AtDisj    . F) f'
+                           AtConj    f' -> (AtConj    . F) f'
+                           --
+                           AtDiamNom f' -> (AtDiamNom . F) f'
+                           AtDiamF   f' -> (AtDiamF   . F) f'
+                           AtBoxF    f' -> (AtBoxF    . F) f'
+                           --
+                           AtDownF   f' -> (AtDownF   . F) f'
+
 instance Show (Formula f) where
     show = show . unNNF
 
@@ -298,51 +318,6 @@ instance HasSignature (Formula f) NomSym PropSym RelSym where
 
 instance HasVariables (Formula f) VarSym where
     getVariables (F f) = getVariables f
-
-data AtFormulaCases f r = Cases{
-    atTop     :: f (At Nom Top)           -> r,
-    atProp    :: f (At Nom Prop)          -> r,
-    atNom     :: f (At Nom Nom)           -> r,
-    --
-    atNegTop  :: f (At Nom (Neg Top))     -> r,
-    atNegProp :: f (At Nom (Neg Prop))    -> r,
-    atNegNom  :: f (At Nom (Neg Nom))     -> r,
-    --
-    atConj    :: f (At Nom Conj)          -> r,
-    atDisj    :: f (At Nom Disj)          -> r,
-    --
-    atDiamNom :: f (At Nom (Diam Nom))    -> r,
-    atDiamF   :: f (At Nom (Diam Opaque)) -> r,
-    atBoxF    :: f (At Nom (Box  Opaque)) -> r,
-    --
-    atDownF   :: f (At Nom (Down Opaque)) -> r
-}
-
-
-defaultIs :: (forall a . f (At Nom a) -> r) -> AtFormulaCases f r
-defaultIs f = Cases f f f  f f f  f f  f f f  f
-
-
-doCase :: Formula (At Nom f) -> AtFormulaCases Formula r -> r
-doCase (F f) cases =
-    NNF.doCase f NNF.Cases{
-        NNF.atTop  = atTop  cases . F,
-        NNF.atProp = atProp cases . F,
-        NNF.atNom  = atNom  cases . F,
-        --
-        NNF.atNegTop  = atNegTop  cases . F,
-        NNF.atNegProp = atNegProp cases . F,
-        NNF.atNegNom  = atNegNom  cases . F,
-        --
-        NNF.atConj    = atConj    cases . F,
-        NNF.atDisj    = atDisj    cases . F,
-        --
-        NNF.atDiamNom = atDiamNom cases . F,
-        NNF.atDiamF   = atDiamF   cases . onSubf (onSubf opaque) . F,
-        NNF.atBoxF    = atBoxF    cases . onSubf (onSubf opaque) . F,
-        --
-        NNF.atDownF   = atDownF   cases . onSubf (onSubf opaque) . F
-    }
 
 instance Ord w
       => ModelsRel (Model w NomSym PropSym RelSym, Valuation VarSym w, w)
@@ -591,10 +566,9 @@ instance Arbitrary NomSym where
                              resize (n `div` 2) $ do
                                 a <- arbitrary
                                 let at_f = a :: AtFormula
-                                doCase at_f (defaultIs mkNomC) {
-                                           -- this is to avoid toNom(@i<>j)
-                                           atNom = \f -> mkNomC $ onSubf neg  f
-                                           }
+                                case specialize at_f of
+                                    AtNom f -> mkNomC $ onSubf neg f
+                                    _       -> mkNomC at_f
                             ]
     --
     coarbitrary NspyU    = variant 0 . coarbitrary ()
@@ -661,10 +635,9 @@ prop_transitive_Opaque :: Formula Opaque
 prop_transitive_Opaque = metap_transitive compare
 
 prop_admOrd_A2 :: AtFormula -> Bool
-prop_admOrd_A2 =
-    flip doCase (defaultIs $ \f -> compareF (subf f) (label f) == GT){
-                   atNom = const True
-                }
+prop_admOrd_A2 f = case specialize f of
+                       AtNom{} -> True
+                       _       -> compareF (subf f) (label f) == GT
 
 prop_admOrd_A3 :: AtFormula -> AtFormula -> Bool
 prop_admOrd_A3 f1 f2 = case compareF (subf f1) (subf f2) of

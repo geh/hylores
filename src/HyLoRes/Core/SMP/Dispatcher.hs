@@ -24,8 +24,11 @@ import HyLo.Signature ( getSignature )
 import HyLoRes.Clause             ( toAscFormulaList , size)
 import HyLoRes.Clause.BasicClause ( BasicClause, mergeAllDiamonds)
 import HyLoRes.Clause.FullClause  ( FullClause, ClauseId,
-                                    distFormula, makeFullClause, doCase,
-                  defaultIs, AtFormulaCases(..), opaqueClause )
+                                    distFormula, makeFullClause,
+--                                    doCase, defaultIs, AtFormulaCases(..),
+                                    specialize,
+                                    opaqueClause )
+import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 import HyLoRes.Clause.SelFunction ( SelFunc )
 import HyLoRes.ClauseSet.InUse    ( InUseClauseSet, add, newSet )
 import qualified HyLoRes.ClauseSet.InUse as IU
@@ -182,16 +185,20 @@ dispatchClauses waiting sf =
     where thrd (_, _, x) = x
 
 isEq :: FullClause (At Nom Opaque) -> Bool
-isEq cl =
+isEq cl = case specialize cl of { AtNom c -> size c == 1; _ -> False }
+{-
    doCase cl (defaultIs (const False)){
           atNom     = \c -> size c == 1
           }
+-}
 
 asRelDiam :: FullClause (At Nom Opaque) -> Maybe (FullClause (At Nom (Diam Nom)))
-asRelDiam cl =
+asRelDiam cl = case specialize cl of { AtDiamNom c -> Just c; _ -> Nothing }
+{-
    doCase cl (defaultIs (const Nothing)){
               atDiamNom = \c -> Just c
           }
+-}
 
 w ::  (WorkerId , [FullClause (At Nom Opaque)]) -> Dispatcher ()
 w (n,clauses)  =

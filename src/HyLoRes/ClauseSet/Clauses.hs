@@ -72,7 +72,9 @@ import HyLoRes.Formula.NF ( fromNF )
 import qualified HyLoRes.Clause as C
 import HyLoRes.Clause.FullClause ( FullClause, ClauseId,
                                    clauseId, distFormula, showPretty,
-                                   doCase, defaultIs, AtFormulaCases(..) )
+--                                   doCase, defaultIs, AtFormulaCases(..),
+                                   specialize )
+import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 
 type ClauseComplexity = [Int]
 type ComplexityParamStr = String
@@ -232,8 +234,10 @@ buildComplexity p = \c -> [metric c | metric <- map c2m p]
           c2m 'D' = formulaDepth . unNNF . distFormula
           c2m 'l' = foldl' (flip $ max . level . symbol . label) 0 . formList
           c2m 'L' = level . symbol . label . distFormula
-          c2m 'M' = \c -> doCase c (defaultIs (const 0)){atDiamF = const 1}
-          c2m 'B' = \c -> doCase c (defaultIs (const 0)){atBoxF  = const 1}
+          c2m 'M' = \c -> case specialize c of { AtDiamF{} -> 1; _ -> 0 }
+          {- \c -> doCase c (defaultIs (const 0)){atDiamF = const 1} -}
+          c2m 'B' = \c -> case specialize c of { AtBoxF{} -> 1; _ -> 0 }
+          {- \c -> doCase c (defaultIs (const 0)){atBoxF  = const 1} -}
           c2m _   = error $ "Clauses.buildComplexity: Malformed string " ++
                             "specifying order for selection of given clause."
           formList = map fromNF . C.toFormulaList

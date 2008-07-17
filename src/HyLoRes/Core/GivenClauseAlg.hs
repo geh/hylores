@@ -40,7 +40,9 @@ import qualified HyLoRes.Formula as F
 import HyLoRes.Clause             ( size )
 import HyLoRes.Clause.FullClause  ( FullClause,
                                     clauseId, distFormula, occurringNoms,
-                                    doCase, defaultIs, AtFormulaCases(..) )
+--                                    doCase, defaultIs, AtFormulaCases(..),
+                                    specialize )
+import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 
 import qualified HyLoRes.ClauseSet as CS
 import HyLoRes.ClauseSet.InUse ( allClausesIdx, unitEqIdx )
@@ -175,7 +177,15 @@ parUnitM given =
                           givenClauseSubsumption = ByParUnit}
 
 safeToApplyParUnit :: FullClause (At Nom f) -> FullClause (At Nom Nom) -> Bool
-safeToApplyParUnit main side = F.doCase main_f (defaultIs (const True)) {
+safeToApplyParUnit main side = case specialize main_f of
+                                   AtNom main_eq -> let i  = symbol . label $ main_f
+                                                        i' = symbol . label $ side_f
+                                                    in  size main > 1    || -- (a)
+                                                        (i /= i')        || -- (b)
+                                                        main_eq > side_f
+                                   _             -> True
+{- 
+                               F.doCase main_f (defaultIs (const True)) {
                                    atNom = \main_eq -> let
                                               i  = symbol . label $ main_f
                                               i' = symbol . label $ side_f
@@ -183,7 +193,9 @@ safeToApplyParUnit main side = F.doCase main_f (defaultIs (const True)) {
                                               size main > 1 || -- (a)
                                               (i /= i')     || -- (b)
                                               main_eq > side_f
-                               } -- when the main premise is a unit equality
+                               }
+-}
+                                 -- when the main premise is a unit equality
                                  -- such that it could be also used to
                                  -- rewrite the side clause, we must
                                  -- be careful to check the main premise
@@ -210,15 +222,68 @@ inOrder fs    = \given -> concat `liftM` sequence [f given | f <- fs]
 onlyIf :: RuleMatcher t a -> Bool-> RuleMatcher t a
 f `onlyIf` b = if b then f else noApp
 
-
+{-
 cond :: (GivenClause a -> Bool)
      -> RuleMatcher t a
      -> RuleMatcher t a
      -> RuleMatcher t a
 cond p a b = \c -> if p c then a c else b c
+-}
 
 mkRuleMatcher :: Bool -> Bool -> RuleMatcher t (At Nom f)
 mkRuleMatcher modal hybr = \given ->
+    case specialize given of
+        AtNom c -> (if size c == 1
+                   then parUnitS
+                   else inOrder [ parUnitM,
+                                 (parNeqRule     `withGivenAsSide`),
+                                 (parEqRule      `withGivenAsMain`),
+                                 (parEqRule      `withGivenAsSide`),
+                                 (parPropRule    `withGivenAsSide`),
+                                 (parNegPropRule `withGivenAsSide`),
+                                 (parBoxRule     `withGivenAsSide`) `onlyIf` modal,
+                                 (parRelRule     `withGivenAsSide`) `onlyIf` modal]) c
+        --
+        AtNegNom c  -> inOrder [ parUnitM,
+                                (parNeqRule `withGivenAsMain`)] c
+        --
+        AtProp c    -> inOrder [ parUnitM,
+                                (resPropRule `withGivenAsSide`),
+                                (parPropRule `withGivenAsMain`) `onlyIf` hybr] c
+        --
+        AtNegProp c -> inOrder [ parUnitM,
+                                (resPropRule    `withGivenAsMain`),
+                                (parNegPropRule `withGivenAsMain`) `onlyIf` hybr] c
+        --
+        AtDiamNom c -> inOrder [ parUnitM,
+                                (boxRule    `withGivenAsSide`),
+                                (boxXRule   `withGivenAsSide`), -- onlyIf hasPast
+                                (parRelRule `withGivenAsMain`) `onlyIf` hybr] c
+        --
+        AtDiamF c   -> inOrder [ parUnitM,
+                                (resBoxRule `withGivenAsSide`),
+                                (diaRule    `withNoSidePremise`)] c
+        --
+        AtBoxF c    -> inOrder [ parUnitM,
+                                (boxRule    `withGivenAsMain`),
+                                (boxXRule   `withGivenAsMain`), -- onlyIf hasPast
+                                (parBoxRule `withGivenAsMain`)] c
+        --
+        AtConj c    -> inOrder [ parUnitM,
+                                (conjRule `withNoSidePremise`)] c
+        --
+        AtDisj c    -> inOrder [ parUnitM,
+                                (disjRule `withNoSidePremise`)] c
+        --
+        AtDownF c   -> inOrder [ parUnitM,
+                                (downRule `withNoSidePremise`)] c
+        --
+        AtTop{}     -> return [return R{emptyClauseWasDerived  = False,
+                                        givenClauseSubsumption = Semantic}]
+        --
+        AtNegTop{}  -> error "Given clause contains a false formula!"
+
+{-
     doCase given Cases{
         atNom     = cond (\c -> size c == 1) -- is it a unit equality clause?
                      parUnitS $
@@ -270,6 +335,7 @@ mkRuleMatcher modal hybr = \given ->
         --
         atNegTop = error "Given clause contains a false formula!"
     }
+-}
 
 
 disableSubsumedPremise :: Subsumption -> FullClause (At Nom f) -> Worker t ()

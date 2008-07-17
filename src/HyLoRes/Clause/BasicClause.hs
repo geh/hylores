@@ -56,7 +56,10 @@ import HyLoRes.Formula ( Formula, At, Nom, Diam, Disj, Top, Opaque,
                          at, top, nom, inputNom, prop, neg, diamond, takeDisj,
                          opaque,
                          subf, onSubf, label, relSym,
-                         doCase, AtFormulaCases(..), defaultIs )
+--                         doCase, AtFormulaCases(..), defaultIs,
+                         specialize )
+
+import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 
 import HyLoRes.Formula.NF ( AtFormulaNF, nf, fromNF )
 
@@ -164,16 +167,25 @@ safeWouldMakeItTrivTrue f  c        = isSafe && c `contains` (neg $ fromNF f)
     where isSafe  = isSafeToTestTrivTrue (fromNF f)
 
 isSafeToTestTrivTrue :: Formula (At Nom Opaque) -> Bool
-isSafeToTestTrivTrue f = doCase f (defaultIs (const True)){
+isSafeToTestTrivTrue f = case specialize f of
+                             AtNom{}     -> False
+                             AtNegNom{}  -> False
+                             AtDiamNom{} -> False
+                             AtBoxF f'   -> not (isRel $ neg f')
+                             _           -> True
+{- doCase f (defaultIs (const True)){
                              atNom     = const False,
                              atNegNom  = const False,
                              atDiamNom = const False,
                              atBoxF    = \b -> not (isRel $ neg b)
                          }
-    where isRel r = doCase r (defaultIs (const False)){
+-}
+    where isRel r = case specialize r of { AtDiamNom{} -> True; _ -> False }
+{- doCase r (defaultIs (const False)){
                         atDiamNom = const True
                     }
 
+-}
 
 union :: BasicClause -> BasicClause -> BasicClause
 union c = foldr addNF c . toFormulaList
@@ -223,8 +235,12 @@ mergeAllDiamonds = modifyFormulaSet f
                                (Set.fromList finalForms)
 
 complexDia :: AtFormulaNF -> Maybe (Formula (At Nom (Diam Opaque)))
-complexDia f = doCase (fromNF f) (defaultIs (const Nothing)){
+complexDia f = case specialize (fromNF f) of
+                   AtDiamF f' -> (Just . onSubf (onSubf opaque)) f'
+                   _          -> Nothing
+{- doCase (fromNF f) (defaultIs (const Nothing)){
                    atDiamF = Just . onSubf (onSubf opaque)}
+-}
 
 mapPartition :: (a -> Maybe b) -> [a] -> ([a], [b])
 mapPartition _ []     = ([], [])
@@ -310,9 +326,12 @@ instance Arbitrary AtDiaForms where
     arbitrary = do n  <- arbitrary
                    r  <- arbitrary
                    fs <- arbitrary
-                   let notNom f = doCase (at n $ f) (defaultIs (const True)){
+                   let notNom f = case specialize (at n $ f) of
+                                      { AtNom{} -> False; _ -> True }
+                   {- doCase (at n $ f) (defaultIs (const True)){
                                                         atNom = const False
                                                      }
+                   -}
                    let nonRels = filter notNom
                    let fs' = nonRels fs
                    if null fs'
@@ -323,9 +342,11 @@ instance Arbitrary AtDiaForms where
     coarbitrary = undefined
 
 prop_mergeDiamonds :: AtDiaForms -> Bool
-prop_mergeDiamonds x = doCase (fromNF f) (defaultIs (const False)){
+prop_mergeDiamonds x = case specialize (fromNF f) of { AtDiamF f' -> comp f'; _ -> False }
+{- doCase (fromNF f) (defaultIs (const False)){
                                            atDiamF = comp
                                          }
+-}
     where f    = mergeDiamonds (distrAtDia x)
           comp = (opaque (formsAsDis x) ==) . opaque . subf . subf
 

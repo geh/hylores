@@ -34,7 +34,8 @@ module HyLoRes.Clause.FullClause(FullClause, ClauseId, IFormula,
                                  splitAtDist,
                                  showPretty,
                                  --
-                                 doCase, defaultIs, AtFormulaCases(..),
+--                                 doCase, defaultIs, AtFormulaCases(..),
+                                 specialize,
                                  --
                                  randomList,
                                  unit_tests)
@@ -60,7 +61,8 @@ import HyLoRes.Util ( compareUsing, showListWith )
 import HyLoRes.Formula ( Formula, At, Nom, Box, Opaque,
                          NomSym, PropSym, RelSym, VarSym,
                          onSubf, opaque,
-                         AtFormulaCases(..), defaultIs )
+--                         AtFormulaCases(..), defaultIs,
+                         specialize )
 import qualified HyLoRes.Formula as F
 
 import HyLoRes.Formula.NF ( AtFormulaNF, nf, fromNF )
@@ -78,6 +80,8 @@ import qualified HyLoRes.Formula.Rep as FR
 import HyLo.Signature ( HasSignature(..), HasVariables(..), nomSymbols )
 import HyLo.Model     ( ModelsRel(..), Model, Valuation )
 
+import HyLo.Formula.NNF.TypeLevel ( Specializable(..), Spec(..) )
+
 data FullClause dist = FullClause {clauseId       :: ClauseId,
                                    distFormula    :: Formula dist,
                                    wasSelected    :: Bool,
@@ -87,6 +91,26 @@ data FullClause dist = FullClause {clauseId       :: ClauseId,
                                    toIFormulaList :: [IFormula]}
 
 newtype ClauseId = ClauseId Int deriving(Eq, Ord, Num, Enum, Arbitrary)
+
+instance Specializable FullClause where
+  specialize cl =
+    case specialize (distFormula cl) of
+        AtTop     f' -> AtTop     cl{distFormula = f'}
+        AtProp    f' -> AtProp    cl{distFormula = f'}
+        AtNom     f' -> AtNom     cl{distFormula = f'}
+        --
+        AtNegTop  f' -> AtNegTop  cl{distFormula = f'}
+        AtNegProp f' -> AtNegProp cl{distFormula = f'}
+        AtNegNom  f' -> AtNegNom  cl{distFormula = f'}
+        --
+        AtDisj    f' -> AtDisj    cl{distFormula = f'}
+        AtConj    f' -> AtConj    cl{distFormula = f'}
+        --
+        AtDiamNom f' -> AtDiamNom cl{distFormula = f'}
+        AtDiamF   f' -> AtDiamF   cl{distFormula = f'}
+        AtBoxF    f' -> AtBoxF    cl{distFormula = f'}
+        --
+        AtDownF   f' -> AtDownF   cl{distFormula = f'}
 
 instance Show ClauseId where
     showsPrec _ (ClauseId i) = showChar 'C' . shows i
@@ -208,6 +232,7 @@ selectedFormula cl = do guard (wasSelected cl); return (nf . distFormula $ cl)
 opaqueClause :: FullClause (At Nom f) -> FullClause (At Nom Opaque)
 opaqueClause cl = cl{distFormula = onSubf opaque (distFormula cl)}
 
+{-
 doCase :: FullClause (At Nom f) -> AtFormulaCases FullClause r -> r
 doCase cl cases = F.doCase (distFormula cl) Cases {
                     atTop     = \f -> atTop     cases cl{distFormula = f},
@@ -227,6 +252,7 @@ doCase cl cases = F.doCase (distFormula cl) Cases {
                     --
                     atDownF   = \f -> atDownF   cases cl{distFormula = f}
                     }
+-}
 
 splitAtDist :: FullClause t -> (Formula t, BasicClause)
 splitAtDist cl = (distFormula cl, restOfClause cl)
