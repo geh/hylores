@@ -3,8 +3,9 @@ Version:             2.5-devel
 Description:         Resolution based theorem prover for hybrid logics
 License:             GPL
 License-file:        LICENSE
-Author:              Carlos Areces, Daniel Gorín and Juan Heguiabehere
+Author:              Carlos Areces, Daniel Gorin and Juan Heguiabehere
 Maintainer:          dgorin@dc.uba.ar
+Build-Type:          Simple
 Build-Depends:       base >= 3, base < 4,
                      containers < 1,
                      array < 1,
@@ -12,7 +13,8 @@ Build-Depends:       base >= 3, base < 4,
                      filepath >= 1, filepath < 2,
                      directory >= 1, directory < 2,
                      QuickCheck >= 1, QuickCheck < 2,
-                     hylolib==1.1-devel-ghc608, stm
+                     hylolib==1.2,
+                     stm
 
 Executable:          hylores
 Main-is:             hylores.hs
