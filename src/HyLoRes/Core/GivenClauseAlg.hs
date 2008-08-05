@@ -40,7 +40,6 @@ import qualified HyLoRes.Formula as F
 import HyLoRes.Clause             ( size )
 import HyLoRes.Clause.FullClause  ( FullClause,
                                     clauseId, distFormula, occurringNoms,
---                                    doCase, defaultIs, AtFormulaCases(..),
                                     specialize )
 import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 
@@ -184,17 +183,6 @@ safeToApplyParUnit main side = case specialize main_f of
                                                         (i /= i')        || -- (b)
                                                         main_eq > side_f
                                    _             -> True
-{- 
-                               F.doCase main_f (defaultIs (const True)) {
-                                   atNom = \main_eq -> let
-                                              i  = symbol . label $ main_f
-                                              i' = symbol . label $ side_f
-                                            in
-                                              size main > 1 || -- (a)
-                                              (i /= i')     || -- (b)
-                                              main_eq > side_f
-                               }
--}
                                  -- when the main premise is a unit equality
                                  -- such that it could be also used to
                                  -- rewrite the side clause, we must
@@ -282,60 +270,6 @@ mkRuleMatcher modal hybr = \given ->
                                         givenClauseSubsumption = Semantic}]
         --
         AtNegTop{}  -> error "Given clause contains a false formula!"
-
-{-
-    doCase given Cases{
-        atNom     = cond (\c -> size c == 1) -- is it a unit equality clause?
-                     parUnitS $
-                     inOrder [ parUnitM,
-                              (parNeqRule     `withGivenAsSide`),
-                              (parEqRule      `withGivenAsMain`),
-                              (parEqRule      `withGivenAsSide`),
-                              (parPropRule    `withGivenAsSide`),
-                              (parNegPropRule `withGivenAsSide`),
-                              (parBoxRule     `withGivenAsSide`)`onlyIf` modal,
-                              (parRelRule     `withGivenAsSide`)`onlyIf` modal],
-        --
-        atNegNom  = inOrder [ parUnitM,
-                              (parNeqRule `withGivenAsMain`)],
-        --
-        atProp    = inOrder [ parUnitM,
-                             (resPropRule `withGivenAsSide`),
-                             (parPropRule `withGivenAsMain`) `onlyIf` hybr],
-        --
-        atNegProp = inOrder [ parUnitM,
-                             (resPropRule    `withGivenAsMain`),
-                             (parNegPropRule `withGivenAsMain`) `onlyIf` hybr],
-        --
-        atDiamNom = inOrder [ parUnitM,
-                             (boxRule    `withGivenAsSide`),
-                             (boxXRule   `withGivenAsSide`), -- onlyIf hasPast
-                             (parRelRule `withGivenAsMain`) `onlyIf` hybr],
-        --
-        atDiamF   = inOrder [ parUnitM,
-                             (resBoxRule `withGivenAsSide`),
-                             (diaRule    `withNoSidePremise`)],
-        --
-        atBoxF    = inOrder [ parUnitM,
-                             (boxRule    `withGivenAsMain`),
-                             (boxXRule   `withGivenAsMain`), -- onlyIf hasPast
-                             (parBoxRule `withGivenAsMain`)],
-        --
-        atConj    = inOrder [ parUnitM,
-                              (conjRule `withNoSidePremise`)],
-        --
-        atDisj    = inOrder [ parUnitM,
-                              (disjRule `withNoSidePremise`)],
-        --
-        atDownF   = inOrder [ parUnitM,
-                              (downRule `withNoSidePremise`)],
-        --
-        atTop     = \_ -> return [return R{emptyClauseWasDerived  = False,
-                                           givenClauseSubsumption = Semantic}],
-        --
-        atNegTop = error "Given clause contains a false formula!"
-    }
--}
 
 
 disableSubsumedPremise :: Subsumption -> FullClause (At Nom f) -> Worker t ()

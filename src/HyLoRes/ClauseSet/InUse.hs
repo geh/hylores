@@ -83,7 +83,6 @@ import HyLoRes.Util.Classify ( classifyBy )
 import HyLoRes.Clause            ( size )
 import HyLoRes.Clause.FullClause ( FullClause, clauseId, distFormula,
                                    opaqueClause,
---                                   doCase, defaultIs, AtFormulaCases(..),
                                    specialize )
 import qualified HyLoRes.Clause.FullClause as FC
 
@@ -144,21 +143,6 @@ add cl iu =
                      else iu{atDiaNomIdx    = addI c (atDiaNomIdx    iu)}
       AtBoxF    c -> iu{atBoxFIdx      = addI c (atBoxFIdx      iu)}
       _           -> error $ "InUse.add: can't store " ++ show cl
-{-
-  doCase cl (defaultIs (\c -> error $ "InUse.add: can't store " ++ show c)){
-              atNom     = \c -> if size c == 1
-                           then iu{unitEqIdx     = addI c (unitEqIdx      iu)}
-                           else iu{nonUnitEqIdx  = addI c (nonUnitEqIdx   iu)},
-              atNegNom  = \c -> iu{atNegNomIdx    = addI c (atNegNomIdx    iu)},
-              atProp    = \c -> iu{atPropIdx      = addI c (atPropIdx      iu)},
-              atNegProp = \c -> iu{atNegPropIdx   = addI c (atNegPropIdx   iu)},
-              atDiamNom = \c -> if hasInv (relSym . subf $ distFormula c)
-                           then iu{atDiaNomIdx    = addI c (atDiaNomIdx    iu),
-                                   atDiaNomRevIdx = addI c (atDiaNomRevIdx iu)}
-                           else iu{atDiaNomIdx    = addI c (atDiaNomIdx    iu)},
-              atBoxF    = \c -> iu{atBoxFIdx      = addI c (atBoxFIdx      iu)}
-               }
--}
 
 removeI :: Ord k => FullClause f ->  InUseIdx f k -> InUseIdx f k
 removeI cl idx = idx{asMap = removeFromMap (nomPicker idx cl)
@@ -184,22 +168,6 @@ remove cl iu =
         AtBoxF c    -> iu{atBoxFIdx      = removeI c (atBoxFIdx      iu)}
         _           -> iu
 
-{-
-    doCase cl (defaultIs (\_ -> iu)){
-           atNom     = \c -> if size c == 1
-                       then  iu{unitEqIdx     = removeI c (unitEqIdx      iu)}
-                       else  iu{nonUnitEqIdx  = removeI c (nonUnitEqIdx   iu)},
-           atNegNom  = \c -> iu{atNegNomIdx    = removeI c (atNegNomIdx    iu)},
-           atProp    = \c -> iu{atPropIdx      = removeI c (atPropIdx      iu)},
-           atNegProp = \c -> iu{atNegPropIdx   = removeI c (atNegPropIdx   iu)},
-           atDiamNom = \c -> if hasInv (relSym . subf $ distFormula c)
-                        then iu{atDiaNomIdx    = removeI c (atDiaNomIdx    iu),
-                                atDiaNomRevIdx = removeI c (atDiaNomRevIdx iu)}
-                        else iu{atDiaNomIdx    = removeI c (atDiaNomIdx    iu)},
-           atBoxF    = \c -> iu{atBoxFIdx      = removeI c (atBoxFIdx      iu)}
-           }
--}
---    where errMsg c = error $ "InUse.remove: Can't remove " ++ show c
 
 allClauses :: InUseClauseSet -> [FullClause (At Nom Opaque)]
 allClauses iu =  concat [allClausesOpaquedIdx . atPropIdx    $ iu,
@@ -274,15 +242,6 @@ instance Arbitrary InUseClauseSet where
                                AtBoxF{}    -> True
                                AtDownF{}   -> False
                                _           -> False
-{- doCase c (defaultIs (const False)) {
-                               atNom     = const True,
-                               atNegNom  = const True,
-                               atProp    = const True,
-                               atNegProp = const True,
-                               atDiamNom = const True,
-                               atBoxF    = const True
-                           }
--}
 
     coarbitrary = coarbitrary . allClauses
 

@@ -34,7 +34,6 @@ module HyLoRes.Clause.FullClause(FullClause, ClauseId, IFormula,
                                  splitAtDist,
                                  showPretty,
                                  --
---                                 doCase, defaultIs, AtFormulaCases(..),
                                  specialize,
                                  --
                                  randomList,
@@ -231,28 +230,6 @@ selectedFormula cl = do guard (wasSelected cl); return (nf . distFormula $ cl)
 
 opaqueClause :: FullClause (At Nom f) -> FullClause (At Nom Opaque)
 opaqueClause cl = cl{distFormula = onSubf opaque (distFormula cl)}
-
-{-
-doCase :: FullClause (At Nom f) -> AtFormulaCases FullClause r -> r
-doCase cl cases = F.doCase (distFormula cl) Cases {
-                    atTop     = \f -> atTop     cases cl{distFormula = f},
-                    atProp    = \f -> atProp    cases cl{distFormula = f},
-                    atNom     = \f -> atNom     cases cl{distFormula = f},
-                    --
-                    atNegTop  = \f -> atNegTop  cases cl{distFormula = f},
-                    atNegProp = \f -> atNegProp cases cl{distFormula = f},
-                    atNegNom  = \f -> atNegNom  cases cl{distFormula = f},
-                    --
-                    atConj    = \f -> atConj    cases cl{distFormula = f},
-                    atDisj    = \f -> atDisj    cases cl{distFormula = f},
-                    --
-                    atDiamNom = \f -> atDiamNom cases cl{distFormula = f},
-                    atDiamF   = \f -> atDiamF   cases cl{distFormula = f},
-                    atBoxF    = \f -> atBoxF    cases cl{distFormula = f},
-                    --
-                    atDownF   = \f -> atDownF   cases cl{distFormula = f}
-                    }
--}
 
 splitAtDist :: FullClause t -> (Formula t, BasicClause)
 splitAtDist cl = (distFormula cl, restOfClause cl)

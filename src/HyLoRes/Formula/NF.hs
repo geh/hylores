@@ -18,7 +18,6 @@ import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 import HyLoRes.Formula ( Formula, At, Nom, Neg, Opaque,
                          NomSym, PropSym, RelSym, VarSym,
                          onSubf, opaque, at, nom , neg, flatten,
---                         doCase, defaultIs, AtFormulaCases(..),
                          specialize )
 
 newtype AtFormulaNF = NF{fromNF :: Formula (At Nom Opaque)} deriving (Eq, Ord)
@@ -41,12 +40,7 @@ nf at_f = case specialize at_f of
               AtBoxF f    -> (NF . mkAtOpaque) f
               --
               AtDownF f   -> (NF . mkAtOpaque) f
-{-
-doCase at_f (defaultIs (NF . mkAtOpaque)){
-                          atNom    = NF . mkAtOpaque . normalizeEq,
-                          atNegNom = NF . mkAtOpaque . normalizeNeq
-                      }
--}
+
 mkAtOpaque :: Formula (At Nom f) -> Formula (At Nom Opaque)
 mkAtOpaque = onSubf opaque
 
@@ -89,22 +83,12 @@ prop_orient_eq :: NomSym -> NomSym -> Bool
 prop_orient_eq i j = case specialize f of
                          AtNom f' -> (uncurry (>=) . flatten) f'
                          _        -> undefined
-{-
-doCase f (defaultIs undefined){
-                                   atNom = uncurry (>=) . flatten
-                               }
--}
                     where f = fromNF . nf $ at i (nom j)
 
 prop_orient_neq :: NomSym -> NomSym -> Bool
 prop_orient_neq i j = case specialize f of
                           AtNegNom f' -> (uncurry (>=) . flatten) f'
                           _           -> undefined
-{-
-doCase f (defaultIs undefined){
-                                   atNegNom = uncurry (>=) . flatten
-                               }
--}
                       where f = fromNF . nf $ at i (neg $ nom j)
 
 unit_tests :: UnitTest

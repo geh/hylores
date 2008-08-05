@@ -45,7 +45,6 @@ import Data.Maybe( listToMaybe )
 import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 
 import HyLoRes.Formula( level, symbol, label, subf,
---                        doCase, defaultIs, AtFormulaCases(..),
                         specialize )
 
 import HyLoRes.Formula.NF ( AtFormulaNF, fromNF )
@@ -66,17 +65,6 @@ isSelectable f = case (specialize . fromNF) f of
                      AtBoxF{}    -> True
                      AtDownF{}   -> True
                      _           -> False
-{-
-doCase (fromNF f) (defaultIs (const False)){
-                                   atNegNom  = const True,
-                                   atNegProp = const True,
-                                   atConj    = const True,
-                                   atDisj    = const True,
-                                   atDiamF   = const True,
-                                   atBoxF    = const True,
-                                   atDownF   = const True}
--}
-
 
 nil :: SelFunc
 nil = const Nothing
@@ -147,14 +135,8 @@ buildUsing :: ([AtFormulaNF -> Bool] -> SelFunc) -> SelFuncString -> SelFunc
 buildUsing mkFun = mkFun . map (\f -> f . fromNF) . map c2f
     where c2f 'n' f = case specialize f of
                           { AtNegNom{} -> True; AtNegProp{} -> True; _ -> False }
-          {- doCase f (defaultIs (const False)){atNegNom  = const True,
-                                                         atNegProp = const True} -}
           c2f 'a' f = case specialize f of { AtConj{} -> True; _ -> False }
-          {- doCase f (defaultIs (const False)){atConj    = const True} -}
           c2f 'o' f = case specialize f of { AtDisj{} -> True; _ -> False }
-          {- doCase f (defaultIs (const False)){atDisj    = const True} -}
           c2f 'd' f = case specialize f of { AtDiamF{} -> True; _ -> False }
-          {- doCase f (defaultIs (const False)){atDiamF   = const True} -}
           c2f 'b' f = case specialize f of { AtBoxF{} -> True; _ -> False }
-          {- doCase f (defaultIs (const False)){atBoxF    = const True} -}
           c2f _   _ = error "Error in string specifying selection function.\n"
