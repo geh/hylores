@@ -20,7 +20,6 @@ import Data.Maybe    ( fromJust )
 
 import HyLo.Model          ( (|/=) )
 import HyLo.Model.Herbrand ( inducedModel, expand, removeWorld )
-import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 import qualified HyLo.Model          as M
 import qualified HyLo.Model.Herbrand as H
 
@@ -40,6 +39,7 @@ import HyLoRes.Formula ( At, Nom, Prop, Diam, Opaque,
                          unHLR, isInputNom, inputNom, nomId, at, nom,
                          symbol, label, relSym, subf, flatten, spyU )
 import HyLoRes.Formula.NF ( fromNF )
+import HyLo.Formula.NNF ( Spec(..) )
 import qualified HyLo.Formula.NNF as NNF
 
 import HyLoRes.Formula.Transformations ( fromHyLoResNom, fromHyLoResProp,
