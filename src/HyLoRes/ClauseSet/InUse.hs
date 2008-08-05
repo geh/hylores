@@ -53,8 +53,6 @@ module HyLoRes.ClauseSet.InUse(
 
 where
 
-import Debug.Trace
-
 import Test.QuickCheck          ( Arbitrary(..), sized, resize )
 import HyLo.Test                ( UnitTest, runTest )
 import Control.Monad            ( replicateM )
@@ -246,7 +244,7 @@ instance Arbitrary InUseClauseSet where
     coarbitrary = coarbitrary . allClauses
 
 fromClauseList :: [FullClause (At Nom Opaque)] -> InUseClauseSet
-fromClauseList = foldl' (\iu c -> trace ("agregando " ++ (show $ clauseId c)) $ flip add iu c) newSet
+fromClauseList = foldl' (flip add) newSet
 
 instance Eq InUseClauseSet where
     iu == iu' = map sort (toList iu) == map sort (toList iu')
@@ -313,7 +311,7 @@ prop_relsAndInvs iu = all (match atDiaNomRevIdx) (cls atDiaNomIdx) &&
 
 unit_tests :: UnitTest
 unit_tests = [
-    --("read/show - InUseClauseSet",  runTest prop_readShow),
+    ("read/show - InUseClauseSet",  runTest prop_readShow),
     ("unit eqs where they belong",  runTest prop_unitEqs),
     ("atDiaNomRevIdx has inverses", runTest prop_relsAndInvs)
   ]
