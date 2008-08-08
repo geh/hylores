@@ -26,8 +26,9 @@ import Control.Monad.State
 import Control.Monad.Reader
 
 import HyLoRes.Clause.BasicClause ( BasicClause )
-import HyLoRes.Clause.FullClause ( FullClause ,doCase , defaultIs, AtFormulaCases(..))
+import HyLoRes.Clause.FullClause  ( FullClause, specialize )
 import HyLoRes.Clause             ( size)
+import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 
 import HyLoRes.ClauseSet.InUse (InUseClauseSet, allClauses)
 import HyLoRes.Formula           ( At, Nom, Opaque )
@@ -100,19 +101,16 @@ sendToMain result = do chans <- channels
                        liftIO $ writeChan (toMain chans) result
 
 isEq :: FullClause (At Nom Opaque) -> Bool
-isEq cl =
-   doCase cl (defaultIs (const False)){
-          atNom     = \c -> size c == 1
-          }
+isEq cl = case specialize cl of
+              AtNom c -> size c == 1
+              _       -> False
 
 isRelDiam :: FullClause (At Nom Opaque) -> Bool
-isRelDiam cl =
-   doCase cl (defaultIs (const False)){
-              atDiamNom = \_ -> True
-          }
+isRelDiam cl = case specialize cl of
+                 AtDiamNom{} -> True
+                 _           -> False
 
-subsumptionCheck :: FullClause (At Nom Opaque)
-         -> Worker (Bool)
+subsumptionCheck :: FullClause (At Nom Opaque) -> Worker (Bool)
 subsumptionCheck fcl =  -- Check if already in Clauses since a worker
                         -- may receive the same clause twice 
                         do already <- fromClauseSet CS.containsClause
@@ -120,11 +118,11 @@ subsumptionCheck fcl =  -- Check if already in Clauses since a worker
                            if exists
                             then return False
                             else do tr <- trie
-			            liftIO $ atomically (do subsumes fcl tr)
+                                    liftIO $ atomically (do subsumes fcl tr)
 
 subsumes :: FullClause (At Nom Opaque) -> TVar STMSubsumptionTrie->  STM (Bool)
 subsumes cl tr = -- If the clause is Eq or a Rel Diam add it to trie 
-		 -- and always return true since those clauses are sent to
+                 -- and always return true since those clauses are sent to
                  -- more than one Worker and all of them should process it 
                  do if isEq cl || isRelDiam cl
                      then do ST.add cl tr
@@ -140,10 +138,10 @@ runWorker :: Worker a
           -> WorkerId
           -> Params
           -> StatsValues
-	  -> TVar STMSubsumptionTrie
+          -> TVar STMSubsumptionTrie
           -> IO a
 runWorker w wc wId p s st = (`evalStateT` st)
-			    . (`evalStateT` initialState)
+                            . (`evalStateT` initialState)
                             . (`runStatisticsT` s)
                             . (`runLoggerT` (logPref, loggerCfg p))
                             . (`runReaderT` wId)
@@ -207,12 +205,12 @@ getDirective = do ok_to_block   <- fromClauseSet CS.nothingInClauses
                             logSubsumptions subsumed
                             clauses_is_empty <- fromClauseSet CS.nothingInClauses
 
-			    -- we reset the saved clauses size, taking into
+                            -- we reset the saved clauses size, taking into
                             -- into account the number of new clauses. this
                             -- value is later used during postprocessing to
                             -- infer the number of clauses actually processed
                             resetSavedClausesSize (length new_clauses)
-			    if clauses_is_empty && null survived
+                            if clauses_is_empty && null survived
                                then return $ AllSubsumed
                                else return $ Continue survived
 
