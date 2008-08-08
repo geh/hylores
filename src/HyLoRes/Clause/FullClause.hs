@@ -60,7 +60,6 @@ import HyLoRes.Util ( compareUsing, showListWith )
 import HyLoRes.Formula ( Formula, At, Nom, Box, Opaque,
                          NomSym, PropSym, RelSym, VarSym,
                          onSubf, opaque,
---                         AtFormulaCases(..), defaultIs,
                          specialize )
 import qualified HyLoRes.Formula as F
 
