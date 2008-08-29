@@ -26,7 +26,7 @@ import Control.Monad.State
 import Control.Monad.Reader
 
 import HyLoRes.Clause.BasicClause ( BasicClause )
-import HyLoRes.Clause.FullClause  ( FullClause, specialize )
+import HyLoRes.Clause.FullClause  ( FullClause, specialize, clauseId, ClauseId )
 import HyLoRes.Clause             ( size)
 import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 
@@ -73,11 +73,13 @@ newtype Worker a = WR {unWR :: ReaderT Params      (
 
 data WorkerState = S{cycle       :: CycleCount,
                      clauseSet   :: ClauseSet,
-                     clausesSize :: Int} -- Used to calculate the number of
+                     clausesSize :: Int, -- Used to calculate the number of
                                          -- clauses removed from
                                          -- from Clauses on each cycle (because
                                          -- of ParUnit, this can be arbitrarly
                                          -- large)
+		     clsIds      :: [ClauseId] } -- Used to store clauses Ids received
+					    -- from dispatcher to avoid duplicates
 readFromDispatcher :: Bool -> Worker MsgDispatcherToWorker
 readFromDispatcher ok_to_block =
     do chans     <- channels
@@ -113,12 +115,14 @@ isRelDiam cl = case specialize cl of
 subsumptionCheck :: FullClause (At Nom Opaque) -> Worker (Bool)
 subsumptionCheck fcl =  -- Check if already in Clauses since a worker
                         -- may receive the same clause twice 
-                        do already <- fromClauseSet CS.containsClause
-                           let exists = already fcl
+                        do ids <-clausesIds                           
+			   let exists = elem (clauseId fcl) ids
                            if exists
                             then return False
                             else do tr <- trie
-                                    liftIO $ atomically (do subsumes fcl tr)
+                                    subsumed <- liftIO $ atomically (do subsumes fcl tr)
+				    addClauseId $ clauseId fcl
+				    return subsumed
 
 subsumes :: FullClause (At Nom Opaque) -> TVar STMSubsumptionTrie->  STM (Bool)
 subsumes cl tr = -- If the clause is Eq or a Rel Diam add it to trie 
@@ -150,7 +154,8 @@ runWorker w wc wId p s st = (`evalStateT` st)
                             . unWR $ w
     where initialState = S{cycle       = 0,
                            clauseSet   = CS.empty (clausesOrd p),
-                           clausesSize = 0}
+                           clausesSize = 0,
+			   clsIds      = []}
           logPref        = concat ["[", show wId, "]: "]
 
 
@@ -184,6 +189,13 @@ savedClausesSize = WR (lift . lift . lift . lift . lift $ gets clausesSize)
 resetSavedClausesSize :: Int -> Worker ()
 resetSavedClausesSize n = WR (lift . lift . lift . lift . lift $ m)
     where m = modify $ \s -> s{clausesSize = n + CS.clausesSize (clauseSet s)}
+
+clausesIds :: Worker ([ClauseId])
+clausesIds = WR (lift . lift . lift . lift . lift  $ gets clsIds )
+
+addClauseId :: ClauseId -> Worker ()
+addClauseId clId = WR (lift . lift . lift . lift . lift $ m)
+    where m = modify $ \s -> s{clsIds = clId : (clsIds s)}
 
 params :: Worker Params
 params = WR ask
