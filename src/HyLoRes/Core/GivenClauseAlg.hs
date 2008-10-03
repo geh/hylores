@@ -222,7 +222,7 @@ mkRuleMatcher :: Bool -> Bool -> RuleMatcher t (At Nom f)
 mkRuleMatcher modal hybr = \given ->
     case specialize given of
         AtNom c -> (if size c == 1
-                   then parUnitS
+                   then inOrder [ parUnitM, parUnitS]
                    else inOrder [ parUnitM,
                                  (parNeqRule     `withGivenAsSide`),
                                  (parEqRule      `withGivenAsMain`),

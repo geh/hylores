@@ -25,6 +25,8 @@ import Control.Concurrent.Chan
 import Control.Monad.State
 import Control.Monad.Reader
 
+import qualified Data.Set as Set
+
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause  ( FullClause, specialize, clauseId, ClauseId )
 import HyLoRes.Clause             ( size)
@@ -78,7 +80,7 @@ data WorkerState = S{cycle       :: CycleCount,
                                          -- from Clauses on each cycle (because
                                          -- of ParUnit, this can be arbitrarly
                                          -- large)
-		     clsIds      :: [ClauseId] } -- Used to store clauses Ids received
+		     clsIds      :: Set.Set ClauseId } -- Used to store clauses Ids received
 					    -- from dispatcher to avoid duplicates
 readFromDispatcher :: Bool -> Worker MsgDispatcherToWorker
 readFromDispatcher ok_to_block =
@@ -116,7 +118,7 @@ subsumptionCheck :: FullClause (At Nom Opaque) -> Worker (Bool)
 subsumptionCheck fcl =  -- Check if already in Clauses since a worker
                         -- may receive the same clause twice 
                         do ids <-clausesIds                           
-			   let exists = elem (clauseId fcl) ids
+			   let exists = Set.member (clauseId fcl) ids
                            if exists
                             then return False
                             else do tr <- trie
@@ -155,7 +157,7 @@ runWorker w wc wId p s st = (`evalStateT` st)
     where initialState = S{cycle       = 0,
                            clauseSet   = CS.empty (clausesOrd p),
                            clausesSize = 0,
-			   clsIds      = []}
+			   clsIds      = Set.empty}
           logPref        = concat ["[", show wId, "]: "]
 
 
@@ -190,12 +192,12 @@ resetSavedClausesSize :: Int -> Worker ()
 resetSavedClausesSize n = WR (lift . lift . lift . lift . lift $ m)
     where m = modify $ \s -> s{clausesSize = n + CS.clausesSize (clauseSet s)}
 
-clausesIds :: Worker ([ClauseId])
+clausesIds :: Worker (Set.Set ClauseId)
 clausesIds = WR (lift . lift . lift . lift . lift  $ gets clsIds )
 
 addClauseId :: ClauseId -> Worker ()
 addClauseId clId = WR (lift . lift . lift . lift . lift $ m)
-    where m = modify $ \s -> s{clsIds = clId : (clsIds s)}
+    where m = modify $ \s -> s{clsIds = Set.insert clId (clsIds s)}
 
 params :: Worker Params
 params = WR ask
