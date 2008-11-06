@@ -57,7 +57,7 @@ import Test.QuickCheck          ( Arbitrary(..), sized, resize )
 import HyLo.Test                ( UnitTest, runTest )
 import Control.Monad            ( replicateM )
 
-import Data.Maybe ( fromMaybe         )
+import Data.Maybe ( fromMaybe )
 import Data.List  ( sort, nub, foldl' )
 
 import Data.Map ( Map )
@@ -184,8 +184,7 @@ allClausesIdx =  concat . concatMap Map.elems . Map.elems . asMap
 
 
 clausesByNom :: NomSym -> InUseIdx f k -> [FullClause f]
-clausesByNom nom idx = do m <- Map.lookup nom (asMap idx)
-                          concat . Map.elems $ m
+clausesByNom nom = maybe [] (concat . Map.elems) . Map.lookup nom . asMap
 
 clauses :: Ord k => NomSym -> k -> InUseIdx f k -> [FullClause f]
 clauses nom k index = fromMaybe [] $ do m <- Map.lookup nom (asMap index)
