@@ -66,19 +66,21 @@ instance Monad (Worker t) where
     m >> m'  = m >>= \_ -> m'
 
 {-# INLINE bind #-}
-bind :: Worker t a -> (a -> Worker t b) -> Worker_ t b
+bind :: forall a b t . Worker t a -> (a -> Worker t b) -> Worker_ t b
 bind (Wrap worker) f = \w ->
     case w of
       Serial -> case worker Serial of
-                  I1 m -> I1 $ do a <- m
-                                  case f a of
-                                    Wrap worker' -> case worker' Serial of
-                                                      I1 m' -> m'
+                  I1 m -> I1 (do a <- m
+                                 case f a of
+                                   Wrap worker' -> case worker' Serial of
+                                                     I1 m' -> m'
+                             :: Serial.Worker b)
       SMP    -> case worker SMP of
-                  I2 m -> I2 $ do a <- m
-                                  case f a of
-                                    Wrap worker' -> case worker' SMP of
-                                                      I2 m' -> m'
+                  I2 m -> I2 (do a <- m
+                                 case f a of
+                                   Wrap worker' -> case worker' SMP of
+                                                     I2 m' -> m'
+                             :: SMP.Worker b)
 
 {-# INLINE pick #-}
 pick :: Serial.Worker a -> SMP.Worker a -> Worker_ t a
