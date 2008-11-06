@@ -1,4 +1,3 @@
-{-# OPTIONS_GHC -fglasgow-exts #-}
 module HyLoRes.Formula.NF( AtFormulaNF, fromNF, nf,
                            --
                            unit_tests )

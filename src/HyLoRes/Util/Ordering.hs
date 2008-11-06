@@ -1,4 +1,3 @@
-{-# OPTIONS_GHC -fglasgow-exts #-}
 module HyLoRes.Util.Ordering(flipOrd,
                              --
                              metap_trichotomy_gt,    metap_trichotomy,

@@ -1,4 +1,3 @@
-{-# OPTIONS_GHC -fglasgow-exts #-}
 module HyLoRes.Util.Timeout    ( withNoTimeout, notifyOnTimeout,
                                  TimeoutSignal,
                                  isTimeout, isNotTimeout ) where

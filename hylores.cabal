@@ -18,5 +18,15 @@ Build-Depends:       base >= 3, base < 4,
 
 Executable:          hylores
 Main-is:             hylores.hs
+Extensions:          GADTs
+                     EmptyDataDecls
+                     ScopedTypeVariables
+                     GeneralizedNewtypeDeriving
+                     Rank2Types
+                     MultiParamTypeClasses
+                     FunctionalDependencies
+                     FlexibleInstances
+                     UndecidableInstances
+                     OverlappingInstances
 hs-source-dirs:      src
 ghc-options:         -O2 -Wall -threaded

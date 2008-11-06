@@ -1,4 +1,3 @@
-{-# OPTIONS_GHC -fglasgow-exts #-}
 module HyLoRes.Core.Worker.Serial (
     Worker, runWorker,
 

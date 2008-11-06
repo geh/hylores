@@ -1,5 +1,4 @@
-{-# OPTIONS_GHC -fglasgow-exts
-                -fno-warn-incomplete-patterns #-}
+{-# OPTIONS_GHC -fno-warn-incomplete-patterns #-}
 ----------------------------------------------------
 --                                                --
 -- HyLoRes.Core.Rule.Base:                        --

@@ -1,6 +1,3 @@
-{-# OPTIONS_GHC -fglasgow-exts
-                -fallow-undecidable-instances
-                -fallow-overlapping-instances #-}
 module HyLoRes.Logger (
     MonadLogger(..), LoggerT, runLoggerT, LoggerCfg(..),
 
