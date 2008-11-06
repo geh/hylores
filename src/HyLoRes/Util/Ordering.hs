@@ -1,6 +1,5 @@
 {-# OPTIONS_GHC -fglasgow-exts #-}
-module HyLoRes.Util.Ordering(TermOrdering, TermOrdering_Gt,
-                             flipOrd,
+module HyLoRes.Util.Ordering(flipOrd,
                              --
                              metap_trichotomy_gt,    metap_trichotomy,
                              metap_irreflexive_gt,   metap_irreflexive,
@@ -19,9 +18,6 @@ import Data.List(nub)
 import Control.Monad(liftM, liftM2, liftM3, liftM4, liftM5)
 
 import HyLoRes.Util.Term(TermStruct, Term(..), asTerm, subT)
-
-type TermOrdering    = (Ord sym, TermStruct t sym) => t -> t -> Ordering
-type TermOrdering_Gt = (Ord sym, TermStruct t sym) => t -> t -> Bool
 
 flipOrd :: Ordering -> Ordering
 flipOrd EQ = EQ

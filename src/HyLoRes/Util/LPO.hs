@@ -37,7 +37,7 @@ import HyLo.Test       ( UnitTest, runTest )
 
 import Prelude hiding ( lex )
 
-import HyLoRes.Util.Term     ( asTerm, sym, subT )
+import HyLoRes.Util.Term     ( TermStruct, asTerm, sym, subT )
 import HyLoRes.Util.Ordering
 
 
@@ -51,7 +51,7 @@ import HyLoRes.Util.Ordering
 -- simple (and extremely inefficient) reference implementation. This
 -- roughly lpo_2 from [1]
 ------------------------------------------------------------------
-lpo_gt_ref :: TermOrdering_Gt
+lpo_gt_ref :: (Ord sym, TermStruct t sym) => t -> t -> Bool
 lpo_gt_ref t1 t2 = asTerm t1 `lpo` asTerm t2
     where lpo s t
             | (sym s) > (sym t)  && all (s `lpo`) ts              = True
@@ -75,7 +75,7 @@ lpo_gt_ref t1 t2 = asTerm t1 `lpo` asTerm t2
 -- (in fact, it is exactly the transformed version of lpo3 that is used
 -- in [1] in the presentation of lpo4) and, thus, exponential.
 ------------------------------------------------------------------
-lpo_gt_d :: TermOrdering_Gt
+lpo_gt_d :: (Ord sym, TermStruct t sym) => t -> t -> Bool
 lpo_gt_d t1 t2 = asTerm t1 `lpo` asTerm t2
     where lpo s t
             | sym s >  sym t = all (s `lpo`) ts       || any (not . (t `lpo`)) ss
@@ -96,7 +96,7 @@ lpo_gt_d t1 t2 = asTerm t1 `lpo` asTerm t2
 -- by !(t > s). It might be better to reverse it, whenever testing
 -- for equality becomes O(1)
 ------------------------------------------------------------------
-lpo_gt_4 :: TermOrdering_Gt
+lpo_gt_4 :: (Ord sym, TermStruct t sym) => t -> t -> Bool
 lpo_gt_4 t1 t2 = asTerm t1 `lpo` asTerm t2
     where lpo s t
             | sym s >  sym t = all (s `lpo`) ts
@@ -124,7 +124,7 @@ lpo_gt_4 t1 t2 = asTerm t1 `lpo` asTerm t2
 -- by !(t > s). It might be better to reverse it, whenever testing
 -- for equality becomes O(1)
 ------------------------------------------------------------------
-lpo_5 :: TermOrdering
+lpo_5 :: (Ord sym, TermStruct t sym) => t -> t -> Ordering
 lpo_5 t1 t2 = asTerm t1 `lpo` asTerm t2
     where lpo s t
             | sym s == sym t = cLMA s t (subT s) (subT t)
