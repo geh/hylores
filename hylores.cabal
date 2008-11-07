@@ -7,7 +7,32 @@ Author:              Carlos Areces, Daniel Gorin and Juan Heguiabehere
 Maintainer:          dgorin@dc.uba.ar
 Cabal-version:       >= 1.2
 
-Executable:          hylores
-Main-is:             hylores.hs
-hs-source-dirs:      src
-ghc-options:         -O2 -Wall -threaded
+Flag static
+  Description: Build a static binary
+  Default:     False
+
+Executable          hylores
+  Main-is:             hylores.hs
+  hs-source-dirs:      src
+  Build-Depends:       base >= 3, base < 4,
+                       containers < 1,
+                       array < 1,
+                       mtl >= 1, mtl < 2,
+                       filepath >= 1, filepath < 2,
+                       directory >= 1, directory < 2,
+                       QuickCheck >= 1, QuickCheck < 2,
+                       hylolib >= 1.1, stm
+  Extensions:          GADTs
+                       EmptyDataDecls
+                       ScopedTypeVariables
+                       GeneralizedNewtypeDeriving
+                       Rank2Types
+                       MultiParamTypeClasses
+                       FunctionalDependencies
+                       FlexibleInstances
+                       UndecidableInstances
+                       OverlappingInstances
+  ghc-options:         -O2 -Wall -threaded
+
+  if flag(static)
+    ghc-options: -static -optl-static
