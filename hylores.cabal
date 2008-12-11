@@ -34,6 +34,7 @@ Executable          hylores
                        UndecidableInstances
                        OverlappingInstances
   ghc-options:         -O2 -Wall -threaded
+  ghc-prof-options:    -auto-all
 
   if flag(static)
     ghc-options: -static -optl-static
