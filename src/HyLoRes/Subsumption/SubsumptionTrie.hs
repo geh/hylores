@@ -33,9 +33,9 @@ where
 
 import Control.Monad ( liftM, liftM2 )
 
-import Data.List ( sort, nub )
+import Data.List ( sort, nub, subsequences )
 
-import Test.QuickCheck ( Arbitrary(..), Property, classify )
+import Test.QuickCheck
 import HyLo.Test       ( UnitTest, runTest )
 
 import HyLoRes.Formula.Rep       ( IFormula )
@@ -46,14 +46,7 @@ data SubsumptionTrie = Nil
                             left  :: !SubsumptionTrie,
                             right :: !SubsumptionTrie,
                             next  :: !SubsumptionTrie}
-
-instance Show SubsumptionTrie where
-    showsPrec _ Nil = showChar 'o'
-    showsPrec _ st  = showParen True $ showChar 'N'     . showChar ' ' .
-                                       shows (val st)   . showChar ' ' .
-                                       shows (left  st) . showChar ' ' .
-                                       shows (right st) . showChar ' ' .
-                                       shows (next  st)
+                    deriving (Read, Show)
 
 empty :: SubsumptionTrie
 empty = Nil
@@ -112,8 +105,22 @@ nodeFor :: IFormula -> SubsumptionTrie -> SubsumptionTrie
 nodeFor _ Nil = Nil
 nodeFor x st  = case compare x (val st) of
                   EQ -> st
-                  LT -> left st
-                  GT -> right st
+                  LT -> nodeFor x (left st)
+                  GT -> nodeFor x (right st)
+
+clauses :: SubsumptionTrie -> [[IFormula]]
+clauses Nil = [[]]
+clauses st = concat [map (val st :) (clauses $ next st),
+                     filter (not . null) . clauses $ left st,
+                     filter (not . null) . clauses $ right st]
+
+contains :: SubsumptionTrie -> [IFormula] -> Bool
+contains Nil xs     = null xs
+contains _   []     = False
+contains st  (x:xs) = case (nodeFor x st) of
+                        Nil -> False
+                        st' -> contains (next st') xs
+
 
 -----------------------------------
 -- QuickCheck stuff
@@ -122,33 +129,45 @@ nodeFor x st  = case compare x (val st) of
 newtype IFormulaList = IFL{unIFL :: [IFormula]} deriving(Read, Show)
 
 instance Arbitrary IFormulaList where
-    arbitrary   = liftM (IFL . nub . sort) nonEmptyList
+    arbitrary   = liftM (IFL . nub . sort) (short nonEmptyList)
         where nonEmptyList = liftM2 (:) arbitrary arbitrary
-    coarbitrary = undefined
+              short m      = sized $ \n -> resize (n `div` 2) m
+    coarbitrary (IFL ls) = coarbitrary ls
 
-prop_containedClausesAreSubsumed :: [IFormulaList] -> Bool
-prop_containedClausesAreSubsumed ifls = all (subsumesSL st) xs
-    where xs = map unIFL ifls
-          st = foldr addSortedList Nil xs
+instance Arbitrary SubsumptionTrie where
+    arbitrary = arbitrary >>= (return . foldr addSortedList Nil . map unIFL)
+    --
+    coarbitrary Nil            = variant 0
+    coarbitrary (Node v l r n) = variant 1
+                               . coarbitrary v
+                               . coarbitrary l
+                               . coarbitrary r
+                               . coarbitrary n
 
-prop_subsumesIffSubclause :: [IFormulaList] -> IFormulaList -> Property
-prop_subsumesIffSubclause ifls ifl = classify isSub "subsumed" $
-                                         isSub == (subsumesSL st (unIFL ifl))
-    where xs    = map unIFL ifls
-          st    = foldr addSortedList Nil xs
-          isSub = any (`isSubListOrd` ifl) ifls
+prop_nodeForWorks :: SubsumptionTrie -> IFormula -> Bool
+prop_nodeForWorks st i = case nodeFor i st of
+                            Nil -> isNil st || (not $ i `elem` initials)
+                            st' -> i `elem` initials && val st' == i
+    where initials = map head (clauses st)
 
-isSubListOrd :: IFormulaList -> IFormulaList -> Bool
-isSubListOrd (IFL [])      _           = True
-isSubListOrd (IFL _)      (IFL  [])    = False
-isSubListOrd (IFL (x:xs)) (IFL (y:ys)) =
-    case compare x y of
-      EQ -> isSubListOrd (IFL xs) (IFL ys)
-      LT -> False
-      GT -> isSubListOrd (IFL (x:xs)) (IFL ys)
+prop_containedClausesAreSubsumed :: SubsumptionTrie -> Bool
+prop_containedClausesAreSubsumed st = isNil st ||
+                                      all (subsumesSL st) (clauses st)
+
+prop_containedClausesAreContained :: SubsumptionTrie -> Bool
+prop_containedClausesAreContained st = all (contains st) (clauses st)
+
+prop_subsumesIffSubclause :: SubsumptionTrie -> IFormulaList -> Property
+prop_subsumesIffSubclause st ifl = classify isSubsumed "subsumed" $
+                                       isSubsumed == subsumesSL st cl
+    where cl = unIFL ifl
+          isSubsumed =  or $ map (contains st) (notNullSubseqs cl)
+          notNullSubseqs = filter (not . null) . subsequences
 
 unit_tests :: UnitTest
 unit_tests = [
-   ("contained clauses are subsumed", runTest prop_containedClausesAreSubsumed),
-   ("subsumes iff subclause",         runTest prop_subsumesIffSubclause)
+  ("nodeFor works",                  runTest prop_nodeForWorks),
+  ("contained clauses are subsumed", runTest prop_containedClausesAreSubsumed),
+  ("contained clauses are contained",runTest prop_containedClausesAreContained),
+  ("subsumes iff subclause",         runTest prop_subsumesIffSubclause)
   ]
