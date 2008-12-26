@@ -125,7 +125,7 @@ nodeFor x trieRef  = do st <- readTVar trieRef
                                    res <- readTVar (val st)
                                    case compare x res of
                                      EQ -> return trieRef
-                                     LT -> return $ left st
-                                     GT -> return $ right st
+                                     LT -> nodeFor x (left st)
+                                     GT -> nodeFor x (right st)
 
 

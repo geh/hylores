@@ -37,10 +37,10 @@ import HyLoRes.Formula           ( At, Nom, Opaque )
 import HyLoRes.ClauseSet ( ClauseSet )
 import qualified HyLoRes.ClauseSet as CS
 
-import HyLoRes.Subsumption.STMSubsumptionTrie ( STMSubsumptionTrie )
-import qualified HyLoRes.Subsumption.STMSubsumptionTrie as ST
+import HyLoRes.Subsumption.CASSubsumptionTrie ( CASSubsumptionTrie )
+import qualified HyLoRes.Subsumption.CASSubsumptionTrie as ST
 
-import Control.Concurrent.STM
+import Data.IORef
 
 import HyLoRes.Core.Worker.Base ( Result(..), CycleCount, Directive(..) )
 
@@ -67,7 +67,7 @@ newtype Worker a = WR {unWR :: ReaderT Params      (
                                LoggerT             (
                                StatisticsT         (
                                StateT WorkerState  (
-			       StateT (TVar STMSubsumptionTrie)
+			       StateT (IORef CASSubsumptionTrie)
                                IO)))))) a}
                          deriving (Functor, Monad, MonadIO,
                                    MonadStatistics, MonadLogger)
@@ -121,11 +121,11 @@ subsumptionCheck fcl =  -- Check if already in Clauses since a worker
                            if exists
                             then return False
                             else do tr <- trie
-                                    subsumed <- liftIO $ atomically (do subsumes fcl tr)
+                                    subsumed <- liftIO $ (do subsumes fcl tr)
 				    addClauseId $ clauseId fcl
 				    return subsumed
 
-subsumes :: FullClause (At Nom Opaque) -> TVar STMSubsumptionTrie->  STM (Bool)
+subsumes :: FullClause (At Nom Opaque) -> IORef CASSubsumptionTrie->  IO (Bool)
 subsumes cl tr = -- If the clause is Eq or a Rel Diam add it to trie 
                  -- and always return true since those clauses are sent to
                  -- more than one Worker and all of them should process it 
@@ -143,7 +143,7 @@ runWorker :: Worker a
           -> WorkerId
           -> Params
           -> StatsValues
-          -> TVar STMSubsumptionTrie
+          -> IORef CASSubsumptionTrie
           -> IO a
 runWorker w wc wId p s st = (`evalStateT` st)
                             . (`evalStateT` initialState)
@@ -177,7 +177,7 @@ fromClauseSet f = WR (lift . lift . lift . lift . lift $ gets (f . clauseSet))
 cycleCount :: Worker CycleCount
 cycleCount = WR  (lift . lift . lift . lift . lift  $ gets cycle)
 
-trie :: Worker (TVar STMSubsumptionTrie)
+trie :: Worker (IORef CASSubsumptionTrie)
 trie = WR  (lift . lift . lift .lift . lift . lift  $ get)
 
 incCycleCount :: Worker ()

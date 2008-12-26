@@ -29,9 +29,9 @@ import HyLoRes.Core.Worker.Base ( CycleCount, Directive )
 import qualified HyLoRes.Core.Worker.Serial as Serial
 import qualified HyLoRes.Core.SMP.Worker as SMP
 
-import HyLoRes.Subsumption.STMSubsumptionTrie ( STMSubsumptionTrie )
+import HyLoRes.Subsumption.CASSubsumptionTrie ( CASSubsumptionTrie )
 
-import Control.Concurrent.STM
+import Data.IORef
 
 import HyLoRes.Util.Timeout ( TimeoutSignal )
 
@@ -141,7 +141,7 @@ runSMP  :: Worker SMP a
         -> SMP.WorkerId
         -> Params
         -> StatsValues
-	-> TVar STMSubsumptionTrie
+	-> IORef CASSubsumptionTrie
         -> IO a
 runSMP (Wrap worker) = case worker SMP of
                          I2 m -> SMP.runWorker m

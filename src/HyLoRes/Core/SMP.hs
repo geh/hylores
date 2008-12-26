@@ -7,12 +7,13 @@ import Control.Concurrent
 import Control.Monad.State
 
 import Data.Array
+import Data.IORef
 import Data.Foldable ( foldMap )
 
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.SelFunction ( SelFunc, fromSelFuncString )
 
-import qualified HyLoRes.Subsumption.STMSubsumptionTrie as ST
+import qualified HyLoRes.Subsumption.CASSubsumptionTrie as ST
 
 import HyLo.Signature ( getSignature )
 
@@ -35,7 +36,6 @@ import HyLoRes.FrontEnd.CommandLine ( CmdLineParams(..), configureStats )
 
 import HyLoRes.Util.Timeout ( TimeoutSignal )
 
-import Control.Concurrent.STM
 
 
 runHyLoRes :: Int    -- number of workers
@@ -76,7 +76,7 @@ connectParts n alg sf input_clauses p build_stats timeout_signal =
        --
        d2w <- listArray (0, maxWId) `liftM` sequence [newChan | _ <- [1 .. n]]
        w2d <- newChan
-       trie <- newTVarIO ST.empty
+       trie <- newIORef ST.empty
        --
        wIds <- forM (indices d2w) $ \i -> do
           stats <- build_stats
