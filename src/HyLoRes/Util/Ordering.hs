@@ -1,5 +1,6 @@
 module HyLoRes.Util.Ordering(flipOrd,
                              --
+                             TestSym(..),
                              metap_trichotomy_gt,    metap_trichotomy,
                              metap_irreflexive_gt,   metap_irreflexive,
                              metap_antisymmetric_gt, metap_antisymmetric,
@@ -113,7 +114,7 @@ data TestTerm = F0 Int
               | F2 Int TestTerm TestTerm
               | F3 Int TestTerm TestTerm TestTerm
               | F4 Int TestTerm TestTerm TestTerm TestTerm
-              deriving(Eq, Show)
+              deriving(Eq, Show, Read)
 
 instance TermStruct TestTerm TestSym where
     asTerm (F0 i)         = Term (Sym $ 5 * i + 0) $ []

@@ -2,11 +2,13 @@ module HyLoRes.Util.Term
 
 where
 
-data Term sym = Term sym [Term sym]
+data Term sym = Term sym [Term sym] deriving (Read, Show)
 
+{-
 instance Show sym => Show (Term sym) where
     showsPrec _ (Term s []) = shows s
     showsPrec _ (Term s ts) = shows s . showString " " . showList ts
+-}
 
 instance Eq sym => Eq (Term sym) where
     (Term f ss) == (Term g ts) = (f, ss) == (g, ts)

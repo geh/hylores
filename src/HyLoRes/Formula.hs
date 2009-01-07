@@ -74,7 +74,7 @@ import Data.List  ( sort, foldl1' )
 import Data.Maybe ( mapMaybe )
 import qualified Data.Set as Set
 
-import HyLoRes.Util.LPO      ( lpo_5 )
+import HyLoRes.Util.KBO      ( kbo_fast, Weighted(..) )
 import HyLoRes.Util.Term     ( Term(..), TermStruct(..), sym, subT )
 import HyLoRes.Util.Ordering ( metap_trichotomy,
                                metap_irreflexive,
@@ -411,10 +411,12 @@ box r (F f) = F (NNF.Box r f)
 -- disjunctions and conjunctions are sorted to obtain a normal representation
 
 takeDisj :: [Formula f] -> Formula Disj
-takeDisj f = F . NNF.Disj . sort $ map unF f
+takeDisj f@(_:_:_) = F . NNF.Disj . sort $ map unF f
+takeDisj _         = error "takeDisj: not enough disjuncts"
 
 takeConj :: [Formula f] -> Formula Conj
-takeConj f = F . NNF.Conj . sort $ map unF f
+takeConj f@(_:_:_) = F . NNF.Conj . sort $ map unF f
+takeConj _         = error "takeConj: not enough conjuncts"
 
 
 -- =================== Terms (for orderings) =============== --
@@ -431,7 +433,7 @@ data Symbols = SymTop
              | SymRel  RelSym
              | SymBox
              | SymDia
-               deriving (Eq, Show)
+               deriving (Eq, Read, Show)
 
 instance TermStruct (Formula f) Symbols where
     asTerm (F f) = asTerm' f
@@ -464,17 +466,15 @@ asTerm' (NNF.Opaque f)  = asTerm' f
 -- ================== Admissible ordering ============
 
 instance Ord (Formula f) where
-    compare f1 f2 = case compareWeight (unNNF f1) (unNNF f2) of
-                      EQ  -> (asLPOTerm f1) `lpo_5` (asLPOTerm f2)
-                      neq -> neq
+    compare f1 f2 = kbo_fast (asKBOTerm f1) (asKBOTerm f2)
 
 compareF :: Formula f -> Formula g -> Ordering
 compareF f g = compare (opaque f) (opaque g)
 
 -- observe that when turning @_aF to a term structure,
 -- the nominal (or var) must be the second argument
-asLPOTerm :: Formula f -> Term Symbols
-asLPOTerm = flipAts . asTerm
+asKBOTerm :: Formula f -> Term Symbols
+asKBOTerm = flipAts . asTerm
 
 flipAts :: Term Symbols -> Term Symbols
 flipAts (Term SymAt [i@(Term SymNom{} []), f]) = Term SymAt [flipAts f, i]
@@ -482,58 +482,54 @@ flipAts (Term SymAt [x@(Term SymVar{} []), f]) = Term SymAt [flipAts f, x]
 flipAts t                                      = Term (sym t) $
                                                      map flipAts (subT t)
 
-compareWeight :: F.Formula nom prop rel var
-              -> F.Formula nom prop rel var
-              -> Ordering
-compareWeight f1 f2 = compareSumFrom 0 (listOfWeights f1) 0 (listOfWeights f2)
-    where compareSumFrom n  []    m  []    = compare n m
-          compareSumFrom n  []    m (y:ys)
-                               | n < m     =  LT
-                               | otherwise = compareSumFrom   n   [] (m+y) ys
-          compareSumFrom n (x:xs) m  []
-                               | n > m     = GT
-                               | otherwise = compareSumFrom (n+x) xs   m   []
-          compareSumFrom n (x:xs) m (y:ys) = compareSumFrom (n+x) xs (m+y) ys
-
-listOfWeights :: F.Formula nom prop rel var -> [Int]
-listOfWeights (F.Prop  _)        = [3]
-listOfWeights (F.Top)            = [1]
-listOfWeights (F.Nom   _)        = [1]
-listOfWeights (F.SVar  _)        = [1]
-listOfWeights (F.Neg (F.Prop _)) = [4]
-listOfWeights (F.Neg  _)         = [2]
-listOfWeights (f1 F.:&: f2)      = 1:concat [listOfWeights f1, listOfWeights f2]
-listOfWeights (f1 F.:|: f2)      = 1:concat [listOfWeights f1, listOfWeights f2]
-listOfWeights (F.At _ f)         = 2:listOfWeights f
-listOfWeights (F.Atv _ f)        = 2:listOfWeights f
-listOfWeights (F.Down _ f)       = 2:listOfWeights f
-listOfWeights (F.Box  _ f)       = 2:listOfWeights f
-listOfWeights (F.Diam _ f)       = 2:listOfWeights f
-listOfWeights _                  = error "listOfWeights: unexpected symbol"
-
 instance Ord Symbols where
-    -- This is the precedence used in LPO:
-    -- @ > - > ^ > v > down > [] > Pi > <> > Rj > Xk > T > Nl
     compare (SymConj n) (SymConj m) = compare n m
     compare (SymDisj n) (SymDisj m) = compare n m
     compare (SymProp p) (SymProp q) = compare p q
     compare (SymRel  r) (SymRel  s) = compare r s
     compare (SymVar  x) (SymVar  y) = compare x y
-    compare (SymNom  i)  (SymNom j) = compare i j
-    compare  s           t          = compare (toInt s) (toInt t)
-        where toInt :: Symbols -> Int
-              toInt SymAt     = 12
-              toInt SymNeg    = 11
-              toInt SymConj{} = 10
-              toInt SymDisj{} =  9
-              toInt SymDown   =  8
-              toInt SymBox    =  7
-              toInt SymProp{} =  6
-              toInt SymDia    =  5
-              toInt SymRel{}  =  4
-              toInt SymVar{}  =  3
-              toInt SymTop    =  2
-              toInt SymNom{}  =  1
+    compare (SymNom  i) (SymNom  j) = compare i j
+    compare  SymTop      SymAt      = LT
+    compare  SymTop      SymVar{}   = LT
+    compare  SymTop      SymDown    = LT
+    compare  SymAt       SymTop     = GT
+    compare  SymAt       SymVar{}   = LT
+    compare  SymAt       SymDown    = LT
+    compare  SymVar{}    SymTop     = GT
+    compare  SymVar{}    SymAt      = GT
+    compare  SymVar{}    SymDown    = LT
+    compare  SymDown     SymTop     = GT
+    compare  SymDown     SymAt      = GT
+    compare  SymDown     SymVar{}   = GT
+    compare  s           t          = compare (weight s) (weight t)
+
+instance Weighted Symbols where
+      -- all nominals weight the same, and less than the rest
+    weight SymNom{}  = 1
+      -- @ and top are unimportant, so they weight little
+    weight SymTop    = 2
+    weight SymAt     = 2
+      -- down and variables weight little, so we try to postpone loop
+      -- inducing formulas
+    weight SymVar{}  = 2
+    weight SymDown   = 2
+      -- relations weight little, so we favor (res) over (box)
+    weight SymRel{}  = 3
+
+    weight SymDia    = 4
+
+      -- boxes weight more than diamonds
+    weight SymBox    = 5
+
+      -- we favor @ip over @i<>j, etc
+    weight SymProp{} = 30
+
+    weight SymConj{} = 50
+    weight SymDisj{} = 60
+
+      -- neg's like in @i-p, weight a lot, so we can favour resolution
+      -- over other structural rules
+    weight SymNeg   = 200
 
 
 ---------------------------------------
@@ -574,6 +570,33 @@ instance Arbitrary NomSym where
     coarbitrary Neval    = variant 1 . coarbitrary ()
     coarbitrary (Ni i)   = variant 2 . coarbitrary i
     coarbitrary (Nc _ f) = variant 3 . coarbitrary (onSubf opaque f)
+
+instance Arbitrary Symbols where
+    arbitrary = oneof [return SymTop,
+                       SymNom  `fmap` arbitrary,
+                       SymProp `fmap` arbitrary,
+                       SymVar `fmap` arbitrary,
+                       return SymNeg,
+                       SymConj `fmap` arbitrary,
+                       SymDisj `fmap` arbitrary,
+                       return SymAt,
+                       return SymDown,
+                       SymRel  `fmap` arbitrary,
+                       return SymBox,
+                       return SymDia]
+    --
+    coarbitrary  SymTop     = variant 0
+    coarbitrary (SymNom  i) = variant 1 . coarbitrary i
+    coarbitrary (SymProp p) = variant 2 . coarbitrary p
+    coarbitrary (SymVar  x) = variant 3 . coarbitrary x
+    coarbitrary  SymNeg     = variant 4
+    coarbitrary (SymConj n) = variant 5 . coarbitrary n
+    coarbitrary (SymDisj n) = variant 6 . coarbitrary n
+    coarbitrary  SymAt      = variant 7
+    coarbitrary  SymDown    = variant 8
+    coarbitrary (SymRel  r) = variant 9 . coarbitrary r
+    coarbitrary  SymBox     = variant 10
+    coarbitrary  SymDia     = variant 11
 
 
 mkNomC :: Formula (At Nom f) -> Gen NomSym
@@ -617,6 +640,21 @@ prop_ord_isTotalOrder_RelSym = isTotalOrder
 
 prop_ord_transitive_RelSym :: RelSym -> RelSym -> RelSym -> Property
 prop_ord_transitive_RelSym = metap_transitive compare
+
+prop_ord_trichotomy_Symbols :: Symbols -> Symbols -> Bool
+prop_ord_trichotomy_Symbols = metap_trichotomy compare
+
+prop_ord_irreflexive_Symbols :: Symbols -> Bool
+prop_ord_irreflexive_Symbols = metap_irreflexive compare
+
+prop_ord_antisymmetric_Symbols :: Symbols -> Symbols -> Bool
+prop_ord_antisymmetric_Symbols = metap_antisymmetric compare
+
+prop_ord_transitive_Symbols :: Symbols -> Symbols -> Symbols -> Property
+prop_ord_transitive_Symbols = metap_transitive compare
+
+prop_ord_eq_iff_equals_Symbols :: Symbols -> Symbols -> Bool
+prop_ord_eq_iff_equals_Symbols x y = (x == y) == (compare x y == EQ)
 
 prop_trichotomy_Opaque :: Formula Opaque -> Formula Opaque -> Bool
 prop_trichotomy_Opaque = metap_trichotomy compare
@@ -690,6 +728,12 @@ unit_tests = [
     ("total order - RelSymbol",       runTest prop_ord_isTotalOrder_RelSym),
     ("transitive  - RelSymbol",       runTest prop_ord_transitive_RelSym),
     --
+    ("ord trichotomy    - Symbols",   runTest prop_ord_trichotomy_Symbols),
+    ("ord irreflexive   - Symbols",   runTest prop_ord_irreflexive_Symbols),
+    ("ord antisymmetric - Symbols",   runTest prop_ord_antisymmetric_Symbols),
+    ("ord transitive    - Symbols",   runTest prop_ord_transitive_Symbols),
+    ("ord matches Eq    - Symbols",   runTest prop_ord_eq_iff_equals_Symbols),
+     --
     ("trichotomy - Formula",          runTest prop_trichotomy_Opaque),
     ("irreflexive - Formula",         runTest prop_irreflexive_Opaque),
     ("antisymmetric - Formula",       runTest prop_antisymmetric_Opaque),

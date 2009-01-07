@@ -50,7 +50,7 @@ import Text.Read ( Read(readPrec) )
 
 import HyLoRes.Util.Classify ( classifyListBy, criteria2 )
 
-import HyLoRes.Formula ( Formula, At, Nom, Diam, Disj, Top, Opaque,
+import HyLoRes.Formula ( Formula, At, Nom, Diam, Top, Opaque,
                          NomSym, PropSym, RelSym, VarSym,
                          at, top, nom, inputNom, prop, neg, diamond, takeDisj,
                          opaque,
@@ -291,17 +291,16 @@ prop_read c = c == (read . show $ c)
 
 
 newtype AtDiaForms = AtDiaForms (NomSym, RelSym, [Formula Opaque])
-                      deriving (Show, Read)
+                      deriving (Eq, Show, Read)
 
 forms      :: AtDiaForms -> [Formula Opaque]
-formsAsDis :: AtDiaForms ->  Formula Disj
-asFormula  :: AtDiaForms ->  Formula (At Nom (Diam Disj))
+asFormula  :: AtDiaForms ->  Formula (At Nom (Diam Opaque))
 distrAtDia :: AtDiaForms -> [Formula (At Nom (Diam Opaque))]
 prefNom    :: AtDiaForms -> NomSym
 
 forms      (AtDiaForms (_, _, fs)) = fs
-formsAsDis (AtDiaForms (_, _, fs)) = takeDisj fs
-asFormula  (AtDiaForms (i, r, fs)) = at i (diamond r (takeDisj fs))
+asFormula  (AtDiaForms (i, r,[f])) = at i $ diamond r f
+asFormula  (AtDiaForms (i, r, fs)) = at i . diamond r . opaque $ takeDisj fs
 distrAtDia (AtDiaForms (i, r, fs)) = map (at i . diamond r) fs
 prefNom    (AtDiaForms (i, _, _))  = i
 
@@ -321,9 +320,10 @@ instance Arbitrary AtDiaForms where
     coarbitrary = undefined
 
 prop_mergeDiamonds :: AtDiaForms -> Bool
-prop_mergeDiamonds x = case specialize (fromNF f) of { AtDiamF f' -> comp f'; _ -> False }
-    where f    = mergeDiamonds (distrAtDia x)
-          comp = (opaque (formsAsDis x) ==) . opaque . subf . subf
+prop_mergeDiamonds x = case spec $ mergeDiamonds (distrAtDia x) of
+                         AtDiamF f -> f == asFormula x
+                         _         -> False
+    where spec = specialize . fromNF
 
 prop_mergeAllDiamonds :: [AtDiaForms] -> Bool
 prop_mergeAllDiamonds xs =
@@ -344,5 +344,5 @@ unit_tests = [
     ("union works",                     runTest prop_union),
     ("read/show",                       runTest prop_read),
     ("mergeDiamonds works",             runTest prop_mergeDiamonds),
-    ("mergeAllDiamonds works",         runTest prop_mergeAllDiamonds)
+    ("mergeAllDiamonds works",          runTest prop_mergeAllDiamonds)
   ]
