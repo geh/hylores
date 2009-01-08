@@ -52,9 +52,6 @@ module HyLoRes.Formula(
 
   unHLR,
 
-  -- Terms
-  Symbols(..), asTerm,
-
   specialize,
 
   -- Unit tests
@@ -74,8 +71,6 @@ import Data.List  ( sort, foldl1' )
 import Data.Maybe ( mapMaybe )
 import qualified Data.Set as Set
 
-import HyLoRes.Util.KBO      ( kbo_fast, Weighted(..) )
-import HyLoRes.Util.Term     ( Term(..), TermStruct(..), sym, subT )
 import HyLoRes.Util.Ordering ( metap_trichotomy,
                                metap_irreflexive,
                                metap_antisymmetric,
@@ -418,8 +413,7 @@ takeConj :: [Formula f] -> Formula Conj
 takeConj f@(_:_:_) = F . NNF.Conj . sort $ map unF f
 takeConj _         = error "takeConj: not enough conjuncts"
 
-
--- =================== Terms (for orderings) =============== --
+-- ================== Admissible ordering ============
 
 data Symbols = SymTop
              | SymNom  NomSym
@@ -430,63 +424,83 @@ data Symbols = SymTop
              | SymDisj Int
              | SymAt
              | SymDown
-             | SymRel  RelSym
-             | SymBox
-             | SymDia
+             | SymBox  RelSym
+             | SymDia  RelSym
                deriving (Eq, Read, Show)
 
-instance TermStruct (Formula f) Symbols where
-    asTerm (F f) = asTerm' f
+symArgs :: Formula Opaque -> (Symbols, [Formula Opaque])
+symArgs (F (NNF.Opaque f)) = symArgs' f
+  where symArgs' :: NNF.Formula NomSym PropSym RelSym VarSym f
+                 -> (Symbols, [Formula Opaque])
+        symArgs'  NNF.Top        = (SymTop,    [])
+        symArgs' (NNF.Nom  i)    = (SymNom  i, [])
+        symArgs' (NNF.Prop p)    = (SymProp p, [])
+        symArgs' (NNF.SVar x)    = (SymVar  x, [])
+        --
+        symArgs'   NNF.NegTop    = (SymNeg, [opaque top])
+        symArgs' a@NNF.NegNom{}  = (SymNeg, [op $ subf a])
+        symArgs' a@NNF.NegProp{} = (SymNeg, [op $ subf a])
+        symArgs' a@NNF.NegSVar{} = (SymNeg, [op $ subf a])
+        --
+        -- observe that when turning @_aF to a term structure,
+        -- the nominal (or var) must be the second argument
+        symArgs' (NNF.Conj fs)   = (SymConj $ length fs, map op fs)
+        symArgs' (NNF.Disj fs)   = (SymDisj $ length fs, map op fs)
+        --
+        symArgs' (NNF.At  i f')  = (SymAt, [op f', opaque $ nom i])
+        symArgs' (NNF.Atv x f')  = (SymAt, [op f', opaque $ var x])
+        --
+        symArgs' (NNF.Down x f') = (SymDown, [opaque $ var x, op f'])
+        --
+        symArgs' (NNF.Box  r f') = (SymBox r, [op f'])
+        symArgs' (NNF.Diam r f') = (SymDia r, [op f'])
+        --
+        symArgs' (NNF.Opaque _)  = error "symArgs': opaque shit!"
+        --
+        op = F . NNF.opaque
+symArgs _                  = error "symArgs: can't happen"
 
-asTerm' :: NNF.Formula NomSym PropSym RelSym VarSym f -> Term Symbols
-asTerm'  NNF.Top        = Term SymTop      []
-asTerm' (NNF.Nom  i)    = Term (SymNom  i) []
-asTerm' (NNF.Prop p)    = Term (SymProp p) []
-asTerm' (NNF.SVar x)    = Term (SymVar  x) []
---
-asTerm'  NNF.NegTop     = Term SymNeg [Term  SymTop     []]
-asTerm' (NNF.NegNom  i) = Term SymNeg [Term (SymNom i)  []]
-asTerm' (NNF.NegProp p) = Term SymNeg [Term (SymProp p) []]
-asTerm' (NNF.NegSVar x) = Term SymNeg [Term (SymVar x)  []]
---
-asTerm' (NNF.Conj fs)   = Term (SymConj $ length fs) (map asTerm' fs)
-asTerm' (NNF.Disj fs)   = Term (SymDisj $ length fs) (map asTerm' fs)
---
-asTerm' (NNF.At  i f)   = Term SymAt   [asTerm' (NNF.Nom  i), asTerm' f]
-asTerm' (NNF.Atv x f)   = Term SymAt   [asTerm' (NNF.SVar x), asTerm' f]
---
-asTerm' (NNF.Down x f)  = Term SymDown [asTerm' (NNF.SVar x), asTerm' f]
---
-asTerm' (NNF.Box  r f)  = Term SymBox  [Term (SymRel r) [], asTerm' f]
-asTerm' (NNF.Diam r f)  = Term SymDia  [Term (SymRel r) [], asTerm' f]
---
-asTerm' (NNF.Opaque f)  = asTerm' f
-
-
--- ================== Admissible ordering ============
 
 instance Ord (Formula f) where
-    compare f1 f2 = kbo_fast (asKBOTerm f1) (asKBOTerm f2)
+    compare f1 f2 = compareF f1 f2
 
 compareF :: Formula f -> Formula g -> Ordering
-compareF f g = compare (opaque f) (opaque g)
+compareF = cmp_kbo
 
--- observe that when turning @_aF to a term structure,
--- the nominal (or var) must be the second argument
-asKBOTerm :: Formula f -> Term Symbols
-asKBOTerm = flipAts . asTerm
 
-flipAts :: Term Symbols -> Term Symbols
-flipAts (Term SymAt [i@(Term SymNom{} []), f]) = Term SymAt [flipAts f, i]
-flipAts (Term SymAt [x@(Term SymVar{} []), f]) = Term SymAt [flipAts f, x]
-flipAts t                                      = Term (sym t) $
-                                                     map flipAts (subT t)
+cmp_kbo :: Formula a -> Formula b -> Ordering
+cmp_kbo f1 f2 = snd $ kbo (opaque f1) (opaque f2) 0
+  where kbo s t wb_i = case compare wb_f 0 of
+                         EQ  -> case compare (sym_s) (sym_t) of
+                                  EQ  -> (wb_f, lex_res)
+                                  res -> (wb_f, res)
+                         res -> (wb_f, res)
+          where wb_f            = wb_s + weight (sym_s) - weight (sym_t)
+                (sym_s, args_s) = symArgs s
+                (sym_t, args_t) = symArgs t
+                (wb_s, lex_res) = if sym_s == sym_t then
+                                    kbolex (args_s) (args_t) wb_i
+                                  else
+                                    (wb_i + sum_phi (args_s) - sum_phi (args_t),
+                                     error $ "lex_res shouldn't be used! ")
+                sum_phi         = sum . map phi
+                kbolex [] [] wb = (wb, EQ)
+                kbolex (x:xs) (y:ys) wb = case kbo x y wb of
+                                            (wb', EQ)  -> kbolex xs ys wb'
+                                            (wb', res) -> (wb' + sum_phi xs
+                                                               - sum_phi ys,res)
+                kbolex _ _ _            = error "kbolex: wrong arity"
+
+phi :: Formula Opaque -> Int
+phi f = weight sym + sum (map phi args)
+    where (sym, args) = symArgs f
 
 instance Ord Symbols where
     compare (SymConj n) (SymConj m) = compare n m
     compare (SymDisj n) (SymDisj m) = compare n m
     compare (SymProp p) (SymProp q) = compare p q
-    compare (SymRel  r) (SymRel  s) = compare r s
+    compare (SymDia  r) (SymDia  s) = compare r s
+    compare (SymBox  r) (SymBox  s) = compare r s
     compare (SymVar  x) (SymVar  y) = compare x y
     compare (SymNom  i) (SymNom  j) = compare i j
     compare  SymTop      SymAt      = LT
@@ -503,33 +517,27 @@ instance Ord Symbols where
     compare  SymDown     SymVar{}   = GT
     compare  s           t          = compare (weight s) (weight t)
 
-instance Weighted Symbols where
-      -- all nominals weight the same, and less than the rest
-    weight SymNom{}  = 1
-      -- @ and top are unimportant, so they weight little
-    weight SymTop    = 2
-    weight SymAt     = 2
-      -- down and variables weight little, so we try to postpone loop
-      -- inducing formulas
-    weight SymVar{}  = 2
-    weight SymDown   = 2
-      -- relations weight little, so we favor (res) over (box)
-    weight SymRel{}  = 3
-
-    weight SymDia    = 4
-
-      -- boxes weight more than diamonds
-    weight SymBox    = 5
-
-      -- we favor @ip over @i<>j, etc
-    weight SymProp{} = 30
-
-    weight SymConj{} = 50
-    weight SymDisj{} = 60
-
-      -- neg's like in @i-p, weight a lot, so we can favour resolution
-      -- over other structural rules
-    weight SymNeg   = 200
+weight :: Symbols -> Int
+  -- all nominals weight the same, and less than the rest
+weight SymNom{}  = 1
+  -- @ and top are unimportant, so they weight little
+weight SymTop    = 2
+weight SymAt     = 2
+  -- down and variables weight little, so we try to postpone loop
+  -- inducing formulas
+weight SymVar{}  = 2
+weight SymDown   = 2
+  --
+weight SymDia{}  = 4
+  -- boxes weight more than diamonds
+weight SymBox{}  = 5
+  -- we favor @ip over @i<>j, etc
+weight SymProp{} = 30
+weight SymConj{} = 50
+weight SymDisj{} = 60
+  -- neg's like in @i-p, weight a lot, so we can favour resolution
+  -- over other structural rules
+weight SymNeg    = 200
 
 
 ---------------------------------------
@@ -581,22 +589,20 @@ instance Arbitrary Symbols where
                        SymDisj `fmap` arbitrary,
                        return SymAt,
                        return SymDown,
-                       SymRel  `fmap` arbitrary,
-                       return SymBox,
-                       return SymDia]
+                       SymBox `fmap` arbitrary,
+                       SymDia `fmap` arbitrary]
     --
-    coarbitrary  SymTop     = variant 0
-    coarbitrary (SymNom  i) = variant 1 . coarbitrary i
-    coarbitrary (SymProp p) = variant 2 . coarbitrary p
-    coarbitrary (SymVar  x) = variant 3 . coarbitrary x
-    coarbitrary  SymNeg     = variant 4
-    coarbitrary (SymConj n) = variant 5 . coarbitrary n
-    coarbitrary (SymDisj n) = variant 6 . coarbitrary n
-    coarbitrary  SymAt      = variant 7
-    coarbitrary  SymDown    = variant 8
-    coarbitrary (SymRel  r) = variant 9 . coarbitrary r
-    coarbitrary  SymBox     = variant 10
-    coarbitrary  SymDia     = variant 11
+    coarbitrary  SymTop     = variant  0
+    coarbitrary (SymNom  i) = variant  1 . coarbitrary i
+    coarbitrary (SymProp p) = variant  2 . coarbitrary p
+    coarbitrary (SymVar  x) = variant  3 . coarbitrary x
+    coarbitrary  SymNeg     = variant  4
+    coarbitrary (SymConj n) = variant  5 . coarbitrary n
+    coarbitrary (SymDisj n) = variant  6 . coarbitrary n
+    coarbitrary  SymAt      = variant  7
+    coarbitrary  SymDown    = variant  8
+    coarbitrary (SymBox r)  = variant  9 . coarbitrary r
+    coarbitrary (SymDia r)  = variant 10 . coarbitrary r
 
 
 mkNomC :: Formula (At Nom f) -> Gen NomSym
