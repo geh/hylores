@@ -406,51 +406,37 @@ takeConj _         = error "takeConj: not enough conjuncts"
 
 -- ================== Admissible ordering ============
 
-data Symbols = SymTop
-             | SymNom  NomSym
-             | SymProp PropSym
-             | SymVar  VarSym
-             | SymNeg
-             | SymConj Int
-             | SymDisj Int
-             | SymAt
-             | SymDown
-             | SymBox  RelSym
-             | SymDia  RelSym
-               deriving (Eq, Read, Show)
-
-symArgs :: Formula Opaque -> (Symbols, [Formula Opaque])
-symArgs (F (NNF.Opaque f)) = symArgs' f
-  where symArgs' :: NNF.Formula NomSym PropSym RelSym VarSym f
-                 -> (Symbols, [Formula Opaque])
-        symArgs'  NNF.Top        = (SymTop,    [])
-        symArgs' (NNF.Nom  i)    = (SymNom  i, [])
-        symArgs' (NNF.Prop p)    = (SymProp p, [])
-        symArgs' (NNF.SVar x)    = (SymVar  x, [])
+args :: Formula a -> [Formula Opaque]
+args (F f) = case f of
+               NNF.Opaque f' -> args' f'
+               _             -> args' f
+  where args' :: NNF_Formula f -> [Formula Opaque]
+        args' NNF.Top         = []
+        args' NNF.Nom{}       = []
+        args' NNF.Prop{}      = []
+        args' NNF.SVar{}      = []
         --
-        symArgs'   NNF.NegTop    = (SymNeg, [opaque top])
-        symArgs' a@NNF.NegNom{}  = (SymNeg, [op $ subf a])
-        symArgs' a@NNF.NegProp{} = (SymNeg, [op $ subf a])
-        symArgs' a@NNF.NegSVar{} = (SymNeg, [op $ subf a])
+        args'   NNF.NegTop    = [opaque top]
+        args' a@NNF.NegNom{}  = [op $ subf a]
+        args' a@NNF.NegProp{} = [op $ subf a]
+        args' a@NNF.NegSVar{} = [op $ subf a]
         --
         -- observe that when turning @_aF to a term structure,
         -- the nominal (or var) must be the second argument
-        symArgs' (NNF.Conj fs)   = (SymConj $ length fs, map op fs)
-        symArgs' (NNF.Disj fs)   = (SymDisj $ length fs, map op fs)
+        args' (NNF.Conj fs)   = map op fs
+        args' (NNF.Disj fs)   = map op fs
         --
-        symArgs' (NNF.At  i f')  = (SymAt, [op f', opaque $ nom i])
-        symArgs' (NNF.Atv x f')  = (SymAt, [op f', opaque $ var x])
+        args' (NNF.At  i f')  = [op f', opaque $ nom i]
+        args' (NNF.Atv x f')  = [op f', opaque $ var x]
         --
-        symArgs' (NNF.Down x f') = (SymDown, [opaque $ var x, op f'])
+        args' (NNF.Down x f') = [opaque $ var x, op f']
         --
-        symArgs' (NNF.Box  r f') = (SymBox r, [op f'])
-        symArgs' (NNF.Diam r f') = (SymDia r, [op f'])
+        args' (NNF.Box  _ f') = [op f']
+        args' (NNF.Diam _ f') = [op f']
         --
-        symArgs' (NNF.Opaque _)  = error "symArgs': opaque shit!"
+        args' (NNF.Opaque _)  = error "args': opaque!"
         --
         op = F . NNF.opaque
-symArgs _                  = error "symArgs: can't happen"
-
 
 instance Ord (Formula f) where
     compare f1 f2 = compareF f1 f2
@@ -460,16 +446,18 @@ compareF = cmp_kbo
 
 
 cmp_kbo :: Formula a -> Formula b -> Ordering
-cmp_kbo f1 f2 = snd $ kbo (opaque f1) (opaque f2) 0
-  where kbo s t wb_i = case compare wb_f 0 of
-                         EQ  -> case compare (sym_s) (sym_t) of
+cmp_kbo f1 f2 = snd $ kbo f1 f2 0
+  where kbo :: Formula a -> Formula b -> Int -> (Int, Ordering)
+        kbo s t wb_i = case compare wb_f 0 of
+                         EQ  -> case cmp_head of
                                   EQ  -> (wb_f, lex_res)
                                   res -> (wb_f, res)
                          res -> (wb_f, res)
-          where wb_f            = wb_s + weight (sym_s) - weight (sym_t)
-                (sym_s, args_s) = symArgs s
-                (sym_t, args_t) = symArgs t
-                (wb_s, lex_res) = if sym_s == sym_t then
+          where wb_f            = wb_s + weightHead s - weightHead t
+                cmp_head        = compareHead s t
+                args_s          = args s
+                args_t          = args t
+                (wb_s, lex_res) = if cmp_head == EQ then
                                     kbolex (args_s) (args_t) wb_i
                                   else
                                     (wb_i + sum_phi (args_s) - sum_phi (args_t),
@@ -483,53 +471,78 @@ cmp_kbo f1 f2 = snd $ kbo (opaque f1) (opaque f2) 0
                 kbolex _ _ _            = error "kbolex: wrong arity"
 
 phi :: Formula Opaque -> Int
-phi f = weight sym + sum (map phi args)
-    where (sym, args) = symArgs f
+phi f = weightHead f + sum (map phi $ args f)
 
-instance Ord Symbols where
-    compare (SymConj n) (SymConj m) = compare n m
-    compare (SymDisj n) (SymDisj m) = compare n m
-    compare (SymProp p) (SymProp q) = compare p q
-    compare (SymDia  r) (SymDia  s) = compare r s
-    compare (SymBox  r) (SymBox  s) = compare r s
-    compare (SymVar  x) (SymVar  y) = compare x y
-    compare (SymNom  i) (SymNom  j) = compare i j
-    compare  SymTop      SymAt      = LT
-    compare  SymTop      SymVar{}   = LT
-    compare  SymTop      SymDown    = LT
-    compare  SymAt       SymTop     = GT
-    compare  SymAt       SymVar{}   = LT
-    compare  SymAt       SymDown    = LT
-    compare  SymVar{}    SymTop     = GT
-    compare  SymVar{}    SymAt      = GT
-    compare  SymVar{}    SymDown    = LT
-    compare  SymDown     SymTop     = GT
-    compare  SymDown     SymAt      = GT
-    compare  SymDown     SymVar{}   = GT
-    compare  s           t          = compare (weight s) (weight t)
+compareHead :: Formula a -> Formula b -> Ordering
+compareHead (F f1) (F f2) = case (f1, f2) of
+                              (NNF.Opaque f1',NNF.Opaque f2') -> cmpHead f1' f2'
+                              (NNF.Opaque f1',_)              -> cmpHead f1' f2
+                              (_,             NNF.Opaque f2') -> cmpHead f1  f2'
+                              _                               -> cmpHead f1  f2
+    where cmpHead :: NNF_Formula a -> NNF_Formula b -> Ordering
+          cmpHead (NNF.Conj xs) (NNF.Conj ys)  = cmpLen xs ys
+          cmpHead (NNF.Disj xs) (NNF.Disj ys)  = cmpLen xs ys
+          cmpHead (NNF.Prop p)  (NNF.Prop q)   = compare p q
+          cmpHead (NNF.Diam r _)(NNF.Diam s _) = compare r s
+          cmpHead (NNF.Box  r _)(NNF.Box  s _) = compare r s
+          cmpHead (NNF.SVar x)  (NNF.SVar y)   = compare x y
+          cmpHead (NNF.Nom  i)  (NNF.Nom  j)   = compare i j
+          cmpHead  NNF.Top       NNF.At{}      = LT
+          cmpHead  NNF.Top       NNF.Atv{}     = LT
+          cmpHead  NNF.Top       NNF.SVar{}    = LT
+          cmpHead  NNF.Top       NNF.Down{}    = LT
+          cmpHead  NNF.At{}      NNF.Top       = GT
+          cmpHead  NNF.Atv{}     NNF.Top       = GT
+          cmpHead  NNF.At{}      NNF.SVar{}    = LT
+          cmpHead  NNF.Atv{}     NNF.SVar{}    = LT
+          cmpHead  NNF.At{}      NNF.Down{}    = LT
+          cmpHead  NNF.Atv{}     NNF.Down{}    = LT
+          cmpHead  NNF.SVar{}    NNF.Top       = GT
+          cmpHead  NNF.SVar{}    NNF.At{}      = GT
+          cmpHead  NNF.SVar{}    NNF.Atv{}     = GT
+          cmpHead  NNF.SVar{}    NNF.Down{}    = LT
+          cmpHead  NNF.Down{}    NNF.Top       = GT
+          cmpHead  NNF.Down{}    NNF.At{}      = GT
+          cmpHead  NNF.Down{}    NNF.Atv{}     = GT
+          cmpHead  NNF.Down{}    NNF.SVar{}    = GT
+          cmpHead  s             t             = compare (weightHead $ F s)
+                                                         (weightHead $ F t)
+          --
+          cmpLen  [] [] = EQ
+          cmpLen  []  _ = LT
+          cmpLen  _  [] = GT
+          cmpLen (_:xs) (_:ys) = cmpLen xs ys
 
-weight :: Symbols -> Int
-  -- all nominals weight the same, and less than the rest
-weight SymNom{}  = 1
-  -- @ and top are unimportant, so they weight little
-weight SymTop    = 2
-weight SymAt     = 2
-  -- down and variables weight little, so we try to postpone loop
-  -- inducing formulas
-weight SymVar{}  = 2
-weight SymDown   = 2
-  --
-weight SymDia{}  = 4
-  -- boxes weight more than diamonds
-weight SymBox{}  = 5
-  -- we favor @ip over @i<>j, etc
-weight SymProp{} = 30
-weight SymConj{} = 50
-weight SymDisj{} = 60
-  -- neg's like in @i-p, weight a lot, so we can favour resolution
-  -- over other structural rules
-weight SymNeg    = 200
-
+weightHead :: Formula a -> Int
+weightHead (F f) = case f of
+                     NNF.Opaque f' -> weightHead' f'
+                     _             -> weightHead' f
+    where weightHead' :: NNF_Formula a -> Int
+            -- all nominals weight the same, and less than the rest
+          weightHead'  NNF.Nom{}     = 1
+            -- @ and top are unimportant, so they weight little
+          weightHead'  NNF.Top       = 2
+          weightHead'  NNF.At{}      = 2
+          weightHead'  NNF.Atv{}     = 2
+            -- down and variables weight little, so we try to postpone loop
+            -- inducing formulas
+          weightHead'  NNF.SVar{}    = 2
+          weightHead'  NNF.Down{}    = 2
+            --
+          weightHead'  NNF.Diam{}    = 4
+            -- boxes weight more than diamonds
+          weightHead'  NNF.Box{}     = 5
+            -- we favor @ip over @i<>j, etc
+          weightHead'  NNF.Prop{}    = 30
+          weightHead' (NNF.Conj fs) = 50 + length fs
+          weightHead' (NNF.Disj fs) = 60 + length fs
+            -- neg's like in @i-p, weight a lot, so we can favour resolution
+            -- over other structural rules
+          weightHead'  NNF.NegNom{}  = 201
+          weightHead'  NNF.NegTop    = 202
+          weightHead'  NNF.NegSVar{} = 202
+          weightHead'  NNF.NegProp{} = 230
+          weightHead'  NNF.Opaque{}  = error "weightHead': can't happen"
 
 ---------------------------------------
 -- QuickCheck stuff                  --
@@ -568,31 +581,6 @@ instance Arbitrary NomSym where
     coarbitrary Neval    = variant 1 . coarbitrary ()
     coarbitrary (Ni i)   = variant 2 . coarbitrary i
     coarbitrary (Nc _ f) = variant 3 . coarbitrary (onSubf opaque f)
-
-instance Arbitrary Symbols where
-    arbitrary = oneof [return SymTop,
-                       SymNom  `fmap` arbitrary,
-                       SymProp `fmap` arbitrary,
-                       SymVar `fmap` arbitrary,
-                       return SymNeg,
-                       SymConj `fmap` arbitrary,
-                       SymDisj `fmap` arbitrary,
-                       return SymAt,
-                       return SymDown,
-                       SymBox `fmap` arbitrary,
-                       SymDia `fmap` arbitrary]
-    --
-    coarbitrary  SymTop     = variant  0
-    coarbitrary (SymNom  i) = variant  1 . coarbitrary i
-    coarbitrary (SymProp p) = variant  2 . coarbitrary p
-    coarbitrary (SymVar  x) = variant  3 . coarbitrary x
-    coarbitrary  SymNeg     = variant  4
-    coarbitrary (SymConj n) = variant  5 . coarbitrary n
-    coarbitrary (SymDisj n) = variant  6 . coarbitrary n
-    coarbitrary  SymAt      = variant  7
-    coarbitrary  SymDown    = variant  8
-    coarbitrary (SymBox r)  = variant  9 . coarbitrary r
-    coarbitrary (SymDia r)  = variant 10 . coarbitrary r
 
 
 mkNomC :: Formula (At Nom f) -> Gen NomSym
@@ -636,21 +624,6 @@ prop_ord_isTotalOrder_RelSym = isTotalOrder
 
 prop_ord_transitive_RelSym :: RelSym -> RelSym -> RelSym -> Property
 prop_ord_transitive_RelSym = metap_transitive compare
-
-prop_ord_trichotomy_Symbols :: Symbols -> Symbols -> Bool
-prop_ord_trichotomy_Symbols = metap_trichotomy compare
-
-prop_ord_irreflexive_Symbols :: Symbols -> Bool
-prop_ord_irreflexive_Symbols = metap_irreflexive compare
-
-prop_ord_antisymmetric_Symbols :: Symbols -> Symbols -> Bool
-prop_ord_antisymmetric_Symbols = metap_antisymmetric compare
-
-prop_ord_transitive_Symbols :: Symbols -> Symbols -> Symbols -> Property
-prop_ord_transitive_Symbols = metap_transitive compare
-
-prop_ord_eq_iff_equals_Symbols :: Symbols -> Symbols -> Bool
-prop_ord_eq_iff_equals_Symbols x y = (x == y) == (compare x y == EQ)
 
 prop_trichotomy_Opaque :: Formula Opaque -> Formula Opaque -> Bool
 prop_trichotomy_Opaque = metap_trichotomy compare
@@ -724,12 +697,6 @@ unit_tests = [
     ("total order - RelSymbol",       runTest prop_ord_isTotalOrder_RelSym),
     ("transitive  - RelSymbol",       runTest prop_ord_transitive_RelSym),
     --
-    ("ord trichotomy    - Symbols",   runTest prop_ord_trichotomy_Symbols),
-    ("ord irreflexive   - Symbols",   runTest prop_ord_irreflexive_Symbols),
-    ("ord antisymmetric - Symbols",   runTest prop_ord_antisymmetric_Symbols),
-    ("ord transitive    - Symbols",   runTest prop_ord_transitive_Symbols),
-    ("ord matches Eq    - Symbols",   runTest prop_ord_eq_iff_equals_Symbols),
-     --
     ("trichotomy - Formula",          runTest prop_trichotomy_Opaque),
     ("irreflexive - Formula",         runTest prop_irreflexive_Opaque),
     ("antisymmetric - Formula",       runTest prop_antisymmetric_Opaque),
