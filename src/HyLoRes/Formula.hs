@@ -252,7 +252,9 @@ onInvToNom _        _ = Nothing
 
 -- ============================== Formula ================================== --
 
-newtype Formula f = F {unF :: NNF.Formula NomSym PropSym RelSym VarSym f}
+type NNF_Formula = NNF.Formula NomSym PropSym RelSym VarSym
+
+newtype Formula f = F {unF :: NNF_Formula f}
                      deriving Eq
 
 nnfAtFormula :: F.Formula NomSym PropSym RelSym VarSym
@@ -260,13 +262,10 @@ nnfAtFormula :: F.Formula NomSym PropSym RelSym VarSym
 nnfAtFormula = F . NNF.nnfAtFormula evalPoint
 
 
-unHLR :: Formula f -> NNF.Formula NomSym PropSym RelSym VarSym f
+unHLR :: Formula f -> NNF_Formula f
 unHLR = unF
 
-lift :: (   NNF.Formula NomSym PropSym RelSym VarSym f
-         -> NNF.Formula NomSym PropSym RelSym VarSym f' )
-     -> Formula f
-     -> Formula f'
+lift :: (NNF_Formula f -> NNF_Formula f') -> Formula f -> Formula f'
 lift fun (F f) = F (fun f)
 
 type AtFormula = Formula (At Nom Opaque)
@@ -299,7 +298,7 @@ instance Specializable Formula where
 instance Show (Formula f) where
     show = show . unNNF
 
-instance Read (NNF.Formula NomSym PropSym RelSym VarSym f) => Read (Formula f)
+instance Read (NNF_Formula f) => Read (Formula f)
     where readPrec = F `liftM` readPrec
 
 
@@ -329,38 +328,30 @@ instance HasLabel (Formula (At Nom f)) (Formula Nom) where
 boundVar :: Formula (Down f) -> VarSym
 boundVar (F f) = NNF.boundVar f
 
-instance HasSubformula (NNF.Formula NomSym PropSym RelSym VarSym) f subf
-      => HasSubformula Formula f subf where
+instance HasSubformula NNF_Formula f subf => HasSubformula Formula f subf where
     subf = lift subf
 
-instance OnSubf (NNF.Formula NomSym PropSym RelSym VarSym) a b f_a f_b
-      => OnSubf Formula a b f_a f_b where
+instance OnSubf NNF_Formula a b f_a f_b => OnSubf Formula a b f_a f_b where
     onSubf fun = F . onSubf (unF . fun . F) . unF
 
-instance HasSubformulas (NNF.Formula NomSym PropSym RelSym VarSym) f
-      => HasSubformulas Formula f where
+instance HasSubformulas NNF_Formula f => HasSubformulas Formula f where
     subfs (F f) = map F $ subfs f
 
-instance Flatten (NNF.Formula NomSym PropSym RelSym VarSym f) flattened
-      => Flatten (Formula f) flattened where
+instance Flatten (NNF_Formula f) flat => Flatten (Formula f) flat where
     flatten (F f) = flatten f
 
-instance ModalOp (NNF.Formula NomSym PropSym RelSym VarSym f) RelSym
-      => ModalOp (Formula f) RelSym where
+instance ModalOp (NNF_Formula f) RelSym => ModalOp (Formula f) RelSym where
     relSym (F f) = relSym f
 
-instance Atom (NNF.Formula NomSym PropSym RelSym VarSym f) r
-      => Atom (Formula f) r where
+instance Atom (NNF_Formula f) r => Atom (Formula f) r where
     symbol (F f) = symbol f
     fromSymbol   = F . fromSymbol
 
-instance Negation (NNF.Formula NomSym PropSym RelSym VarSym) a b
-      => Negation Formula a b where
+instance Negation NNF_Formula a b => Negation Formula a b where
     neg (F f) = F (neg f)
 
-instance InstanceFreeVar (NNF.Formula NomSym PropSym RelSym VarSym)
-                          VarSym NomSym a b
-      => InstanceFreeVar Formula VarSym NomSym a b where
+instance InstanceFreeVar NNF_Formula VarSym NomSym a b =>
+         InstanceFreeVar Formula     VarSym NomSym a b where
     instanceFreeVar x i (F f) = F (instanceFreeVar x i f)
 
 
@@ -544,8 +535,7 @@ weight SymNeg    = 200
 -- QuickCheck stuff                  --
 ---------------------------------------
 
-instance Arbitrary (NNF.Formula NomSym PropSym RelSym VarSym f)
-      => Arbitrary (Formula f) where
+instance Arbitrary (NNF_Formula f) => Arbitrary (Formula f) where
     arbitrary = liftM F arbitrary
     --
     coarbitrary (F f) = coarbitrary f
