@@ -640,6 +640,42 @@ prop_transitive_Opaque :: Formula Opaque
                        -> Property
 prop_transitive_Opaque = metap_transitive compare
 
+prop_subformulaProperty :: Formula Opaque -> Bool
+prop_subformulaProperty f = all (f >) $ args f
+
+prop_rewriteOrd :: Int
+                -> Formula Opaque
+                -> Formula Opaque
+                -> Formula Opaque
+                -> Bool
+prop_rewriteOrd pos t s1 s2 = (s1 > s2) == (replace pos t s1 > replace pos t s2)
+
+replace :: Int -> Formula Opaque -> Formula Opaque -> Formula Opaque
+replace pos (F f) (F g) = F $ rep pos f g
+  where rep :: Int -> NNF_Formula a -> NNF_Formula Opaque -> NNF_Formula Opaque
+        rep 0  _             t = t
+        rep _  NNF.Top       t = t
+        rep _  NNF.Nom{}     t = t
+        rep _  NNF.Prop{}    t = t
+        rep _  NNF.SVar{}    t = t
+        rep _  NNF.NegTop    t = t
+        rep _  NNF.NegNom{}  t = t
+        rep _  NNF.NegProp{} t = t
+        rep _  NNF.NegSVar{} t = t
+        rep n (NNF.At  i s)  t = NNF.Opaque $ NNF.At  i $ rep (n `div` 2) s t
+        rep n (NNF.Atv x s)  t = NNF.Opaque $ NNF.Atv x $ rep (n `div` 2) s t
+        rep n (NNF.Diam r s) t = NNF.Opaque $ NNF.Diam r $ rep (n `div` 2) s t
+        rep n (NNF.Box  r s) t = NNF.Opaque $ NNF.Diam r $ rep (n `div` 2) s t
+        rep n (NNF.Down x s) t = NNF.Opaque $ NNF.Down x $ rep (n `div` 2) s t
+        rep n (NNF.Opaque s) t = rep n s t
+        rep n (NNF.Disj fs)  t = NNF.Opaque $ NNF.Disj $ rep_list n fs t
+        rep n (NNF.Conj fs)  t = NNF.Opaque $ NNF.Conj $ rep_list n fs t
+        --
+        rep_list n fs t = concat [first, [rep n' t_p t], rest]
+            where (n', p)          = n `divMod` length fs
+                  (first,t_p:rest) = splitAt p $ map NNF.opaque fs
+
+
 prop_admOrd_A2 :: AtFormula -> Bool
 prop_admOrd_A2 f = case specialize f of
                        AtNom{} -> True
@@ -701,6 +737,8 @@ unit_tests = [
     ("irreflexive - Formula",         runTest prop_irreflexive_Opaque),
     ("antisymmetric - Formula",       runTest prop_antisymmetric_Opaque),
     ("transitive - Formula",          runTest prop_transitive_Opaque),
+    ("subformula property",           runTest prop_subformulaProperty),
+    ("rewrite ordering",              runTest prop_rewriteOrd),
     ("adm ord A2",                    runTest prop_admOrd_A2),
     ("adm ord A3",                    runTest prop_admOrd_A3),
     ("adm ord A4",                    runTest prop_admOrd_A4),
