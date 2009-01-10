@@ -447,30 +447,77 @@ compareF = cmp_kbo
 
 cmp_kbo :: Formula a -> Formula b -> Ordering
 cmp_kbo f1 f2 = snd $ kbo f1 f2 0
-  where kbo :: Formula a -> Formula b -> Int -> (Int, Ordering)
-        kbo s t wb_i = case compare wb_f 0 of
-                         EQ  -> case cmp_head of
-                                  EQ  -> (wb_f, lex_res)
-                                  res -> (wb_f, res)
-                         res -> (wb_f, res)
-          where wb_f            = wb_s + weightHead s - weightHead t
-                cmp_head        = compareHead s t
-                args_s          = args s
-                args_t          = args t
-                (wb_s, lex_res) = if cmp_head == EQ then
-                                    kbolex (args_s) (args_t) wb_i
-                                  else
-                                    (wb_i + sum_phi (args_s) - sum_phi (args_t),
-                                     error $ "lex_res shouldn't be used! ")
-                sum_phi         = sum . map phi
-                kbolex [] [] wb = (wb, EQ)
-                kbolex (x:xs) (y:ys) wb = case kbo x y wb of
-                                            (wb', EQ)  -> kbolex xs ys wb'
-                                            (wb', res) -> (wb' + sum_phi xs
-                                                               - sum_phi ys,res)
-                kbolex _ _ _            = error "kbolex: wrong arity"
 
-phi :: Formula Opaque -> Int
+kbo :: Formula a -> Formula b -> Int -> (Int, Ordering)
+kbo s t wb_i = case compare wb_f 0 of
+                 EQ  -> case cmp_head of
+                          EQ  -> (wb_f, lex_res)
+                          res -> (wb_f, res)
+                 res -> (wb_f, res)
+    where wb_f            = wb_s + weightHead s - weightHead t
+          cmp_head        = compareHead s t
+          (wb_s, lex_res) = if cmp_head == EQ then
+                              kbolex s t wb_i
+                            else
+                              (wb_i + sum_phi (args s) - sum_phi (args t),
+                               error $ "lex_res shouldn't be used! ")
+          sum_phi         = sum . map phi
+
+kbolex :: Formula a -> Formula b -> Int -> (Int, Ordering)
+kbolex (F a) (F b) wb_i = case (a,b) of
+                            (NNF.Opaque a', NNF.Opaque b') -> kbolex' a' b' wb_i
+                            (NNF.Opaque a', _)             -> kbolex' a' b  wb_i
+                            (_,             NNF.Opaque b') -> kbolex' a  b' wb_i
+                            _                              -> kbolex' a  b  wb_i
+  where kbolex' :: NNF_Formula a -> NNF_Formula b -> Int -> (Int, Ordering)
+        kbolex' NNF.Top       _           wb = (wb, EQ)
+        kbolex' (NNF.Nom  i) (NNF.Nom  j) wb = (wb, compare i j)
+        kbolex' (NNF.Prop p) (NNF.Prop q) wb = (wb, compare p q)
+        kbolex' (NNF.SVar x) (NNF.SVar y) wb = (wb, compare x y)
+        --
+        kbolex' NNF.NegTop    _ wb = (wb, EQ)
+        kbolex' (NNF.NegNom  i) (NNF.NegNom  j) wb = (wb, compare i j)
+        kbolex' (NNF.NegProp p) (NNF.NegProp q) wb = (wb, compare p q)
+        kbolex' (NNF.NegSVar x) (NNF.NegSVar y) wb = (wb, compare x y)
+        --
+        kbolex' (NNF.Conj fs) (NNF.Conj gs) wb = kbolex_list fs gs wb
+        kbolex' (NNF.Disj fs) (NNF.Disj gs) wb = kbolex_list fs gs wb
+        --
+        -- observe that when turning @_aF to a term structure,
+        -- the nominal (or var) must be the second argument
+        kbolex' (NNF.At  i g) (NNF.At  j h) wb = case kbo (F g) (F h) wb of
+                                                   (wb',EQ) -> (wb',compare i j)
+                                                   res      -> res
+        kbolex' (NNF.Atv x g) (NNF.Atv y h) wb = case kbo (F g) (F h) wb of
+                                                   (wb',EQ) -> (wb',compare x y)
+                                                   res      -> res
+        --
+        kbolex' (NNF.Down x g) (NNF.Down y h) wb= case kbo (F g) (F h) wb of
+                                                   (wb',EQ) -> (wb',compare x y)
+                                                   res      -> res
+        --
+        kbolex' (NNF.Box  _ g) (NNF.Box  _ h) wb = kbo (F g) (F h) wb
+        kbolex' (NNF.Diam _ g) (NNF.Diam _ h) wb = kbo (F g) (F h) wb
+        --
+        kbolex' (NNF.Opaque _) _               _ = error "kbolex': opaque l!"
+        kbolex' _              (NNF.Opaque _)  _ = error "kbolex': opaque r!"
+        --
+        kbolex' s t _ = error $ unlines ["kbolex' - non equal:",
+                                         "   s = " ++ show s,
+                                         "   t = " ++ show t]
+        --
+        kbolex_list :: [NNF_Formula a]-> [NNF_Formula b]-> Int -> (Int,Ordering)
+        kbolex_list [] [] wb = (wb, EQ)
+        kbolex_list (x:xs) (y:ys) wb = case kbo (F x) (F y) wb of
+                                           (wb', EQ)  -> kbolex_list xs ys wb'
+                                           (wb', res) -> (wb' + sum_phi xs
+                                                              - sum_phi ys,res)
+        kbolex_list _ _ _            = error "kbolex_list: wrong arity"
+        --
+        sum_phi = sum . map (phi . F)
+
+
+phi :: Formula a -> Int
 phi f = weightHead f + sum (map phi $ args f)
 
 compareHead :: Formula a -> Formula b -> Ordering
@@ -480,38 +527,46 @@ compareHead (F f1) (F f2) = case (f1, f2) of
                               (_,             NNF.Opaque f2') -> cmpHead f1  f2'
                               _                               -> cmpHead f1  f2
     where cmpHead :: NNF_Formula a -> NNF_Formula b -> Ordering
-          cmpHead (NNF.Conj xs) (NNF.Conj ys)  = cmpLen xs ys
-          cmpHead (NNF.Disj xs) (NNF.Disj ys)  = cmpLen xs ys
-          cmpHead (NNF.Prop p)  (NNF.Prop q)   = compare p q
-          cmpHead (NNF.Diam r _)(NNF.Diam s _) = compare r s
-          cmpHead (NNF.Box  r _)(NNF.Box  s _) = compare r s
-          cmpHead (NNF.SVar x)  (NNF.SVar y)   = compare x y
-          cmpHead (NNF.Nom  i)  (NNF.Nom  j)   = compare i j
-          cmpHead  NNF.Top       NNF.At{}      = LT
-          cmpHead  NNF.Top       NNF.Atv{}     = LT
-          cmpHead  NNF.Top       NNF.SVar{}    = LT
-          cmpHead  NNF.Top       NNF.Down{}    = LT
-          cmpHead  NNF.At{}      NNF.Top       = GT
-          cmpHead  NNF.Atv{}     NNF.Top       = GT
-          cmpHead  NNF.At{}      NNF.SVar{}    = LT
-          cmpHead  NNF.Atv{}     NNF.SVar{}    = LT
-          cmpHead  NNF.At{}      NNF.Down{}    = LT
-          cmpHead  NNF.Atv{}     NNF.Down{}    = LT
-          cmpHead  NNF.SVar{}    NNF.Top       = GT
-          cmpHead  NNF.SVar{}    NNF.At{}      = GT
-          cmpHead  NNF.SVar{}    NNF.Atv{}     = GT
-          cmpHead  NNF.SVar{}    NNF.Down{}    = LT
-          cmpHead  NNF.Down{}    NNF.Top       = GT
-          cmpHead  NNF.Down{}    NNF.At{}      = GT
-          cmpHead  NNF.Down{}    NNF.Atv{}     = GT
-          cmpHead  NNF.Down{}    NNF.SVar{}    = GT
-          cmpHead  s             t             = compare (weightHead $ F s)
-                                                         (weightHead $ F t)
+          cmpHead (NNF.Nom  i)    (NNF.Nom  j)    = compare i j
+          cmpHead (NNF.Prop p)    (NNF.Prop q)    = compare p q
+          cmpHead (NNF.SVar x)    (NNF.SVar y)    = compare x y
+          --
+          cmpHead (NNF.NegNom  i) (NNF.NegNom  j) = compare i j
+          cmpHead (NNF.NegProp p) (NNF.NegProp q) = compare p q
+          cmpHead (NNF.NegSVar x) (NNF.NegSVar y) = compare x y
+          --
+          cmpHead (NNF.Diam r _)  (NNF.Diam s _)  = compare r s
+          cmpHead (NNF.Box  r _)  (NNF.Box  s _)  = compare r s
+          --
+          cmpHead (NNF.Conj xs)   (NNF.Conj ys)   = cmpLen xs ys
+          cmpHead (NNF.Disj xs)   (NNF.Disj ys)   = cmpLen xs ys
+          --
+          cmpHead  s t = case compare (weightHead $ F s) (weightHead $ F t) of
+                            EQ  -> compare (linear s) (linear t)
+                            res -> res
           --
           cmpLen  [] [] = EQ
           cmpLen  []  _ = LT
           cmpLen  _  [] = GT
           cmpLen (_:xs) (_:ys) = cmpLen xs ys
+          --
+          linear :: NNF_Formula a -> Int
+          linear NNF.Nom{}     = 0
+          linear NNF.Top       = 1
+          linear NNF.At{}      = 2
+          linear NNF.Atv{}     = 3
+          linear NNF.SVar{}    = 4
+          linear NNF.Down{}    = 5
+          linear NNF.Diam{}    = 6
+          linear NNF.Box{}     = 7
+          linear NNF.Prop{}    = 8
+          linear NNF.Conj{}    = 9
+          linear NNF.Disj{}    = 10
+          linear NNF.NegNom{}  = 11
+          linear NNF.NegTop{}  = 12
+          linear NNF.NegSVar{} = 13
+          linear NNF.NegProp{} = 14
+          linear NNF.Opaque{}  = error "linear: opaque!"
 
 weightHead :: Formula a -> Int
 weightHead (F f) = case f of
@@ -534,8 +589,8 @@ weightHead (F f) = case f of
           weightHead'  NNF.Box{}     = 5
             -- we favor @ip over @i<>j, etc
           weightHead'  NNF.Prop{}    = 30
-          weightHead' (NNF.Conj fs) = 50 + length fs
-          weightHead' (NNF.Disj fs) = 60 + length fs
+          weightHead' (NNF.Conj fs)  = 50 + length fs
+          weightHead' (NNF.Disj fs)  = 60 + length fs
             -- neg's like in @i-p, weight a lot, so we can favour resolution
             -- over other structural rules
           weightHead'  NNF.NegNom{}  = 201
