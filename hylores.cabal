@@ -22,7 +22,8 @@ Executable          hylores
                        filepath >= 1, filepath < 2,
                        directory >= 1, directory < 2,
                        QuickCheck >= 1, QuickCheck < 2,
-                       hylolib >= 1.1, stm
+                       hylolib >= 1.2, hylolib < 1.3,
+                       stm
   Extensions:          GADTs
                        EmptyDataDecls
                        ScopedTypeVariables
