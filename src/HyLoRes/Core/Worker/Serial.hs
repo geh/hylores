@@ -159,9 +159,8 @@ toFullClause cl = do s  <- get
 
 subsumptionCheck :: FullClause (At Nom Opaque) -> Worker Bool
 subsumptionCheck cl =
-    do s <- get
-       let wasSubsumed = ST.subsumes (subsTrie s) cl
-       if wasSubsumed
+    do trie <- gets subsTrie
+       if ST.subsumes trie cl
          then return False
          else do cbf <- gets cbfIdx
                  let (bwSubs,cbf') = CbFI.addToIndexLookupSubs cl cbf
@@ -170,8 +169,8 @@ subsumptionCheck cl =
                  mapM_ (onClauseSet_ . CS.removeClauseById) bws
                  logBwSubsumptions cl bws
                  --
-                 put s{subsTrie = ST.add cl (subsTrie s),
-                       cbfIdx   = cbf'}
+                 modify $ \s -> s{subsTrie = ST.add cl (subsTrie s),
+                                  cbfIdx   = cbf'}
                  --
                  return True
 
