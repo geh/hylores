@@ -166,11 +166,12 @@ subsumptionCheck cl =
                  let (bwSubs,cbf') = CbFI.addToIndexLookupSubs cl cbf
                  let bws = Set.toList bwSubs
                  --
-                 mapM_ (onClauseSet_ . CS.removeClauseById) bws
+                 removedCls <- mapM (onClauseSet . CS.removeClauseById) bws
                  logBwSubsumptions cl bws
+                 let cbf'' = foldl' (flip CbFI.removeFromIndex) cbf' removedCls
                  --
-                 modify $ \s -> s{subsTrie = ST.add cl (subsTrie s),
-                                  cbfIdx   = cbf'}
+                 put s{subsTrie = ST.add cl (subsTrie s),
+                       cbfIdx   = cbf'}
                  --
                  return True
 

@@ -215,11 +215,12 @@ removeFromInUse :: FullClause (At Nom f) -> ClauseSet -> ClauseSet
 removeFromInUse cl cs = removeFromIndexes cl cs{inUse = IU.remove cl (inUse cs)}
 
 
-removeClauseById :: ClauseId -> ClauseSet -> ClauseSet
-removeClauseById clId cs = case location of
-                             Clauses -> removeFromClauses fullClause cs
-                             InUse   -> removeFromInUse fullClause cs
+removeClauseById :: ClauseId -> ClauseSet -> (ClauseSet, FullClause (At Nom Opaque))
+removeClauseById clId cs = (cs', fullClause)
     where (location, fullClause) = allFullClauses cs ! clId
+          cs' = case location of
+                    Clauses -> removeFromClauses fullClause cs
+                    InUse   -> removeFromInUse   fullClause cs
 
 
 -------------------------------------------------------------------------------

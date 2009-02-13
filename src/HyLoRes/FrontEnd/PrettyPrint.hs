@@ -78,7 +78,7 @@ logBwSubsumptions :: MonadLogger m
                   -> [ClauseId]
                   -> m ()
 logBwSubsumptions cl cls = log L_State $ concatMap showBwSubsumption cls
-    where showBwSubsumption clId = concat ["In-use clause ",
+    where showBwSubsumption clId = concat ["Old clause ",
                                            show clId,
                                            " was subsumed by new clause ",
                                            show (clauseId cl),

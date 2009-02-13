@@ -279,7 +279,7 @@ disableSubsumedPremise s c =
        onClauseSet_ $ case s of
          IsSubset  -> CS.removeFromInUse c
          Semantic  -> CS.removeFromInUse c
-         ByParUnit -> CS.removeClauseById (clauseId c)
+         ByParUnit -> \cs -> fst (CS.removeClauseById (clauseId c) cs)
          None      -> fail "disableSubsumedPremise: subsumption == None??"
 
 
