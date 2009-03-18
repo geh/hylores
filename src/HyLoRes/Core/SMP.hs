@@ -14,6 +14,7 @@ import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.SelFunction ( SelFunc, fromSelFuncString )
 
 import qualified HyLoRes.Subsumption.CASSubsumptionTrie as ST
+import qualified HyLoRes.Subsumption.ClausesByFormulaIndex as CBF
 
 import HyLo.Signature ( getSignature )
 
@@ -77,6 +78,7 @@ connectParts n alg sf input_clauses p build_stats timeout_signal =
        d2w <- listArray (0, maxWId) `liftM` sequence [newChan | _ <- [1 .. n]]
        w2d <- newChan
        trie <- newIORef ST.empty
+       mvar <- newMVar CBF.emptyIndex
        --
        wIds <- forM (indices d2w) $ \i -> do
           stats <- build_stats
@@ -87,7 +89,7 @@ connectParts n alg sf input_clauses p build_stats timeout_signal =
           --
           let input_sig = foldMap getSignature input_clauses
           let worker_action = solve input_sig >> return ()
-          threadId <- forkIO $ runSMP worker_action chans i p stats trie
+          threadId <- forkIO $ runSMP worker_action chans i p stats trie mvar
           return (threadId, stats)
        --
        let dc = DC{dtoMain           = chanToMain,

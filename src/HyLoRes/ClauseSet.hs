@@ -72,7 +72,7 @@ type New     = [BasicClause]
 type Clauses = ClausesClauseSet
 type InUse   = InUseClauseSet
 
-data ClauseLocation = Clauses | InUse
+data ClauseLocation = Clauses | InUse | None
 
 data ClauseSet = CS{
     new            :: New,
@@ -215,12 +215,13 @@ removeFromInUse :: FullClause (At Nom f) -> ClauseSet -> ClauseSet
 removeFromInUse cl cs = removeFromIndexes cl cs{inUse = IU.remove cl (inUse cs)}
 
 
-removeClauseById :: ClauseId -> ClauseSet -> (ClauseSet, FullClause (At Nom Opaque))
-removeClauseById clId cs = (cs', fullClause)
-    where (location, fullClause) = allFullClauses cs ! clId
-          cs' = case location of
-                    Clauses -> removeFromClauses fullClause cs
-                    InUse   -> removeFromInUse   fullClause cs
+removeClauseById :: ClauseId -> ClauseSet -> (ClauseSet, Maybe (FullClause (At Nom Opaque)))
+removeClauseById clId cs = result
+    where (location, fullClause) = if EMap.member clId (allFullClauses cs) then allFullClauses cs ! clId else (None, fullClause)
+          result = case location of
+                    Clauses -> (removeFromClauses fullClause cs, Just fullClause)
+                    InUse   -> (removeFromInUse   fullClause cs, Just fullClause)
+		    None    -> (cs, Nothing) 
 
 
 -------------------------------------------------------------------------------

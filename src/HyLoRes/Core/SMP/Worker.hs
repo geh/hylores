@@ -9,7 +9,7 @@ module HyLoRes.Core.SMP.Worker(
 
     cycleCount, incCycleCount,
 
-    onClauseSet, onClauseSet_, fromClauseSet,
+    onClauseSet, onClauseSet_, fromClauseSet, onClausesIndex_,
 
     getDirective, unsatDetected, postProcessNew
 )
@@ -20,15 +20,21 @@ import Prelude hiding ( log, cycle )
 
 import Control.Applicative ( (<$>) )
 
+
+import Data.List            ( sortBy , foldl')
+import Data.Maybe
+
 import Control.Concurrent.Chan
 import Control.Monad.State
 import Control.Monad.Reader
+import Control.Concurrent.MVar
 
 import qualified Data.Set as Set
+import qualified Data.EnumSet as ESet
 
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause  ( FullClause, specialize, clauseId, ClauseId )
-import HyLoRes.Clause             ( size)
+import HyLoRes.Clause             ( size )
 import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 
 import HyLoRes.ClauseSet.InUse (InUseClauseSet, allClauses)
@@ -39,6 +45,9 @@ import qualified HyLoRes.ClauseSet as CS
 
 import HyLoRes.Subsumption.CASSubsumptionTrie ( CASSubsumptionTrie )
 import qualified HyLoRes.Subsumption.CASSubsumptionTrie as ST
+
+import HyLoRes.Subsumption.ClausesByFormulaIndex ( ClausesByFormulaIndex )
+import qualified HyLoRes.Subsumption.ClausesByFormulaIndex as CbFI
 
 import Data.IORef
 
@@ -55,7 +64,9 @@ import HyLoRes.Logger ( MonadLogger, LoggerT, runLoggerT, log, LoggerEvent(..) )
 import HyLoRes.Statistics ( StatisticsT, runStatisticsT,
                             MonadStatistics, StatsValues )
 
-import HyLoRes.FrontEnd.PrettyPrint ( logSubsumptions )
+import HyLoRes.FrontEnd.PrettyPrint ( logSubsumptions, logBwSubsumptions )
+
+import HyLoRes.Util         ( compareUsing )
 
 data WorkerChans = WC {toMain         :: ChWorkerToMain,
                        fromDispatcher :: ChDispatcherToWorker,
@@ -67,8 +78,9 @@ newtype Worker a = WR {unWR :: ReaderT Params      (
                                LoggerT             (
                                StatisticsT         (
                                StateT WorkerState  (
-			       StateT (IORef CASSubsumptionTrie)
-                               IO)))))) a}
+			       StateT (IORef CASSubsumptionTrie)(
+			       ReaderT (MVar ClausesByFormulaIndex)
+                               IO))))))) a}
                          deriving (Functor, Monad, MonadIO,
                                    MonadStatistics, MonadLogger)
 
@@ -123,20 +135,32 @@ subsumptionCheck fcl =  -- Check if already in Clauses since a worker
                             else do tr <- trie
                                     subsumed <- liftIO $ (do subsumes fcl tr)
 				    addClauseId $ clauseId fcl
-				    return subsumed
+				    if  subsumed
+				      then return False
+				      else do mvar <- cbIndex
+					      cbf <- liftIO $ takeMVar mvar
+					      let (bwSubs,cbf') = CbFI.addToIndexLookupSubs fcl cbf
+                 			      let bws = ESet.toList bwSubs
+                                              --
+
+                			      removedCls <- mapM (onClauseSet . CS.removeClauseById) bws
+                			      logBwSubsumptions fcl bws
+					      let cbf'' = foldl' (flip CbFI.removeFromIndex) cbf' (catMaybes removedCls)
+					      liftIO $ putMVar mvar cbf''
+				              return True
 
 subsumes :: FullClause (At Nom Opaque) -> IORef CASSubsumptionTrie->  IO (Bool)
 subsumes cl tr = -- If the clause is Eq or a Rel Diam add it to trie 
-                 -- and always return true since those clauses are sent to
-                 -- more than one Worker and all of them should process it 
+                 -- and always return False since those clauses are sent to
+                 -- more than one Worker and all of them should process it
                  do if isEq cl || isRelDiam cl
                      then do ST.add cl tr
-                             return True
+                             return False
                      else do subsumed <- ST.subsumes tr cl
                              if subsumed
-                               then return False
+                               then return True
                                else do ST.add cl tr
-                                       return True
+                                       return False
 
 runWorker :: Worker a
           -> WorkerChans
@@ -144,15 +168,17 @@ runWorker :: Worker a
           -> Params
           -> StatsValues
           -> IORef CASSubsumptionTrie
+	  -> MVar ClausesByFormulaIndex
           -> IO a
-runWorker w wc wId p s st = (`evalStateT` st)
-                            . (`evalStateT` initialState)
-                            . (`runStatisticsT` s)
-                            . (`runLoggerT` (logPref, loggerCfg p))
-                            . (`runReaderT` wId)
-                            . (`runReaderT` wc)
-                            . (`runReaderT` p)
-                            . unWR $ w
+runWorker w wc wId p s st cbi = (`runReaderT` cbi)
+				. (`evalStateT` st)
+                                . (`evalStateT` initialState)
+                                . (`runStatisticsT` s)
+                                . (`runLoggerT` (logPref, loggerCfg p))
+                                . (`runReaderT` wId)
+                                . (`runReaderT` wc)
+                                . (`runReaderT` p)
+                                . unWR $ w
     where initialState = S{cycle       = 0,
                            clauseSet   = CS.empty (clausesOrd p),
                            clausesSize = 0,
@@ -171,14 +197,22 @@ onClauseSet f = WR (lift . lift . lift . lift . lift $ m)
                  put s{clauseSet = cs'}
                  return r
 
+onClausesIndex_ :: (ClausesByFormulaIndex -> ClausesByFormulaIndex) -> Worker ()
+onClausesIndex_ f =  do mvar <- cbIndex
+                        cbf <- liftIO $ takeMVar mvar
+                        liftIO $ putMVar mvar (f cbf)
+
 fromClauseSet :: (ClauseSet -> a) -> Worker a
 fromClauseSet f = WR (lift . lift . lift . lift . lift $ gets (f . clauseSet))
-
+ 
 cycleCount :: Worker CycleCount
 cycleCount = WR  (lift . lift . lift . lift . lift  $ gets cycle)
 
 trie :: Worker (IORef CASSubsumptionTrie)
 trie = WR  (lift . lift . lift .lift . lift . lift  $ get)
+
+cbIndex :: Worker (MVar ClausesByFormulaIndex)
+cbIndex = WR (lift . lift . lift . lift . lift . lift . lift $ ask)
 
 incCycleCount :: Worker ()
 incCycleCount = WR (lift . lift . lift . lift . lift  $ modify addOne)
@@ -214,15 +248,21 @@ getDirective = do ok_to_block   <- fromClauseSet CS.nothingInClauses
                            return Abort
                     --
                     D2W_CLAUSES new_clauses ->
-                        do  (survived, subsumed) <- partitionM subsumptionCheck new_clauses
-                            logSubsumptions subsumed
-                            clauses_is_empty <- fromClauseSet CS.nothingInClauses
+                        do  -- sort by size so potential subsumers are added first
+		            let sorted_new = sortBy (compareUsing size) new_clauses
 
-                            -- we reset the saved clauses size, taking into
+			    -- we reset the saved clauses size, taking into
                             -- into account the number of new clauses. this
                             -- value is later used during postprocessing to
                             -- infer the number of clauses actually processed
                             resetSavedClausesSize (length new_clauses)
+
+                            (survived, subsumed) <- partitionM subsumptionCheck sorted_new
+
+                            logSubsumptions subsumed
+                            clauses_is_empty <- fromClauseSet CS.nothingInClauses
+
+
                             if clauses_is_empty && null survived
                                then return $ AllSubsumed
                                else return $ Continue survived
@@ -235,12 +275,13 @@ postProcessNew =
     do new <- fromClauseSet CS.new
        log L_Comm $ concat ["New : ", show new]
        --
-       log L_Comm $ concat ["New Size : ", show $ length new]
+
        --
        clauses_size_on_start <- savedClausesSize
        current_clauses_size  <- fromClauseSet CS.clausesSize
        let processed_clauses = clauses_size_on_start - current_clauses_size
        --
+       log L_Comm $ concat ["Processed clauses : ", show $ processed_clauses]
        sendToDispatcher processed_clauses new
        --
        onClauseSet_ CS.emptyNew

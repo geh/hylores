@@ -13,12 +13,14 @@ import Control.Concurrent.Chan
 import Control.Applicative ( (<$>) )
 
 import qualified Data.Map as Map
+import qualified Data.Set as Set
 
 import Data.Array    ( Array, (!), bounds, rangeSize )
-import Data.List     (foldl', sortBy, partition)
+import Data.List     (foldl', partition, sortBy)
 import Data.Foldable ( foldMap )
 import Data.Maybe    ( Maybe (..), catMaybes )
 
+import HyLoRes.Util ( compareUsing )
 import HyLo.Signature ( getSignature )
 
 import HyLoRes.Clause             ( toAscFormulaList , size)
@@ -32,7 +34,7 @@ import HyLoRes.Clause.SelFunction ( SelFunc )
 import HyLoRes.ClauseSet.InUse    ( InUseClauseSet, add, newSet )
 import qualified HyLoRes.ClauseSet.InUse as IU
 
-import HyLoRes.Util         ( compareUsing )
+
 import HyLoRes.Util.Timeout ( TimeoutSignal, isTimeout )
 
 import HyLoRes.Formula ( NomSym, At, Nom, Opaque, symbol, label, 
@@ -87,7 +89,8 @@ data DispatcherState = S{newClauses :: [BasicClause],
                          nextClId   :: ClauseId,
                          formRep    :: FormRep,
                          workerMap  :: NomWorkerMap,
-                         nextWorker :: WorkerId}
+                         nextWorker :: WorkerId,
+			 msgs       :: Map.Map WorkerId (Set.Set (FullClause (At Nom Opaque)))}
 
 instance MonadState DispatcherState Dispatcher where
     get   = D (lift . lift $ get)
@@ -117,6 +120,7 @@ runDispatcher chans lc sf init_cls ts da
                            nextClId   = 0,
                            formRep    = FR.empty,
                            workerMap  = Map.empty,
+                           msgs       = Map.empty,
                            nextWorker = 0}
 fromDispatchAlgString :: String -> DispatchAlgorithm
 fromDispatchAlgString "HASH" = HASH
@@ -189,29 +193,52 @@ dispatchClauses waiting sf =
        let sortedNew = sortBy (compareUsing size) new
        fullCls <- mapM (mkFullClause sf) sortedNew
        n <- asks workerCount
-       df <- asks dispatchFunc
-       let (eq, notEq)  = partition isEq fullCls 
+       if (n == 1)
+         then do if ( length fullCls == 0)
+                   then do workers <- channel toWorkers
+                           --liftIO $ writeChan (workers ! 0) (D2W_CLAUSES [])
+                           return (0, waiting)
+                   else do workers <- channel toWorkers
+                           liftIO $ writeChan  (workers ! 0 ) (D2W_CLAUSES fullCls )
+                           return $ ( length fullCls, waiting + (length fullCls))
+         else do df <- asks dispatchFunc
+                 let (eq, notEq)  = partition isEq fullCls
        --
-       cl <-  classifyListByM  ( df . symbol . label . distFormula) notEq
+                 cl <-  classifyListByM  ( df . symbol . label . distFormula) notEq
 
-       when (not . null $ eq) $
-            sendToAllWorkers eq
+                 when (not . null $ eq) $
+                      addToAllWorkers eq
 
-       let diam =  catMaybes $ map asRelDiam  notEq
+                 let diam =  catMaybes $ map asRelDiam  notEq
        
-       cl2 <- classifyListByM (df . thrd . flatten .  distFormula) diam
-
-       mapM_ w (map (\(a,b) -> (a, b)) $ (Map.toList cl))
-       mapM_ w (map (\(a,b) -> (a, (map opaqueClause b))) $ (Map.toList cl2))
-       let dispatched = (length diam + length notEq + ((length eq ) * n ))
-       return $ (dispatched,waiting + dispatched)
+                 cl2 <- classifyListByM (df . thrd . flatten .  distFormula) diam
+                 mapM_ addToWorkerMsg (map (\(a,b) -> (a, b)) $ (Map.toList cl))
+                 mapM_ addToWorkerMsg (map (\(a,b) -> (a, (map opaqueClause b))) $ (Map.toList cl2))
+                 dispatched <- sendMsgsToWorkers
+                 return $ (dispatched,waiting + dispatched)
     where thrd (_, _, x) = x
 
-w ::  (WorkerId , [FullClause (At Nom Opaque)]) -> Dispatcher ()
-w (n,clauses)  =
-    do workers <- channel toWorkers
-       liftIO $ writeChan (workers ! n) (D2W_CLAUSES (clauses) )
-       log L_Comm $ concat ["Sent ", show (length $ (clauses)), " to Worker ", show n]
+addToWorkerMsg ::  (WorkerId , [FullClause (At Nom Opaque)]) -> Dispatcher ()
+addToWorkerMsg (n,clauses)  =
+    do s <- get
+       let set = Map.findWithDefault Set.empty n (msgs s)
+       let set' = Set.union set (Set.fromList clauses)
+       put s {msgs = Map.insert n set' (msgs s)}
+
+sendMsgsToWorkers :: Dispatcher (Int)
+sendMsgsToWorkers = do s <- get
+                       n <- fromIntegral <$> (asks workerCount)
+                       res <- forM [0..n-1] $ \workerId -> do
+                                  workers <- channel toWorkers
+                                  let set = Map.findWithDefault Set.empty workerId (msgs s)
+                                  if (Set.size set) > 0
+                                    then do let fcls = Set.toList set
+                                            liftIO $ writeChan (workers ! workerId) (D2W_CLAUSES fcls)
+                                            log L_Comm $ concat ["Sent ", show (length $ (fcls)), " to Worker ", show workerId]
+                                            return $ length fcls
+                                    else return 0
+                       put s {msgs = Map.empty}
+                       return $ sum res
 
 isEq :: FullClause (At Nom Opaque) -> Bool
 isEq cl = case specialize cl of { AtNom c -> size c == 1; _ -> False }
@@ -228,16 +255,26 @@ mkFullClause sf cl = do s <- get
                         return $ makeFullClause (formRep s) sf (nextClId s) cl
 
 readWorkerMsgs :: Dispatcher (Int, [BasicClause])
-readWorkerMsgs = do workerChan <- channel fromWorkers
-                    NEW p n <- liftIO $ readChan workerChan
-                    return (p,n)
+readWorkerMsgs = do m <- fromIntegral <$> (asks workerCount)
+                    workerChan <- channel fromWorkers
+                    res <- forM [0..m-1] $ \_ -> do
+                              emptyChan <- liftIO $ isEmptyChan workerChan
+                              if ( emptyChan )
+                               then return (0,[])
+                               else do NEW p n <- liftIO $ readChan workerChan
+                                       return (p,n)
+                    let r = foldl' f1 (0,[]) res
+                    return r
+
+f1 :: (Int, [BasicClause]) -> (Int, [BasicClause]) -> (Int, [BasicClause])
+f1 a b = ((fst a) + (fst b), (snd a) ++ (snd b))
 
 addToNew :: BasicClause -> Dispatcher ()
 addToNew cl = do s <- get
                  let cl' = mergeAllDiamonds cl
                  let fs =  map fromNF (toAscFormulaList cl')
                  put s{formRep    = foldl' FR.insert (formRep s) fs,
-                       newClauses = cl':newClauses s}
+                       newClauses = (newClauses s) ++ [cl']}
 
 
 {- addAllToNew: Given
@@ -248,8 +285,9 @@ addToNew cl = do s <- get
   adds all the given clauses to New (using addToNew)
 -}
 addAllToNew :: [BasicClause] -> Dispatcher ()
-addAllToNew cls = do modify $ \s -> s{newClauses = []}
-                     mapM_ addToNew cls
+addAllToNew cls = do let sorted_new = sortBy (compareUsing size) cls
+		     modify $ \s -> s{newClauses = []}
+                     mapM_ addToNew sorted_new
 
 
 sendStopToWorkers :: Dispatcher ()
@@ -259,20 +297,22 @@ sendStopToWorkers =
            workers <- channel toWorkers
            liftIO $ writeChan (workers ! workerId) GET_INUSE
 
-sendToAllWorkers :: [FullClause (At Nom Opaque)] -> Dispatcher ()
-sendToAllWorkers fcls =
+addToAllWorkers :: [FullClause (At Nom Opaque)] -> Dispatcher ()
+addToAllWorkers fcls =
     do n <- fromIntegral <$> (asks workerCount)
        forM_ [0..n-1] $ \workerId -> do
-           workers <- channel toWorkers
-           liftIO $ writeChan (workers ! workerId) (D2W_CLAUSES fcls)
+	    addToWorkerMsg (workerId, fcls)
 
 getInUseFromWorkers :: Dispatcher InUseClauseSet
 getInUseFromWorkers =
     do n <- (asks workerCount)
        workerChan <- channel fromWorkers
        clauses <- forM [1..n] $ \_ -> do
-                    INUSE cls <- liftIO $ readChan workerChan
-                    return cls
+                      msg <- liftIO $ readChan workerChan
+                      case msg of
+                       INUSE cls -> return cls
+                       NEW _  _  -> do INUSE cls' <- liftIO $ readChan workerChan
+                                       return cls'
        let cls = foldl (++) [] clauses
        return $ execState(mapM_ addToInUse cls) newSet
 

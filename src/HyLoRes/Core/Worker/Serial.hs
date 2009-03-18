@@ -1,7 +1,7 @@
 module HyLoRes.Core.Worker.Serial (
     Worker, runWorker,
 
-    onClauseSet, onClauseSet_, fromClauseSet,
+    onClauseSet, onClauseSet_, fromClauseSet, onClausesIndex_,
     cycleCount, incCycleCount,
 
     param, params,
@@ -23,7 +23,7 @@ import Control.Monad.State  ( MonadState(..), StateT, evalStateT, gets, modify )
 
 import HyLoRes.Statistics   ( StatisticsT, runStatisticsT,
                               MonadStatistics, StatsValues )
-import HyLoRes.Logger       ( MonadLogger, LoggerT, runLoggerT )
+import HyLoRes.Logger ( MonadLogger, LoggerT, runLoggerT )
 
 import HyLoRes.ClauseSet    ( ClauseSet, ClauseId )
 import qualified HyLoRes.ClauseSet as CS
@@ -53,6 +53,7 @@ import HyLoRes.Config ( Params (..) )
 import HyLoRes.Util         ( compareUsing )
 import HyLoRes.Util.Timeout ( TimeoutSignal, isTimeout )
 
+import Data.Maybe
 
 newtype Worker a = W{unHLR :: ReaderT WorkerEnv   (
                               LoggerT             (
@@ -107,6 +108,9 @@ onClauseSet f = do s <- get
                    put s{clauseSet = cs'}
                    return r
 
+onClausesIndex_ :: (ClausesByFormulaIndex -> ClausesByFormulaIndex) -> Worker ()
+onClausesIndex_ f =  modify $ \s -> s{cbfIdx = f (cbfIdx s)}
+
 fromClauseSet :: (ClauseSet -> a) -> Worker a
 fromClauseSet f = gets (f . clauseSet)
 
@@ -157,7 +161,7 @@ toFullClause cl = do s  <- get
                      return $ makeFullClause (formRep s) sf (nextClId s) cl
 
 
-subsumptionCheck :: FullClause (At Nom Opaque) -> Worker Bool
+subsumptionCheck :: FullClause (At Nom Opaque) -> Worker (Bool)
 subsumptionCheck cl =
     do trie <- gets subsTrie
        if ST.subsumes trie cl
@@ -168,10 +172,9 @@ subsumptionCheck cl =
                  --
                  removedCls <- mapM (onClauseSet . CS.removeClauseById) bws
                  logBwSubsumptions cl bws
-                 let cbf'' = foldl' (flip CbFI.removeFromIndex) cbf' removedCls
+                 let cbf'' = foldl' (flip CbFI.removeFromIndex) cbf' (catMaybes removedCls)
                  --
-                 put s{subsTrie = ST.add cl (subsTrie s),
-                       cbfIdx   = cbf'}
+                 modify $ \s -> s{subsTrie = ST.add cl (subsTrie s), cbfIdx = cbf''}
                  --
                  return True
 

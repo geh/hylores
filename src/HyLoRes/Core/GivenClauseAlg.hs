@@ -43,6 +43,7 @@ import HyLoRes.Clause.FullClause  ( FullClause,
 import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 
 import qualified HyLoRes.ClauseSet as CS
+import qualified HyLoRes.Subsumption.ClausesByFormulaIndex as CBI
 import HyLoRes.ClauseSet.InUse ( allClausesIdx, unitEqIdx )
 
 import HyLoRes.Core.Rule.Base ( Rule, Binary, Unary, Subsumption(..),
@@ -65,7 +66,7 @@ import HyLoRes.Util ( atLeastOne    )
 
 import HyLoRes.Core.Worker.Base ( Result(..), Directive(..) )
 import HyLoRes.Core.Worker      ( Worker,
-                                  fromClauseSet, onClauseSet, onClauseSet_,
+                                  fromClauseSet, onClauseSet, onClauseSet_, onClausesIndex_,
                                   cycleCount, incCycleCount, param,
                                   getDirective, unsatDetected, postProcessNew )
 
@@ -281,7 +282,7 @@ disableSubsumedPremise s c =
          Semantic  -> CS.removeFromInUse c
          ByParUnit -> \cs -> fst (CS.removeClauseById (clauseId c) cs)
          None      -> fail "disableSubsumedPremise: subsumption == None??"
-
+       onClausesIndex_ $  (CBI.removeFromIndex c)
 
 {- selectGiven: Given
 
@@ -374,4 +375,5 @@ solve sig =
                       (_,_,subs) -> do logPremiseSubsumption given_cl subs
                                        Stats.recordSubsumedPremise
                                        postProcessNew
+			 	       onClausesIndex_ (CBI.removeFromIndex given_cl)
                                        tryNext

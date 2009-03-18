@@ -6,7 +6,7 @@ module HyLoRes.Core.Worker (
 
     --
 
-    onClauseSet, onClauseSet_, fromClauseSet,
+    onClauseSet, onClauseSet_, fromClauseSet, onClausesIndex_,
 
     cycleCount, incCycleCount,
 
@@ -30,11 +30,14 @@ import qualified HyLoRes.Core.Worker.Serial as Serial
 import qualified HyLoRes.Core.SMP.Worker as SMP
 
 import HyLoRes.Subsumption.CASSubsumptionTrie ( CASSubsumptionTrie )
+import HyLoRes.Subsumption.ClausesByFormulaIndex
 
 import Data.IORef
 
+
 import HyLoRes.Util.Timeout ( TimeoutSignal )
 
+import Control.Concurrent.MVar
 
 data Serial
 data SMP
@@ -105,6 +108,8 @@ onClauseSet f = Wrap $ pick (Serial.onClauseSet f) (SMP.onClauseSet f)
 fromClauseSet :: (ClauseSet -> a)  -> Worker t a
 fromClauseSet f = Wrap $ pick (Serial.fromClauseSet f) (SMP.fromClauseSet f)
 
+onClausesIndex_ :: (ClausesByFormulaIndex -> ClausesByFormulaIndex) -> Worker t ()
+onClausesIndex_ f = Wrap $ pick (Serial.onClausesIndex_ f)  (SMP.onClausesIndex_ f)
 
 cycleCount :: Worker t CycleCount
 cycleCount = Wrap $ pick Serial.cycleCount SMP.cycleCount
@@ -142,6 +147,7 @@ runSMP  :: Worker SMP a
         -> Params
         -> StatsValues
 	-> IORef CASSubsumptionTrie
+	-> MVar ClausesByFormulaIndex
         -> IO a
 runSMP (Wrap worker) = case worker SMP of
                          I2 m -> SMP.runWorker m

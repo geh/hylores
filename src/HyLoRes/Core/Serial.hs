@@ -3,10 +3,10 @@ module HyLoRes.Core.Serial ( runHyLoRes )
 where
 
 import Data.Foldable ( foldMap )
--- import Control.Concurrent.MVar ( MVar )
-
+import Data.List ( sortBy )
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.SelFunction ( fromSelFuncString )
+import HyLoRes.Clause ( size )
 
 import HyLo.Signature ( getSignature )
 
@@ -22,7 +22,7 @@ import HyLoRes.Core.Worker         ( runSerial, postProcessNew, onClauseSet_ )
 import HyLoRes.Core.GivenClauseAlg ( solve )
 
 import HyLoRes.Util.Timeout ( TimeoutSignal )
-
+import HyLoRes.Util ( compareUsing )
 
 runHyLoRes :: [BasicClause]
            -> Params
@@ -36,7 +36,7 @@ runHyLoRes input_clauses params clp timeout_signal =
     --
     where input_sig = foldMap getSignature input_clauses
           sel_fun   = fromSelFuncString (selFuncStr clp)
-          go        = do onClauseSet_ $ CS.addAllToNew input_clauses
+          go        = do onClauseSet_ $ CS.addAllToNew (sortBy (compareUsing size) input_clauses )
                          postProcessNew
                          solve input_sig
 
