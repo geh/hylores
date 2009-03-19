@@ -192,30 +192,28 @@ dispatchClauses waiting sf =
     do new <- gets newClauses
        let sortedNew = sortBy (compareUsing size) new
        fullCls <- mapM (mkFullClause sf) sortedNew
-       n <- asks workerCount
-       if (n == 1)
-         then do if ( length fullCls == 0)
-                   then do workers <- channel toWorkers
-                           --liftIO $ writeChan (workers ! 0) (D2W_CLAUSES [])
-                           return (0, waiting)
-                   else do workers <- channel toWorkers
-                           liftIO $ writeChan  (workers ! 0 ) (D2W_CLAUSES fullCls )
-                           return $ ( length fullCls, waiting + (length fullCls))
-         else do df <- asks dispatchFunc
-                 let (eq, notEq)  = partition isEq fullCls
-       --
-                 cl <-  classifyListByM  ( df . symbol . label . distFormula) notEq
+       if ( length fullCls == 0)
+	  then return (0, waiting)
+          else do n <- asks workerCount
+                  if (n == 1)
+                     then do workers <- channel toWorkers
+                             liftIO $ writeChan  (workers ! 0 ) (D2W_CLAUSES fullCls )
+                             return $ ( length fullCls, waiting + (length fullCls))
+                     else do df <- asks dispatchFunc
+                             let (eq, notEq)  = partition isEq fullCls
+                             
+                             cl <-  classifyListByM  ( df . symbol . label . distFormula) notEq
 
-                 when (not . null $ eq) $
-                      addToAllWorkers eq
+                             when (not . null $ eq) $
+                                  addToAllWorkers eq
 
-                 let diam =  catMaybes $ map asRelDiam  notEq
+                             let diam =  catMaybes $ map asRelDiam  notEq
        
-                 cl2 <- classifyListByM (df . thrd . flatten .  distFormula) diam
-                 mapM_ addToWorkerMsg (map (\(a,b) -> (a, b)) $ (Map.toList cl))
-                 mapM_ addToWorkerMsg (map (\(a,b) -> (a, (map opaqueClause b))) $ (Map.toList cl2))
-                 dispatched <- sendMsgsToWorkers
-                 return $ (dispatched,waiting + dispatched)
+                             cl2 <- classifyListByM (df . thrd . flatten .  distFormula) diam
+                             mapM_ addToWorkerMsg (map (\(a,b) -> (a, b)) $ (Map.toList cl))
+                             mapM_ addToWorkerMsg (map (\(a,b) -> (a, (map opaqueClause b))) $ (Map.toList cl2))
+                             dispatched <- sendMsgsToWorkers
+                             return $ (dispatched,waiting + dispatched)
     where thrd (_, _, x) = x
 
 addToWorkerMsg ::  (WorkerId , [FullClause (At Nom Opaque)]) -> Dispatcher ()
@@ -255,7 +253,7 @@ mkFullClause sf cl = do s <- get
                         return $ makeFullClause (formRep s) sf (nextClId s) cl
 
 readWorkerMsgs :: Dispatcher (Int, [BasicClause])
-readWorkerMsgs = do m <- fromIntegral <$> (asks workerCount)
+readWorkerMsgs = do m <- asks workerCount
                     workerChan <- channel fromWorkers
                     res <- forM [0..m-1] $ \_ -> do
                               emptyChan <- liftIO $ isEmptyChan workerChan
@@ -285,9 +283,8 @@ addToNew cl = do s <- get
   adds all the given clauses to New (using addToNew)
 -}
 addAllToNew :: [BasicClause] -> Dispatcher ()
-addAllToNew cls = do let sorted_new = sortBy (compareUsing size) cls
-		     modify $ \s -> s{newClauses = []}
-                     mapM_ addToNew sorted_new
+addAllToNew cls = do modify $ \s -> s{newClauses = []}
+                     mapM_ addToNew cls
 
 
 sendStopToWorkers :: Dispatcher ()

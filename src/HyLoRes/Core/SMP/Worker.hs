@@ -33,7 +33,7 @@ import qualified Data.Set as Set
 import qualified Data.EnumSet as ESet
 
 import HyLoRes.Clause.BasicClause ( BasicClause )
-import HyLoRes.Clause.FullClause  ( FullClause, specialize, clauseId, ClauseId )
+import HyLoRes.Clause.FullClause  ( FullClause, specialize, ClauseId )
 import HyLoRes.Clause             ( size )
 import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 
@@ -126,28 +126,21 @@ isRelDiam cl = case specialize cl of
                  _           -> False
 
 subsumptionCheck :: FullClause (At Nom Opaque) -> Worker (Bool)
-subsumptionCheck fcl =  -- Check if already in Clauses since a worker
-                        -- may receive the same clause twice 
-                        do ids <-clausesIds                           
-			   let exists = Set.member (clauseId fcl) ids
-                           if exists
-                            then return False
-                            else do tr <- trie
-                                    subsumed <- liftIO $ (do subsumes fcl tr)
-				    addClauseId $ clauseId fcl
-				    if  subsumed
-				      then return False
-				      else do mvar <- cbIndex
-					      cbf <- liftIO $ takeMVar mvar
-					      let (bwSubs,cbf') = CbFI.addToIndexLookupSubs fcl cbf
-                 			      let bws = ESet.toList bwSubs
-                                              --
+subsumptionCheck fcl =   do tr <- trie
+                            subsumed <- liftIO $ (do subsumes fcl tr)
+			    if  subsumed
+			      then return False
+			      else do mvar <- cbIndex
+				      cbf <- liftIO $ takeMVar mvar
+				      let (bwSubs,cbf') = CbFI.addToIndexLookupSubs fcl cbf
+                 		      let bws = ESet.toList bwSubs
+                                      --
 
-                			      removedCls <- mapM (onClauseSet . CS.removeClauseById) bws
-                			      logBwSubsumptions fcl bws
-					      let cbf'' = foldl' (flip CbFI.removeFromIndex) cbf' (catMaybes removedCls)
-					      liftIO $ putMVar mvar cbf''
-				              return True
+                		      removedCls <- mapM (onClauseSet . CS.removeClauseById) bws
+                		      logBwSubsumptions fcl bws
+				      let cbf'' = foldl' (flip CbFI.removeFromIndex) cbf' (catMaybes removedCls)
+				      liftIO $ putMVar mvar cbf''
+			              return True
 
 subsumes :: FullClause (At Nom Opaque) -> IORef CASSubsumptionTrie->  IO (Bool)
 subsumes cl tr = -- If the clause is Eq or a Rel Diam add it to trie 
@@ -225,12 +218,12 @@ resetSavedClausesSize :: Int -> Worker ()
 resetSavedClausesSize n = WR (lift . lift . lift . lift . lift $ m)
     where m = modify $ \s -> s{clausesSize = n + CS.clausesSize (clauseSet s)}
 
-clausesIds :: Worker (Set.Set ClauseId)
-clausesIds = WR (lift . lift . lift . lift . lift  $ gets clsIds )
+--clausesIds :: Worker (Set.Set ClauseId)
+--clausesIds = WR (lift . lift . lift . lift . lift  $ gets clsIds )
 
-addClauseId :: ClauseId -> Worker ()
-addClauseId clId = WR (lift . lift . lift . lift . lift $ m)
-    where m = modify $ \s -> s{clsIds = Set.insert clId (clsIds s)}
+--addClauseId :: ClauseId -> Worker ()
+--addClauseId clId = WR (lift . lift . lift . lift . lift $ m)
+--    where m = modify $ \s -> s{clsIds = Set.insert clId (clsIds s)}
 
 params :: Worker Params
 params = WR ask
