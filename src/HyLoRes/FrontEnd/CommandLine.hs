@@ -201,6 +201,7 @@ options =
           "The valid ALG are:",
           "  HASH = uses a simple hash function",
           "  RROBIN = uses a round-robin assigment",
+          "  LOAD  = assigns to the loader with less clauses processed",
           ""]),
    Option ['F']
           ["select-func"]
@@ -243,6 +244,7 @@ setDispatchAlg :: String -> CLPModifier
 setDispatchAlg = isValid ?-> \s c -> return c{dispatchAlg = s}
    where isValid "HASH" = True
          isValid "RROBIN" = True
+         isValid "LOAD" = True
          isValid _ = False
 
 setSelectGiven :: String -> CLPModifier

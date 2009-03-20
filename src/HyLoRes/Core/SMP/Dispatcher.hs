@@ -63,7 +63,9 @@ type DispatchFunc = NomSym -> Dispatcher (WorkerId)
 
 type NomWorkerMap = Map.Map NomSym WorkerId
 
-data DispatchAlgorithm = HASH | RROBIN 
+type WorkerLoadMap = Map.Map WorkerId Int
+
+data DispatchAlgorithm = HASH | RROBIN | LOAD 
 
 data DispatcherChans = DC{dtoMain      :: ChDispatcherToMain,
                           toWorkers    :: Array WorkerId ChDispatcherToWorker,
@@ -85,12 +87,13 @@ instance MonadReader DispatcherEnv Dispatcher where
     local r (D m) = D (local r m)
 
 
-data DispatcherState = S{newClauses :: [BasicClause],
-                         nextClId   :: ClauseId,
-                         formRep    :: FormRep,
-                         workerMap  :: NomWorkerMap,
-                         nextWorker :: WorkerId,
-			 msgs       :: Map.Map WorkerId (Set.Set (FullClause (At Nom Opaque)))}
+data DispatcherState = S{newClauses    :: [BasicClause],
+                         nextClId      :: ClauseId,
+                         formRep       :: FormRep,
+                         workerMap     :: NomWorkerMap,
+                         workerLoadMap :: WorkerLoadMap,
+                         nextWorker    :: WorkerId,
+			 msgs          :: Map.Map WorkerId (Set.Set (FullClause (At Nom Opaque)))}
 
 instance MonadState DispatcherState Dispatcher where
     get   = D (lift . lift $ get)
@@ -116,24 +119,28 @@ runDispatcher chans lc sf init_cls ts da
                   timeout_signal  = ts,
                   dispatchFunc    = selectAlg (workerCount env) da}
           --
-          initialState = S{newClauses = [],
-                           nextClId   = 0,
-                           formRep    = FR.empty,
-                           workerMap  = Map.empty,
-                           msgs       = Map.empty,
-                           nextWorker = 0}
+          initialState = S{newClauses    = [],
+                           nextClId      = 0,
+                           formRep       = FR.empty,
+                           workerMap     = Map.empty,
+                           workerLoadMap = Map.empty,
+                           msgs          = Map.empty,
+                           nextWorker    = 0}
+
 fromDispatchAlgString :: String -> DispatchAlgorithm
 fromDispatchAlgString "HASH" = HASH
 fromDispatchAlgString "RROBIN" = RROBIN
+fromDispatchAlgString "LOAD" = LOAD
 fromDispatchAlgString _ = undefined
 
 selectAlg :: Int -> DispatchAlgorithm -> DispatchFunc
 selectAlg n HASH = hash n
 selectAlg n RROBIN = rrobin n
+selectAlg n LOAD = load n
 
 hash ::  Int -> NomSym -> Dispatcher (WorkerId)
 hash n nom  = do let wId = maybe (fromIntegral $ level nom) fromIntegral (nomId nom)
-		 return $ wId `mod` (fromIntegral n)
+                 return $ wId `mod` (fromIntegral n)
 
 rrobin :: Int -> NomSym -> Dispatcher (WorkerId)
 rrobin n nom = do s <- get
@@ -144,9 +151,25 @@ rrobin n nom = do s <- get
                                         workerMap = Map.insert nom nw (workerMap s) }
                                   return nw
 
+load :: Int -> NomSym -> Dispatcher (WorkerId)
+load _ nom = do s <- get
+                case Map.lookup nom (workerMap s) of
+                    Just i  -> return i
+                    Nothing -> do let l = Map.toList (workerLoadMap s)
+				  log L_Comm $ show l
+                                  let nw = fst (foldl' f2 (0,10000000)  l)
+                                  put s{workerMap = Map.insert nom nw (workerMap s)}
+                                  return nw 
+
+f2 :: (WorkerId, Int) -> (WorkerId, Int) -> (WorkerId, Int)
+f2 a b = if (snd a) < (snd b) then a else b                 
+
 dispatcherLoop :: SelFunc -> [BasicClause] -> Dispatcher ()
 dispatcherLoop sf init_cls =
     do addAllToNew init_cls
+       n <- fromIntegral <$> (asks workerCount)
+       forM_ [0..n-1] $ \workerId -> do
+             modify $ \s -> s{workerLoadMap = Map.insert workerId 0 (workerLoadMap s)} 
        wasSAT <- loopAux sf 0 0
        --
        sendStopToWorkers
@@ -224,18 +247,19 @@ addToWorkerMsg (n,clauses)  =
        put s {msgs = Map.insert n set' (msgs s)}
 
 sendMsgsToWorkers :: Dispatcher (Int)
-sendMsgsToWorkers = do s <- get
-                       n <- fromIntegral <$> (asks workerCount)
+sendMsgsToWorkers = do n <- fromIntegral <$> (asks workerCount)
                        res <- forM [0..n-1] $ \workerId -> do
+                                  s <- get
                                   workers <- channel toWorkers
                                   let set = Map.findWithDefault Set.empty workerId (msgs s)
                                   if (Set.size set) > 0
                                     then do let fcls = Set.toList set
                                             liftIO $ writeChan (workers ! workerId) (D2W_CLAUSES fcls)
+ 					    put s{workerLoadMap = Map.insertWith (+) workerId (length fcls) (workerLoadMap s)} 
                                             log L_Comm $ concat ["Sent ", show (length $ (fcls)), " to Worker ", show workerId]
                                             return $ length fcls
                                     else return 0
-                       put s {msgs = Map.empty}
+                       modify $ \s -> s{msgs = Map.empty}
                        return $ sum res
 
 isEq :: FullClause (At Nom Opaque) -> Bool
@@ -262,7 +286,10 @@ readWorkerMsgs = do m <- asks workerCount
                                else do NEW p n <- liftIO $ readChan workerChan
                                        return (p,n)
                     let r = foldl' f1 (0,[]) res
-                    return r
+                    if (fst r == 0)
+                       then do NEW p n <- liftIO $ readChan workerChan
+                               return (p,n)
+                       else return r
 
 f1 :: (Int, [BasicClause]) -> (Int, [BasicClause]) -> (Int, [BasicClause])
 f1 a b = ((fst a) + (fst b), (snd a) ++ (snd b))
