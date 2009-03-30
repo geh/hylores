@@ -112,13 +112,13 @@ prop_indexesDontChange fs = map i severalCopiesOfFs == indexes
           i                              = getIndex afterManyInsertions
 
 
-prop_negPropsAreNeg :: Formula (At Nom (Neg Prop)) -> Bool
+prop_negPropsAreNeg :: Formula (At (Neg Prop)) -> Bool
 prop_negPropsAreNeg f =  idx_f < 0 && idx_neg_f == negate idx_f
     where rep       = insert empty (asAtOpaque f)
           idx_f     = getIndex rep (asAtOpaque f)
           idx_neg_f = getIndex rep (asAtOpaque $ neg f)
 
-prop_negNomsAreNeg :: Formula (At Nom (Neg Nom)) -> Bool
+prop_negNomsAreNeg :: Formula (At (Neg Nom)) -> Bool
 prop_negNomsAreNeg f =  idx_f < 0 && idx_neg_f == negate idx_f
     where rep       = insert empty (asAtOpaque f)
           idx_f     = getIndex rep (asAtOpaque f)

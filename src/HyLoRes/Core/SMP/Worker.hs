@@ -38,7 +38,7 @@ import HyLoRes.Clause             ( size )
 import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 
 import HyLoRes.ClauseSet.InUse (InUseClauseSet, allClauses)
-import HyLoRes.Formula           ( At, Nom, Opaque )
+import HyLoRes.Formula         ( At, Opaque )
 
 import HyLoRes.ClauseSet ( ClauseSet )
 import qualified HyLoRes.ClauseSet as CS
@@ -115,17 +115,17 @@ sendToMain :: Result -> Worker ()
 sendToMain result = do chans <- channels
                        liftIO $ writeChan (toMain chans) result
 
-isEq :: FullClause (At Nom Opaque) -> Bool
+isEq :: FullClause (At Opaque) -> Bool
 isEq cl = case specialize cl of
               AtNom c -> size c == 1
               _       -> False
 
-isRelDiam :: FullClause (At Nom Opaque) -> Bool
+isRelDiam :: FullClause (At Opaque) -> Bool
 isRelDiam cl = case specialize cl of
                  AtDiamNom{} -> True
                  _           -> False
 
-subsumptionCheck :: FullClause (At Nom Opaque) -> Worker (Bool)
+subsumptionCheck :: FullClause (At Opaque) -> Worker (Bool)
 subsumptionCheck fcl =   do tr <- trie
                             subsumed <- liftIO $ (do subsumes fcl tr)
 			    if  subsumed
@@ -142,8 +142,8 @@ subsumptionCheck fcl =   do tr <- trie
 				      liftIO $ putMVar mvar cbf''
 			              return True
 
-subsumes :: FullClause (At Nom Opaque) -> IORef CASSubsumptionTrie->  IO (Bool)
-subsumes cl tr = -- If the clause is Eq or a Rel Diam add it to trie 
+subsumes :: FullClause (At Opaque) -> IORef CASSubsumptionTrie->  IO (Bool)
+subsumes cl tr = -- If the clause is Eq or a Rel Diam add it to trie
                  -- and always return False since those clauses are sent to
                  -- more than one Worker and all of them should process it
                  do if isEq cl || isRelDiam cl
@@ -197,7 +197,7 @@ onClausesIndex_ f =  do mvar <- cbIndex
 
 fromClauseSet :: (ClauseSet -> a) -> Worker a
 fromClauseSet f = WR (lift . lift . lift . lift . lift $ gets (f . clauseSet))
- 
+
 cycleCount :: Worker CycleCount
 cycleCount = WR  (lift . lift . lift . lift . lift  $ gets cycle)
 

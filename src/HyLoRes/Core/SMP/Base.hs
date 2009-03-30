@@ -13,7 +13,7 @@ where
 
 import Control.Concurrent.Chan ( Chan )
 
-import HyLoRes.Formula ( At, Nom, Opaque )
+import HyLoRes.Formula ( At, Opaque )
 
 import Data.Array ( Ix )
 
@@ -32,9 +32,9 @@ type ChDispatcherToWorker   = Chan MsgDispatcherToWorker
 
 
 data MsgDispatcherToWorker   = GET_INUSE
-                             | D2W_CLAUSES [FullClause (At Nom Opaque)]
+                             | D2W_CLAUSES [FullClause (At Opaque)]
 
 data MsgWorkerToDispatcher   = NEW Int [BasicClause]
-                             | INUSE [FullClause (At Nom Opaque)]
+                             | INUSE [FullClause (At Opaque)]
 workerIdToInt :: WorkerId -> Int
 workerIdToInt (W i) = i

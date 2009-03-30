@@ -53,7 +53,7 @@ import qualified Data.Foldable as Foldable
 import Data.EnumMap ( EnumMap, (!) )
 import qualified Data.EnumMap as EMap
 
-import HyLoRes.Formula ( At, Nom, Opaque )
+import HyLoRes.Formula ( At, Opaque )
 
 import HyLoRes.Clause             ( Clause(..) )
 import HyLoRes.Clause.BasicClause ( BasicClause )
@@ -78,8 +78,7 @@ data ClauseSet = CS{
     new            :: New,
     clauses        :: Clauses,
     inUse          :: InUse,
-    allFullClauses :: EnumMap ClauseId (ClauseLocation,
-                                        FullClause (At Nom Opaque))
+    allFullClauses :: EnumMap ClauseId (ClauseLocation, FullClause (At Opaque))
     }
 
 
@@ -97,7 +96,7 @@ empty p = CS{new              = [],
              allFullClauses   = EMap.empty}
 
 
-getAllFullClauses :: ClauseSet -> [FullClause (At Nom Opaque)]
+getAllFullClauses :: ClauseSet -> [FullClause (At Opaque)]
 getAllFullClauses = map snd . EMap.elems . allFullClauses
 
 -------------------------------------------------------------------------------
@@ -145,20 +144,20 @@ emptyNew cs = cs {new =[]}
 -- Clauses set                                                               --
 -------------------------------------------------------------------------------
 
-addAllToClauses :: [FullClause (At Nom Opaque)] -> ClauseSet -> ClauseSet
+addAllToClauses :: [FullClause (At Opaque)] -> ClauseSet -> ClauseSet
 addAllToClauses cls cs = foldl' addToClauses cs cls
 
-addToClauses :: ClauseSet -> FullClause (At Nom Opaque) -> ClauseSet
+addToClauses :: ClauseSet -> FullClause (At Opaque) -> ClauseSet
 addToClauses cs cl = cs{clauses        = CCS.add cl (clauses cs),
                         allFullClauses = EMap.insert (clauseId cl)
                                                      (Clauses, cl)
                                                      (allFullClauses cs)}
 
-removeFromClauses :: FullClause (At Nom Opaque) -> ClauseSet -> ClauseSet
+removeFromClauses :: FullClause (At Opaque) -> ClauseSet -> ClauseSet
 removeFromClauses cl cs = removeFromIndexes cl cs'
     where cs' = cs{clauses = CCS.removeById (clauseId cl) (clauses cs)}
 
-containsClause :: ClauseSet -> FullClause (At Nom Opaque) -> Bool
+containsClause :: ClauseSet -> FullClause (At Opaque) -> Bool
 containsClause cs cl = CCS.containsClause (clauseId cl) (clauses cs)
 
 removeFromIndexes :: FullClause f ->  ClauseSet -> ClauseSet
@@ -180,7 +179,7 @@ nothingInClauses = CCS.isEmpty . clauses
   the complexity string) and removes it from Clauses.
   Clauses must be non-empty.
 -}
-minInClauses :: ClauseSet -> (ClauseSet, FullClause (At Nom Opaque))
+minInClauses :: ClauseSet -> (ClauseSet, FullClause (At Opaque))
 minInClauses cs = (removeFromIndexes cl cs{clauses = c'}, cl)
     where Just (cl, c') = CCS.minView (clauses cs)
 
@@ -189,7 +188,7 @@ minInClauses cs = (removeFromIndexes cl cs{clauses = c'}, cl)
   returns the oldest clause in the Clauses set and removes it from Clauses
   Clauses must be non-empty
 -}
-oldestInClauses :: ClauseSet -> (ClauseSet, FullClause (At Nom Opaque))
+oldestInClauses :: ClauseSet -> (ClauseSet, FullClause (At Opaque))
 oldestInClauses cs = (removeFromIndexes cl cs{clauses = c'}, cl)
     where Just (cl, c') = CCS.oldView (clauses cs)
 
@@ -201,7 +200,7 @@ oldestInClauses cs = (removeFromIndexes cl cs{clauses = c'}, cl)
   adds cl to InUse. As a precondition, cl
   must have been formerly part of the clause set
 -}
-addToInUse ::  FullClause (At Nom f) -> ClauseSet -> ClauseSet
+addToInUse ::  FullClause (At f) -> ClauseSet -> ClauseSet
 addToInUse cl cs = cs{inUse          = IU.add cl (inUse cs),
                       allFullClauses = EMap.insert (clauseId cl)
                                                    (InUse, opaqueClause cl)
@@ -211,17 +210,19 @@ addToInUse cl cs = cs{inUse          = IU.add cl (inUse cs),
 {- removeFromInUse:
   removes cl from the in-use set
 -}
-removeFromInUse :: FullClause (At Nom f) -> ClauseSet -> ClauseSet
+removeFromInUse :: FullClause (At f) -> ClauseSet -> ClauseSet
 removeFromInUse cl cs = removeFromIndexes cl cs{inUse = IU.remove cl (inUse cs)}
 
 
-removeClauseById :: ClauseId -> ClauseSet -> (ClauseSet, Maybe (FullClause (At Nom Opaque)))
+removeClauseById :: ClauseId
+                 -> ClauseSet
+                 -> (ClauseSet, Maybe (FullClause (At Opaque)))
 removeClauseById clId cs = result
     where (location, fullClause) = if EMap.member clId (allFullClauses cs) then allFullClauses cs ! clId else (None, fullClause)
           result = case location of
                     Clauses -> (removeFromClauses fullClause cs, Just fullClause)
                     InUse   -> (removeFromInUse   fullClause cs, Just fullClause)
-		    None    -> (cs, Nothing) 
+		    None    -> (cs, Nothing)
 
 
 -------------------------------------------------------------------------------

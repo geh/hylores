@@ -35,15 +35,15 @@ import HyLoRes.Clause.FullClause  ( FullClause, distFormula, splitAtDist,
                                     specialize )
 
 import HyLoRes.Formula ( At, Nom, Prop, Diam, Opaque,
-                         Signature, NomSym, RelSym(..), PropSym, VarSym, NomId,
-                         unHLR, isInputNom, inputNom, nomId, at, nom,
+                         Signature, NomSym, RelSym(..), PropSym, NomId,
+                         unHLR, isInputNom, inputNom, nomId, at, nom, isVar,
                          symbol, label, relSym, subf, flatten, spyU )
 import HyLoRes.Formula.NF ( fromNF )
 import HyLo.Formula.NNF ( Spec(..) )
 import qualified HyLo.Formula.NNF as NNF
 
 import HyLoRes.Formula.Transformations ( fromHyLoResNom, fromHyLoResProp,
-                                         fromHyLoResRel, fromHyLoResVar )
+                                         fromHyLoResRel )
 
 
 type HerbrandModel = H.HerbrandModel S.NomSymbol S.PropSymbol S.RelSymbol
@@ -51,7 +51,7 @@ type HerbrandModel = H.HerbrandModel S.NomSymbol S.PropSymbol S.RelSymbol
 buildHerbrandModel :: Signature -> InUseClauseSet -> HerbrandModel
 buildHerbrandModel input_sig iu = evalState go (nextNomId, Map.empty)
   where nextNomId    = 1 + maxNomId all_noms
-        all_noms     = Set.toList $ nomSymbols input_sig
+        all_noms     = filter (not . isVar) . Set.toList $ nomSymbols input_sig
         --
         (_,es,ps,rs) = execState (mapM_ eps cls) (m_ids,ids,Set.empty,Set.empty)
         cls          = sortBy liftedOrdering $
@@ -84,11 +84,11 @@ buildHerbrandModel input_sig iu = evalState go (nextNomId, Map.empty)
                           return $ expand s' (removeWorld spyU' i_n)
 
 
-eps :: FullClause (At Nom Opaque)
+eps :: FullClause (At Opaque)
     -> State (Map NomSym NomSym,
-              Set (NNF_FormHLR (At Nom Nom)),
-              Set (NNF_FormHLR (At Nom Prop)),
-              Set (NNF_FormHLR (At Nom (Diam Nom)))) ()
+              Set (NNF_FormHLR (At Nom)),
+              Set (NNF_FormHLR (At Prop)),
+              Set (NNF_FormHLR (At (Diam Nom)))) ()
 eps c =
     do (m_es, es,ps,rs) <- get
        --
@@ -97,10 +97,10 @@ eps c =
        let weak_reduced f = let i = symbol . label $ f
                             in  i == M.valN i_c i
            tr_false f     = case specialize f of
-                                AtNom f'    -> or [ (i_c, g) |/= f,
+                                AtNom f'    -> or [ i_c |/= f,
                                                      let (i, j) = flatten f' in m_es ! i > j]
-                                AtDiamNom{} -> (i_c, g) |/= f
-                                _           -> (i_c, g) |/= f
+                                AtDiamNom{} -> i_c |/= f
+                                _           -> i_c |/= f
                             -- in this context, i think it suffices
                             -- to test for false, and by
                             -- construction it will imply tr-false
@@ -111,21 +111,15 @@ eps c =
                                   Set.insert (distF cl) es,
                                   ps,
                                   rs)
-             AtProp cl    -> when ( (i_c, g) |/= distF cl ) $
+             AtProp cl    -> when ( i_c |/= distF cl ) $
                                put (m_es, es,  Set.insert (distF cl) ps, rs)
-             AtDiamNom cl -> when ( (i_c, g) |/= distF cl ) $
+             AtDiamNom cl -> when ( i_c |/= distF cl ) $
                                put (m_es, es, ps, Set.insert (distF cl) rs)
              _            -> err
-    where g       = anyValFor c
-          err     = error "buildHerbrandModel: unexpected distFormula type"
+    where err     = error "buildHerbrandModel: unexpected distFormula type"
           distF   = unHLR . distFormula
           rest    = map (unHLR . fromNF) . toFormulaList . snd . splitAtDist
 
-
--- this is only to provide a type witness to guide ghc 6.6.1's type checker
--- (which seems to be quite lost without it)
-anyValFor :: FullClause f ->  M.Valuation VarSym NomSym
-anyValFor _ = M.newVal (error "buildHerbrandModel: anyValFor")
 
 
 -- this is the admissible formula ordering lifted to the clause level
@@ -139,8 +133,8 @@ maxNomId :: [NomSym] -> NomId
 maxNomId ns = fromJust . maximum $ Just 0 : [nomId i | i <- ns]
 
 type NomCleaner = State (NomId, Map NomSym NomSym)
-type NNF_Form f = NNF.Formula S.NomSymbol S.PropSymbol S.RelSymbol S.StateVar f
-type NNF_FormHLR f = NNF.Formula NomSym PropSym RelSym VarSym f
+type NNF_Form f = NNF.Formula S.NomSymbol S.PropSymbol S.RelSymbol f
+type NNF_FormHLR f = NNF.Formula NomSym PropSym RelSym f
 
 useInputNoms :: NNF_FormHLR f -> NomCleaner (NNF_FormHLR f)
 useInputNoms f = foldM useInputNomFor f noms
@@ -166,4 +160,3 @@ toSimpleSig :: NNF_FormHLR f -> NNF_Form f
 toSimpleSig = NNF.mapSig fromHyLoResNom
                          fromHyLoResProp
                          fromHyLoResRel
-                         fromHyLoResVar

@@ -64,8 +64,8 @@ import qualified Data.EnumMap as IMap
 import HyLoRes.Util ( ShowRight(..), commaSeparateHdr, compareUsing,
                       adjustOrInsert, filterFirst )
 
-import HyLo.Formula    ( Formula(Prop, Nom, SVar, Diam, Box), composeFold )
-import HyLoRes.Formula ( At, Nom, Opaque, level, label, symbol, unNNF )
+import HyLo.Formula    ( Formula(Prop, Nom, Diam, Box), composeFold )
+import HyLoRes.Formula ( At, Opaque, level, label, symbol, unNNF )
 
 import HyLoRes.Formula.NF ( fromNF )
 
@@ -80,7 +80,7 @@ type ComplexityParamStr = String
 
 type Age = Int
 
-type OpaqueFullClause = FullClause (At Nom Opaque)
+type OpaqueFullClause = FullClause (At Opaque)
 
 data ClausesClauseSet = CCS{
       queuesByComplexity :: Map ClauseComplexity (Seq (OpaqueFullClause, Age)),
@@ -107,7 +107,7 @@ newSet p = CCS{queuesByComplexity = Map.empty,
                nextTimestamp      = 0,
                complexityOf       = buildComplexity p}
 
-add :: FullClause (At Nom Opaque) -> ClausesClauseSet -> ClausesClauseSet
+add :: FullClause (At Opaque) -> ClausesClauseSet -> ClausesClauseSet
 add cl ccs = ccs{queuesByComplexity = adjustOrInsert addCl c newQueue qbc,
                  clauseDataByAge    = Map.insert ts (clId, c) dba,
                  clauseDataById     = IMap.insert (clauseId cl) (ts, c) dbi,
@@ -122,8 +122,7 @@ add cl ccs = ccs{queuesByComplexity = adjustOrInsert addCl c newQueue qbc,
               clId     = clauseId cl
 
 
-minView :: ClausesClauseSet
-        -> Maybe (FullClause (At Nom Opaque), ClausesClauseSet)
+minView :: ClausesClauseSet -> Maybe (FullClause (At Opaque), ClausesClauseSet)
 minView ccs =
     do guard (not . isEmpty $ ccs)
        --
@@ -142,8 +141,7 @@ minView ccs =
            else (minCl,
                  ccs'{queuesByComplexity = Map.updateMin (const (Just q')) qbc})
 
-oldView :: ClausesClauseSet
-        -> Maybe (FullClause (At Nom Opaque), ClausesClauseSet)
+oldView :: ClausesClauseSet -> Maybe (FullClause (At Opaque), ClausesClauseSet)
 oldView ccs =
     do guard (not . isEmpty $ ccs)
        --
@@ -223,7 +221,7 @@ size = IMap.size . clauseDataById
   returns the ClauseComplexity of c parameterized by p.
 -}
 buildComplexity :: ComplexityParamStr
-                -> FullClause (At Nom Opaque)
+                -> FullClause (At Opaque)
                 -> ClauseComplexity
 buildComplexity p = \c -> [metric c | metric <- map c2m p]
     where c2m 's' = C.size
@@ -239,13 +237,12 @@ buildComplexity p = \c -> [metric c | metric <- map c2m p]
                             "specifying order for selection of given clause."
           formList = map fromNF . C.toFormulaList
 
-countAtoms :: Formula nom prop rel var -> Int
+countAtoms :: Formula nom prop rel -> Int
 countAtoms (Prop _) = 1
 countAtoms (Nom  _) = 1
-countAtoms (SVar _) = 1
 countAtoms  f       = composeFold 0 (+) countAtoms f
 
-formulaDepth :: Formula nom prop rel var -> Int
+formulaDepth :: Formula nom prop rel -> Int
 formulaDepth (Diam _ f) = 1 + formulaDepth f
 formulaDepth (Box  _ f) = 1 + formulaDepth f
 formulaDepth  f         = composeFold 0 max formulaDepth f

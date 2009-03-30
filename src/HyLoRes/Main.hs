@@ -34,7 +34,7 @@ where
 import System.IO          ( hSetBuffering, stdin, BufferMode(LineBuffering) )
 import System.CPUTime     ( getCPUTime )
 
-import Data.Foldable ( foldMap )
+import qualified Data.Foldable as F
 
 import Control.Monad       ( unless )
 import Control.Applicative ( (<$>) )
@@ -50,7 +50,8 @@ import HyLoRes.Clause.BasicClause ( singletonClause )
 import HyLoRes.Formula                 ( nnfAtFormula )
 import HyLoRes.Formula.Transformations ( fromSimpleSig, embedUnivMod )
 
-import HyLo.Signature   ( getSignature )
+import HyLo.Signature.Simple ( NomSymbol(X) )
+import HyLo.Signature   ( getSignature, nomSymbols, delNomFromSig )
 import HyLoRes.ModelGen ( inducedModel, expand )
 
 import HyLoRes.Config ( Params(..) )
@@ -80,7 +81,7 @@ runWithParams clp =
                           getContents
        fs  <- parse <$> maybe fromStdIn readFile (filename clp)
        --
-       let sig = foldMap getSignature fs
+       let sig = F.foldMap getSignature fs
        --
        let inputClauses = map (singletonClause . nnfAtFormula) .
                           embedUnivMod                         .
@@ -121,7 +122,7 @@ runWithParams clp =
                               -- signature of the initial formulas, to
                               -- account for nominals that dissappeared
                               -- during conversion to NNF (e.g. N2:N1:P1)
-                              let m' = expand sig m
+                              let m' = expand (delVars sig) m
                               saveGenModel m'
                               return (SAT m')
 
@@ -146,3 +147,9 @@ runWithParams clp =
               where doWrite f = do writeFile f (show $ inducedModel m)
                                    unless ( quietMode clp ) $
                                           putStrLn $ "Model saved as " ++ f
+          --
+          isVar (X _) = True
+          isVar _     = False
+          delVars s = F.foldr (\n f -> delNomFromSig n . f) id noms $ s
+            where noms = filter isVar . F.toList $ nomSymbols s
+

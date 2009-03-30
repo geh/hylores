@@ -26,24 +26,24 @@ USA.
 module HyLoRes.Formula(
 
   -- Signature
-  Signature, NomSym, RelSym(..), PropSym(..), VarSym(..),
+  Signature, NomSym, RelSym(..), PropSym(..),
 
   -- nominals
-  NomId, spyU, evalPoint, inputNom, toNom,
-  level, isSkolemNom, isInputNom, onInvToNom, nomId,
+  NomId, spyU, evalPoint, inputNom, toNom, var, isVar,
+  level, isSkolemNom, isInputNom, onInvToNom, nomId, varId,
 
   -- relation symbols
   invRel,
 
   -- Formula types
   Formula, AtFormula,
-  Top, Prop, Nom, SVar, Neg, Conj, Disj, Diam, Box, At, Down, Opaque,
+  Top, Prop, Nom, Neg, Conj, Disj, Diam, Box, At, Down, Opaque,
 
   -- formula construction
   nnfAtFormula,
-  top, prop, nom, var, at, down, diamond, box, neg, takeConj, takeDisj,
+  top, prop, nom, at, down, diamond, box, neg, takeConj, takeDisj,
   opaque, asAtOpaque,
-  instanceFreeVar, replaceNom, killNom,
+  replaceNom, killNom, instanceFreeVar,
 
   -- formula manipulation
   label, boundVar, subf, onSubf, subfs, relSym, symbol, unNNF,
@@ -83,20 +83,18 @@ import HyLo.Formula.NNF ( NNF(..),
                           OnSubf(..),
                           HasLabel(..), ModalOp(..), Atom(..),
                           Negation(..),
-                          InstanceFreeVar(..),
                           Flatten(..) )
 import qualified HyLo.Formula.NNF as NNF
 
-import HyLo.Formula.NNF.TypeLevel ( Top, Prop, Nom, SVar,
+import HyLo.Formula.NNF.TypeLevel ( Top, Prop, Nom,
                                     Neg, Disj, Conj,
                                     Diam, Box, At, Down,
                                     Opaque,
                                     Specializable(..), Spec(..) )
 
 import qualified HyLo.Signature as S
-import HyLo.Signature ( HasSignature(..), nomSymbols, merge,
-                        HasVariables(..), IsRelSym(..) )
-import HyLo.Model     ( ModelsRel(..), Model, Valuation )
+import HyLo.Signature ( HasSignature(..), nomSymbols, merge, IsRelSym(..) )
+import HyLo.Model     ( ModelsRel(..), Model )
 
 import Text.Read ( Read(..) )
 import qualified Text.ParserCombinators.ReadPrec as P ( lift )
@@ -108,15 +106,6 @@ import           Text.ParserCombinators.ReadP         ( string )
 --        support for mutually recursive modules is quite poor)
 
 type Signature = S.Signature NomSym PropSym RelSym
-
-newtype VarSym = Var Int deriving (Eq, Ord, Enum, Arbitrary)
-
-instance Show VarSym where
-    show (Var x) = 'X' : show x
-
-instance Read VarSym where
-    readPrec = do 'X' <- get; Var `liftM` readPrec
-
 
 newtype PropSym = Prop Int deriving (Eq, Ord, Arbitrary)
 
@@ -156,7 +145,8 @@ newtype NomId  = NomId Int deriving(Eq, Ord, Show, Read,
 data NomSym = NspyU
             | Neval
             | Ni NomId
-            | Nc Level (Formula (At Nom (Diam Opaque)))
+            | Nc Level (Formula (At (Diam Opaque)))
+            | X  NomId
              deriving (Eq)
 
 instance Ord NomSym where
@@ -175,12 +165,17 @@ instance Ord NomSym where
     --
     compare (Ni id1)   (Ni id2)   = compare id1 id2
     compare (Ni _)     (Nc _ _)   = LT
+    compare (Ni _)     (X _)      = LT
     compare (Ni _)      _         = GT
     --
     compare (Nc l1 f1) (Nc l2 f2) = case compare l1 l2 of
                                         EQ  -> compare f1 f2
                                         neq -> neq
+    compare (Nc _ _)   (X _)      = LT
     compare (Nc _ _)    _         = GT
+    --
+    compare (X x)      (X y)      = compare x y
+    compare (X _)       _         = GT
 
 instance Show NomSym where
     showsPrec _  NspyU          = showString "N_spy"
@@ -188,6 +183,7 @@ instance Show NomSym where
     showsPrec _ (Ni (NomId i))  = showChar 'N' . shows i
     showsPrec _ (Nc l f)        = showString "N_{" . shows l . showString ", " .
                                   shows f . showChar '}'
+    showsPrec _ (X  (NomId x))  = showChar 'X' . shows x
 
 instance Read NomSym where
     readPrec = choice [
@@ -201,12 +197,12 @@ instance Read NomSym where
                       l   <- readPrec; P.lift (string ", ")
                       f   <- asAtDiamF =<< readPrec
                       '}' <- get
-                      return $ Nc l f
+                      return $ Nc l f,
+                   --
+                   do 'X' <- get; (X . NomId) `liftM` readPrec
                ]
 
-asAtDiamF :: Monad m
-          => Formula Opaque
-          -> m (Formula (At Nom (Diam Opaque)))
+asAtDiamF :: Monad m => Formula Opaque -> m (Formula (At (Diam Opaque)))
 asAtDiamF (F (NNF.Opaque(NNF.At _ (NNF.Diam _ NNF.Nom{})))) = fail "Is a rel"
 asAtDiamF (F (NNF.Opaque f@(NNF.At _ (NNF.Diam _ _)))) =
                                            return (onSubf (onSubf opaque) (F f))
@@ -220,7 +216,10 @@ evalPoint :: NomSym
 evalPoint = Neval
 
 inputNom :: NomId -> NomSym
-inputNom n = Ni n
+inputNom = Ni
+
+var :: NomId -> NomSym
+var =  X
 
 isSkolemNom :: NomSym -> Bool
 isSkolemNom (Nc _ _) = True
@@ -234,17 +233,26 @@ nomId :: NomSym -> Maybe NomId
 nomId (Ni i) = Just i
 nomId _      = Nothing
 
+isVar :: NomSym -> Bool
+isVar (X _) = True
+isVar _     = False
+
+varId :: NomSym -> Maybe NomId
+varId (X x ) = Just x
+varId _      = Nothing
+
 level :: NomSym -> Level
 level NspyU    = 0
 level Neval    = 0
 level (Ni _)   = 0
 level (Nc l _) = l
+level (X _)    = 0
 
-toNom :: Formula (At Nom (Diam f)) -> NomSym
+toNom :: Formula (At (Diam f)) -> NomSym
 toNom f = Nc (succ . level . symbol . label $ f) (onSubf (onSubf opaque) f)
 
 onInvToNom :: NomSym
-           -> (forall f . Formula (At Nom (Diam f)) -> r)
+           -> (forall f . Formula (At (Diam f)) -> r)
            -> Maybe r
 onInvToNom (Nc _ f) g = Just $ g f
 onInvToNom _        _ = Nothing
@@ -252,13 +260,12 @@ onInvToNom _        _ = Nothing
 
 -- ============================== Formula ================================== --
 
-type NNF_Formula = NNF.Formula NomSym PropSym RelSym VarSym
+type NNF_Formula = NNF.Formula NomSym PropSym RelSym
 
 newtype Formula f = F {unF :: NNF_Formula f}
                      deriving Eq
 
-nnfAtFormula :: F.Formula NomSym PropSym RelSym VarSym
-             -> Formula (At Nom Opaque)
+nnfAtFormula :: F.Formula NomSym PropSym RelSym -> Formula (At Opaque)
 nnfAtFormula = F . NNF.nnfAtFormula evalPoint
 
 
@@ -268,12 +275,12 @@ unHLR = unF
 lift :: (NNF_Formula f -> NNF_Formula f') -> Formula f -> Formula f'
 lift fun (F f) = F (fun f)
 
-type AtFormula = Formula (At Nom Opaque)
+type AtFormula = Formula (At Opaque)
 
-asAtOpaque :: Formula (At Nom f) -> AtFormula
+asAtOpaque :: Formula (At f) -> AtFormula
 asAtOpaque = onSubf opaque
 
-instance NNF (Formula f) NomSym PropSym RelSym VarSym where
+instance NNF (Formula f) NomSym PropSym RelSym where
     unNNF (F f) = unNNF f
 
 instance Specializable Formula where
@@ -309,23 +316,20 @@ instance HasSignature (Formula f) NomSym PropSym RelSym where
               skNomSig (Nc _ f') = Just (getSignature f')
               skNomSig _         = Nothing
 
-instance HasVariables (Formula f) VarSym where
-    getVariables (F f) = getVariables f
+instance Ord w
+      => ModelsRel (Model w NomSym PropSym RelSym, w)
+                   (Formula f) NomSym PropSym RelSym where
+    (m,w) |= (F f) = (m,w) |= f
 
 instance Ord w
-      => ModelsRel (Model w NomSym PropSym RelSym, Valuation VarSym w, w)
-                   (Formula f) NomSym PropSym RelSym VarSym where
-    (m,g,w) |= (F f) = (m,g,w) |= f
+      => ModelsRel (Model w NomSym PropSym RelSym)
+                   (Formula (At f)) NomSym PropSym RelSym where
+    m |= (F f) = m |= f
 
-instance Ord w
-      => ModelsRel (Model w NomSym PropSym RelSym, Valuation VarSym w)
-                   (Formula (At Nom f)) NomSym PropSym RelSym VarSym where
-    (m,g) |= (F f) = (m,g) |= f
-
-instance HasLabel (Formula (At Nom f)) (Formula Nom) where
+instance HasLabel (Formula (At f)) (Formula Nom) where
     label = lift label
 
-boundVar :: Formula (Down f) -> VarSym
+boundVar :: Formula (Down f) -> NomSym
 boundVar (F f) = NNF.boundVar f
 
 instance HasSubformula NNF_Formula f subf => HasSubformula Formula f subf where
@@ -350,19 +354,18 @@ instance Atom (NNF_Formula f) r => Atom (Formula f) r where
 instance Negation NNF_Formula a b => Negation Formula a b where
     neg (F f) = F (neg f)
 
-instance InstanceFreeVar NNF_Formula VarSym NomSym a b =>
-         InstanceFreeVar Formula     VarSym NomSym a b where
-    instanceFreeVar x i (F f) = F (instanceFreeVar x i f)
-
-
 replaceNom :: NomSym -> NomSym -> Formula f -> Formula f
 replaceNom i i' (F f) = F (NNF.replaceNom i i' f)
 
 killNom :: NomSym -> NomSym -> Formula f -> Formula f
-killNom i i' (F f) = F (NNF.mapSig killIt id id id f)
+killNom i i' (F f) = F (NNF.mapSig killIt id id f)
     where killIt  j | j == i = i'
           killIt (Nc _ f')   = toNom (killNom i i' f')
           killIt  j          = j
+
+
+instanceFreeVar :: NomSym -> NomSym -> Formula f -> Formula f
+instanceFreeVar i i' (F f) = F (NNF.instanceFreeVar i i' f)
 
 -- =============== Public constructors for formulas ================= --
 
@@ -378,13 +381,10 @@ prop = fromSymbol
 nom :: NomSym-> Formula Nom
 nom = fromSymbol
 
-var :: VarSym -> Formula SVar
-var = fromSymbol
-
-at ::  NomSym -> Formula f -> Formula (At Nom f)
+at ::  NomSym -> Formula f -> Formula (At f)
 at i   = lift (NNF.At i)
 
-down :: VarSym -> Formula f -> Formula (Down f)
+down :: NomSym -> Formula f -> Formula (Down f)
 down x = lift (NNF.Down x)
 
 diamond :: RelSym -> Formula f -> Formula (Diam f)
@@ -412,22 +412,19 @@ args (F f) = non_opaque args' f
         args' NNF.Top         = []
         args' NNF.Nom{}       = []
         args' NNF.Prop{}      = []
-        args' NNF.SVar{}      = []
         --
         args'   NNF.NegTop    = [opaque top]
         args' a@NNF.NegNom{}  = [op $ subf a]
         args' a@NNF.NegProp{} = [op $ subf a]
-        args' a@NNF.NegSVar{} = [op $ subf a]
         --
         -- observe that when turning @_aF to a term structure,
         -- the nominal (or var) must be the second argument
         args' (NNF.Conj fs)   = map op fs
         args' (NNF.Disj fs)   = map op fs
         --
-        args' (NNF.At  i f')  = [op f', opaque $ nom i]
-        args' (NNF.Atv x f')  = [op f', opaque $ var x]
+        args' (NNF.At i f')   = [op f', opaque $ nom i]
         --
-        args' (NNF.Down x f') = [opaque $ var x, op f']
+        args' (NNF.Down x f') = [opaque $ nom x, op f']
         --
         args' (NNF.Box  _ f') = [op f']
         args' (NNF.Diam _ f') = [op f']
@@ -467,12 +464,10 @@ kbolex = non_opaque2 kbolex'
    kbolex'  NNF.Top      _           wb = (wb, EQ)
    kbolex' (NNF.Nom  i) (NNF.Nom  j) wb = (wb, compare i j)
    kbolex' (NNF.Prop p) (NNF.Prop q) wb = (wb, compare p q)
-   kbolex' (NNF.SVar x) (NNF.SVar y) wb = (wb, compare x y)
    --
    kbolex'  NNF.NegTop      _ wb              = (wb, EQ)
    kbolex' (NNF.NegNom  i) (NNF.NegNom  j) wb = (wb, compare i j)
    kbolex' (NNF.NegProp p) (NNF.NegProp q) wb = (wb, compare p q)
-   kbolex' (NNF.NegSVar x) (NNF.NegSVar y) wb = (wb, compare x y)
    --
    kbolex' (NNF.Conj fs) (NNF.Conj gs) wb = kbolex_list fs gs wb
    kbolex' (NNF.Disj fs) (NNF.Disj gs) wb = kbolex_list fs gs wb
@@ -482,15 +477,12 @@ kbolex = non_opaque2 kbolex'
    kbolex' (NNF.At  i f) (NNF.At  j g) wb = case kbo f g wb of
                                                (wb', EQ) -> (wb', compare i j)
                                                res       -> res
-   kbolex' (NNF.Atv x f) (NNF.Atv y g) wb = case kbo f g wb of
-                                               (wb', EQ) -> (wb', compare x y)
-                                               res       -> res
-   --
+  --
    kbolex' (NNF.Down x f) (NNF.Down y g) wb= case kbo f g wb of
                                                 (wb', EQ) -> (wb', compare x y)
                                                 res       -> res
    --
-   kbolex' (NNF.Box  _ f) (NNF.Box  _ g) wb = kbo f g wb 
+   kbolex' (NNF.Box  _ f) (NNF.Box  _ g) wb = kbo f g wb
    kbolex' (NNF.Diam _ f) (NNF.Diam _ g) wb = kbo f g wb
    --
    kbolex' (NNF.Opaque _) _               _ = error "kbolex': opaque l!"
@@ -525,20 +517,17 @@ phi = non_opaque phi'
           phi' a@NNF.Top       = weightHead a
           phi' a@NNF.Nom{}     = weightHead a
           phi' a@NNF.Prop{}    = weightHead a
-          phi' a@NNF.SVar{}    = weightHead a
           --
           phi' a@NNF.NegTop    = weightHead a
           phi' a@NNF.NegNom{}  = weightHead a
           phi' a@NNF.NegProp{} = weightHead a
-          phi' a@NNF.NegSVar{} = weightHead a
           --
           phi' (NNF.Conj fs)   = sum $ map phi fs
           phi' (NNF.Disj fs)   = sum $ map phi fs
           --
-          phi' (NNF.At  i f')  = weightHead (NNF.Nom i)  + phi f'
-          phi' (NNF.Atv x f')  = weightHead (NNF.SVar x) + phi f'
+          phi' (NNF.At  i f')  = weightHead (NNF.Nom i) + phi f'
           --
-          phi' (NNF.Down x f') = weightHead (NNF.SVar x) + phi f'
+          phi' (NNF.Down x f') = weightHead (NNF.Nom x) + phi f'
           --
           phi' f@(NNF.Box  _ f') = weightHead f + phi f'
           phi' f@(NNF.Diam _ f') = weightHead f + phi f'
@@ -550,11 +539,9 @@ compareHead = non_opaque2 cmpHead
     where cmpHead :: NNF_Formula a -> NNF_Formula b -> Ordering
           cmpHead (NNF.Nom  i)    (NNF.Nom  j)    = compare i j
           cmpHead (NNF.Prop p)    (NNF.Prop q)    = compare p q
-          cmpHead (NNF.SVar x)    (NNF.SVar y)    = compare x y
           --
           cmpHead (NNF.NegNom  i) (NNF.NegNom  j) = compare i j
           cmpHead (NNF.NegProp p) (NNF.NegProp q) = compare p q
-          cmpHead (NNF.NegSVar x) (NNF.NegSVar y) = compare x y
           --
           cmpHead (NNF.Diam r _)  (NNF.Diam s _)  = compare r s
           cmpHead (NNF.Box  r _)  (NNF.Box  s _)  = compare r s
@@ -575,8 +562,6 @@ compareHead = non_opaque2 cmpHead
           linear NNF.Nom{}     = 0
           linear NNF.Top       = 1
           linear NNF.At{}      = 2
-          linear NNF.Atv{}     = 3
-          linear NNF.SVar{}    = 4
           linear NNF.Down{}    = 5
           linear NNF.Diam{}    = 6
           linear NNF.Box{}     = 7
@@ -585,7 +570,6 @@ compareHead = non_opaque2 cmpHead
           linear NNF.Disj{}    = 10
           linear NNF.NegNom{}  = 11
           linear NNF.NegTop{}  = 12
-          linear NNF.NegSVar{} = 13
           linear NNF.NegProp{} = 14
           linear NNF.Opaque{}  = error "linear: opaque!"
 
@@ -597,10 +581,8 @@ weightHead = non_opaque weightHead'
             -- @ and top are unimportant, so they weight little
           weightHead'  NNF.Top       = 2
           weightHead'  NNF.At{}      = 2
-          weightHead'  NNF.Atv{}     = 2
-            -- down and variables weight little, so we try to postpone loop
+            -- down weights little, so we try to postpone loop
             -- inducing formulas
-          weightHead'  NNF.SVar{}    = 2
           weightHead'  NNF.Down{}    = 2
             --
           weightHead'  NNF.Diam{}    = 4
@@ -614,7 +596,6 @@ weightHead = non_opaque weightHead'
             -- over other structural rules
           weightHead'  NNF.NegNom{}  = 201
           weightHead'  NNF.NegTop    = 202
-          weightHead'  NNF.NegSVar{} = 202
           weightHead'  NNF.NegProp{} = 230
           weightHead'  NNF.Opaque{}  = error "weightHead': can't happen"
 
@@ -639,10 +620,12 @@ instance Arbitrary RelSym where
 
 instance Arbitrary NomSym where
     arbitrary = sized arb
-        where arb 0 = oneof [return NspyU, return Neval, liftM Ni arbitrary]
+        where arb 0 = oneof [return NspyU, return Neval,
+                             liftM Ni arbitrary, liftM X arbitrary]
               arb n = oneof [return NspyU,
                              return Neval,
                              liftM Ni arbitrary,
+                             liftM X  arbitrary,
                              resize (n `div` 2) $ do
                                 a <- arbitrary
                                 let at_f = a :: AtFormula
@@ -655,15 +638,13 @@ instance Arbitrary NomSym where
     coarbitrary Neval    = variant 1 . coarbitrary ()
     coarbitrary (Ni i)   = variant 2 . coarbitrary i
     coarbitrary (Nc _ f) = variant 3 . coarbitrary (onSubf opaque f)
+    coarbitrary (X  x)   = variant 4 . coarbitrary x
 
 
-mkNomC :: Formula (At Nom f) -> Gen NomSym
+mkNomC :: Formula (At f) -> Gen NomSym
 mkNomC f = do r <- arbitrary
               return (toNom $ onSubf (diamond r) f)
 
-
-prop_read_VarSym :: VarSym -> Bool
-prop_read_VarSym x = x == (read . show $ x)
 
 prop_read_PropSym :: PropSym -> Bool
 prop_read_PropSym p = p == (read . show $ p)
@@ -677,7 +658,7 @@ prop_read_NomSym i = i == (read . show $ i)
 prop_read_Opaque :: Formula Opaque -> Bool
 prop_read_Opaque f = f == (read . show $ f)
 
-prop_read_AtNomOpaque :: Formula (At Nom Opaque) -> Bool
+prop_read_AtNomOpaque :: Formula (At Opaque) -> Bool
 prop_read_AtNomOpaque f = f == (read . show $ f)
 
 
@@ -731,13 +712,10 @@ replace pos (F f) (F g) = F $ rep pos f g
         rep _  NNF.Top       t = t
         rep _  NNF.Nom{}     t = t
         rep _  NNF.Prop{}    t = t
-        rep _  NNF.SVar{}    t = t
         rep _  NNF.NegTop    t = t
         rep _  NNF.NegNom{}  t = t
         rep _  NNF.NegProp{} t = t
-        rep _  NNF.NegSVar{} t = t
         rep n (NNF.At  i s)  t = NNF.Opaque $ NNF.At  i $ rep (n `div` 2) s t
-        rep n (NNF.Atv x s)  t = NNF.Opaque $ NNF.Atv x $ rep (n `div` 2) s t
         rep n (NNF.Diam r s) t = NNF.Opaque $ NNF.Diam r $ rep (n `div` 2) s t
         rep n (NNF.Box  r s) t = NNF.Opaque $ NNF.Diam r $ rep (n `div` 2) s t
         rep n (NNF.Down x s) t = NNF.Opaque $ NNF.Down x $ rep (n `div` 2) s t
@@ -796,9 +774,8 @@ unit_tests = [
     ("read/show - PropSymbol",        runTest prop_read_PropSym),
     ("read/show - NomSymbol",         runTest prop_read_NomSym),
     ("read/show - RelSymbol",         runTest prop_read_RelSym),
-    ("read/show - VarSymbol",         runTest prop_read_VarSym),
     ("read/show - F Opaque",          runTest prop_read_Opaque),
-    ("read/show - F (At Nom Opaque)", runTest prop_read_AtNomOpaque),
+    ("read/show - F (At Opaque)", runTest prop_read_AtNomOpaque),
     --
     ("ord trichotomy    - NomSymbol", runTest prop_ord_trichotomy_NomSym),
     ("ord irreflexive   - NomSymbol", runTest prop_ord_irreflexive_NomSym),

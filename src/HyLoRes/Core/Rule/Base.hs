@@ -81,19 +81,13 @@ iff s b = if b then s else None
 
 data Rule t where
     UnaryRule  :: RuleId
-               -> (MainPremiseF (At Nom f) -> UnaRuleResult)
-               -> Rule (Unary (At Nom f))
+               -> (MainPremiseF (At f) -> UnaRuleResult)
+               -> Rule (Unary (At f))
     BinRule :: RuleId
-               -> (MainPremiseF (At Nom f)
-                -> SidePremiseF (At Nom g)
-                -> BinRuleResult)
-               -> (Formula (At Nom f)
-                -> InUseClauseSet
-                -> [SidePremise (At Nom g)])
-               -> (Formula (At Nom g)
-                -> InUseClauseSet
-                -> [MainPremise (At Nom f)])
-               -> Rule (Binary (At Nom f) (At Nom g))
+               -> (MainPremiseF (At f) -> SidePremiseF (At g) -> BinRuleResult)
+               -> (Formula (At f) -> InUseClauseSet -> [SidePremise (At g)])
+               -> (Formula (At g) -> InUseClauseSet -> [MainPremise (At f)])
+               -> Rule (Binary (At f) (At g))
 
 data UnaRuleResult = UR{consequentsU           :: [Consequent],
                         emptyClauseWasDerivedU :: Bool}
@@ -166,8 +160,8 @@ mainPremises :: Rule (Binary a b)
              -> [MainPremise a]
 mainPremises (BinRule _ _ _ g) = g . distFormula
 
-runParUnitRule :: MainPremise (At Nom f)
-               -> SidePremise (At Nom Nom)
+runParUnitRule :: MainPremise (At f)
+               -> SidePremise (At Nom)
                -> Worker t BinRuleResult
 runParUnitRule = runBinaryRule $ BinRule R_ParUnit par_unit void void
     where void = undefined
@@ -176,9 +170,7 @@ runParUnitRule = runBinaryRule $ BinRule R_ParUnit par_unit void void
 {----------- Paramodulation against a unit equality clause -----------}
 
 
-par_unit :: MainPremiseF (At Nom f)
-         -> SidePremiseF (At Nom Nom)
-         -> BinRuleResult
+par_unit :: MainPremiseF (At f) -> SidePremiseF (At Nom) -> BinRuleResult
 
 par_unit          (mainF, c)   (sideF, _)   = -- ({sideF,_} is singleton,
                 ----------------------------  --  label(sideF) occurs {mainF,c},

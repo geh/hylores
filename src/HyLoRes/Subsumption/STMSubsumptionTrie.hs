@@ -45,7 +45,7 @@ data STMSubsumptionTrie = Nil
                             next  :: TVar STMSubsumptionTrie}
 
 showTrie :: STMSubsumptionTrie -> STM String
-showTrie Nil = return "o" 
+showTrie Nil = return "o"
 showTrie trie = do v <- readTVar (val trie)
                    l <- readTVar (left trie)
                    r <- readTVar (right trie)
@@ -83,7 +83,7 @@ addSortedList lst@(x:xs) trieRef = do st <- readTVar trieRef
                                                                else addSortedList xs (next st)
                                                     LT -> addSortedList lst  (left  st)
                                                     GT -> addSortedList lst  (right st)
-     
+
 --addSortedList l        Nil = foldr (\i st -> Node i Nil Nil st) Nil l
 
 subsumes :: TVar STMSubsumptionTrie -> FullClause f -> STM (Bool)
@@ -98,7 +98,7 @@ subsumesSL trieRef l@(x:xs) = do st <- readTVar trieRef
                                           res <-readTVar (val st)
                                           case compare x res of
                                             EQ -> do nst <- readTVar (next st)
-                                                     if isNil nst 
+                                                     if isNil nst
                                                       then return True   -- end of branch, subsumed! or
                                                       else do subsumed <- subsumesSL (next st) xs -- subsumer contains x, or
                                                               if subsumed
@@ -112,7 +112,7 @@ subsumesSL trieRef l@(x:xs) = do st <- readTVar trieRef
                                                       else subsumesSL trieRef xs      -- subsumer does not contains x
                                                                              --
                                             GT -> subsumesSL (right st) l -- nothing to do here, moving right
-    
+
 isNil :: STMSubsumptionTrie -> Bool
 isNil Nil = True
 isNil _   = False

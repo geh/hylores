@@ -41,7 +41,7 @@ module HyLoRes.FrontEnd.PrettyPrint (
 
 import Prelude hiding ( log )
 
-import HyLoRes.Formula ( At, Nom, Opaque )
+import HyLoRes.Formula ( At, Opaque )
 
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause ( FullClause, ClauseId,
@@ -55,7 +55,7 @@ import HyLoRes.Logger ( MonadLogger, LoggerEvent(..), log )
 
 import HyLoRes.Util ( separate )
 
-logGivenClause :: MonadLogger m => FullClause (At Nom f) -> m ()
+logGivenClause :: MonadLogger m => FullClause (At f) -> m ()
 logGivenClause cl = log L_Rules $ concat ["Given: ", showPretty cl, "\n"]
 
 
@@ -67,14 +67,14 @@ logPremiseSubsumption cl s = log L_State $ concat ["Premise ",
                                                    " was subsumed!",
                                                    " (", show s, ")\n"]
 
-logSubsumptions :: MonadLogger m => [FullClause (At Nom Opaque)] -> m ()
+logSubsumptions :: MonadLogger m => [FullClause (At Opaque)] -> m ()
 logSubsumptions fcls = log L_State $ concatMap showSubsumption fcls
     where showSubsumption fcl = concat ["Clause ",
                                         showPretty fcl,
                                         " was subsumed by the clause set!\n"]
 
 logBwSubsumptions :: MonadLogger m
-                  => FullClause (At Nom Opaque)
+                  => FullClause (At Opaque)
                   -> [ClauseId]
                   -> m ()
 logBwSubsumptions cl cls = log L_State $ concatMap showBwSubsumption cls

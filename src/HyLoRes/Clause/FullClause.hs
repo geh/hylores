@@ -27,7 +27,7 @@ USA.
 -}
 
 module HyLoRes.Clause.FullClause(FullClause, ClauseId, IFormula,
-                                 makeFullClause, opaqueClause, 
+                                 makeFullClause, opaqueClause,
                                  clauseId, toIFormulaList,
                                  selectedFormula, distFormula, occurringNoms,
                                  splitAtDist,
@@ -56,8 +56,8 @@ import Control.Applicative ( (<$>) )
 
 import HyLoRes.Util ( compareUsing, showListWith )
 
-import HyLoRes.Formula ( Formula, At, Nom, Box, Opaque,
-                         NomSym, PropSym, RelSym, VarSym,
+import HyLoRes.Formula ( Formula, At, Box, Opaque,
+                         NomSym, PropSym, RelSym,
                          onSubf, opaque,
                          specialize )
 import qualified HyLoRes.Formula as F
@@ -74,8 +74,8 @@ import HyLoRes.Clause.SelFunction ( SelFunc,
 import HyLoRes.Formula.Rep ( IFormula, FormRep )
 import qualified HyLoRes.Formula.Rep as FR
 
-import HyLo.Signature ( HasSignature(..), HasVariables(..), nomSymbols )
-import HyLo.Model     ( ModelsRel(..), Model, Valuation )
+import HyLo.Signature ( HasSignature(..), nomSymbols )
+import HyLo.Model     ( ModelsRel(..), Model )
 
 import HyLo.Formula.NNF.TypeLevel ( Specializable(..), Spec(..) )
 
@@ -121,13 +121,13 @@ instance Eq (FullClause dist) where
 instance Ord (FullClause dist) where
     compare = compareUsing toBasicClause
 
-instance Show (FullClause (At Nom f)) where
+instance Show (FullClause (At f)) where
     showsPrec _ = showsFC True . opaqueClause
 
-showPretty :: FullClause (At Nom f) -> String
+showPretty :: FullClause (At f) -> String
 showPretty cl = showsFC False (opaqueClause cl) []
 
-showsFC :: Bool -> FullClause (At Nom Opaque) -> ShowS
+showsFC :: Bool -> FullClause (At Opaque) -> ShowS
 showsFC includeIFormulas cl = shows (clauseId cl) . showString ": " .
                               showListWith showF (showChar '{')
                                                  (toAscFormulaList cl)
@@ -142,7 +142,7 @@ showsFC includeIFormulas cl = shows (clauseId cl) . showString ": " .
           selDecor f = if (fromNF f) == distFormula cl then showChar '*' else id
           max_f      = maxFormula cl
 
-instance Read (FullClause (At Nom Opaque)) where
+instance Read (FullClause (At Opaque)) where
     readPrec =
         do clId <- readPrec
            lift (string ": ")
@@ -195,19 +195,16 @@ instance Clause (FullClause dist) where
 instance HasSignature (FullClause f) NomSym PropSym RelSym where
     getSignature = getSignature . toBasicClause
 
-instance HasVariables (FullClause f) VarSym where
-    getVariables = getVariables. toBasicClause
-
 instance Ord w
-      => ModelsRel (Model w NomSym PropSym RelSym, Valuation VarSym w)
-                   (FullClause f) NomSym PropSym RelSym VarSym where
-    (m,g) |= cl = (m,g) |= toBasicClause cl
+      => ModelsRel (Model w NomSym PropSym RelSym)
+                   (FullClause f) NomSym PropSym RelSym where
+    m |= cl = m |= toBasicClause cl
 
 makeFullClause :: FormRep
                -> SelFunc
                -> ClauseId
                -> BasicClause
-               -> FullClause (At Nom Opaque)
+               -> FullClause (At Opaque)
 makeFullClause fr sf clId cl = FullClause{
                                  clauseId       = clId,
                                  distFormula    = dist_f,
@@ -223,10 +220,10 @@ makeFullClause fr sf clId cl = FullClause{
 selectFormula :: SelFunc -> BasicClause -> Maybe AtFormulaNF
 selectFormula selFun = selFun . filter isSelectable . toAscFormulaList
 
-selectedFormula :: FullClause (At Nom dist) -> Maybe AtFormulaNF
+selectedFormula :: FullClause (At dist) -> Maybe AtFormulaNF
 selectedFormula cl = do guard (wasSelected cl); return (nf . distFormula $ cl)
 
-opaqueClause :: FullClause (At Nom f) -> FullClause (At Nom Opaque)
+opaqueClause :: FullClause (At f) -> FullClause (At Opaque)
 opaqueClause cl = cl{distFormula = onSubf opaque (distFormula cl)}
 
 splitAtDist :: FullClause t -> (Formula t, BasicClause)
@@ -237,7 +234,7 @@ splitAtDist cl = (distFormula cl, restOfClause cl)
 -- Random List Generator
 -----------------------------------------------------
 
-randomList :: Int ->  Gen [FullClause (At Nom Opaque)]
+randomList :: Int -> Gen [FullClause (At Opaque)]
 randomList n = do let fr = FR.empty
                   let sf = fromSelFuncString $ "dboan"
                   l <- createList 0 n fr sf  []
@@ -259,7 +256,7 @@ randomList n = do let fr = FR.empty
 -- QuickCheck stuff
 -----------------------------------------------------
 
-instance Arbitrary (FullClause (At Nom Opaque)) where
+instance Arbitrary (FullClause (At Opaque)) where
     arbitrary =
         do aBasicClause <- arbitrary
            clId         <- arbitrary
@@ -280,7 +277,7 @@ instance Arbitrary (FullClause (At Nom Opaque)) where
                if s > 0
                  then arbitrary
                  else do f      <- arbitrary
-                         let _  = f :: Formula (At Nom (Box Opaque))
+                         let _  = f :: Formula (At (Box Opaque))
                          let f' = onSubf opaque f
                          return $ makeFullClause (FR.insert FR.empty f')
                                                   sf
@@ -292,10 +289,10 @@ instance Arbitrary (FullClause (At Nom Opaque)) where
 prop_read_ClauseId :: ClauseId -> Bool
 prop_read_ClauseId cId = cId == (read . show $ cId)
 
-prop_read_FullClause :: FullClause (At Nom Opaque) -> Bool
+prop_read_FullClause :: FullClause (At Opaque) -> Bool
 prop_read_FullClause cl = cl == (read . show $ cl)
 
-prop_selIsSelectable :: FullClause (At Nom Opaque) -> Bool
+prop_selIsSelectable :: FullClause (At Opaque) -> Bool
 prop_selIsSelectable cl = fromMaybe True (isSelectable <$> selectedFormula cl)
 
 unit_tests :: UnitTest

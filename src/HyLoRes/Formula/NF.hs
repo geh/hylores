@@ -9,19 +9,19 @@ import HyLo.Test       ( UnitTest, runTest )
 
 import Text.Read ( Read(readPrec) )
 
-import HyLo.Signature ( HasSignature (..), HasVariables(..) )
-import HyLo.Model     ( ModelsRel(..), Model, Valuation )
+import HyLo.Signature ( HasSignature (..) )
+import HyLo.Model     ( ModelsRel(..), Model )
 
 import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
 
 import HyLoRes.Formula ( Formula, At, Nom, Neg, Opaque,
-                         NomSym, PropSym, RelSym, VarSym,
+                         NomSym, PropSym, RelSym,
                          onSubf, opaque, at, nom , neg, flatten,
                          specialize )
 
-newtype AtFormulaNF = NF{fromNF :: Formula (At Nom Opaque)} deriving (Eq, Ord)
+newtype AtFormulaNF = NF{fromNF :: Formula (At Opaque)} deriving (Eq, Ord)
 
-nf :: Formula (At Nom f) -> AtFormulaNF
+nf :: Formula (At f) -> AtFormulaNF
 nf at_f = case specialize at_f of
               AtTop f     -> (NF . mkAtOpaque) f
               AtProp f    -> (NF . mkAtOpaque) f
@@ -40,14 +40,14 @@ nf at_f = case specialize at_f of
               --
               AtDownF f   -> (NF . mkAtOpaque) f
 
-mkAtOpaque :: Formula (At Nom f) -> Formula (At Nom Opaque)
+mkAtOpaque :: Formula (At f) -> Formula (At Opaque)
 mkAtOpaque = onSubf opaque
 
-normalizeEq :: Formula (At Nom Nom) -> Formula (At Nom Nom)
+normalizeEq :: Formula (At Nom) -> Formula (At Nom)
 normalizeEq f = if i > j then f else at j (nom i)
     where (i,j) = flatten f
 
-normalizeNeq :: Formula (At Nom (Neg Nom)) -> Formula (At Nom (Neg Nom))
+normalizeNeq :: Formula (At (Neg Nom)) -> Formula (At (Neg Nom))
 normalizeNeq f = if i > j then f else at j (neg $ nom i)
     where (i,j) = flatten f
 
@@ -61,20 +61,17 @@ instance Read AtFormulaNF where
 instance HasSignature AtFormulaNF NomSym PropSym RelSym where
     getSignature (NF f) = getSignature f
 
-instance HasVariables AtFormulaNF VarSym where
-    getVariables (NF f) = getVariables f
-
 instance Ord w
-      => ModelsRel (Model w NomSym PropSym RelSym, Valuation VarSym w)
-                   AtFormulaNF NomSym PropSym RelSym VarSym where
-    (m,g) |= (NF f) = (m,g) |= f
+      => ModelsRel (Model w NomSym PropSym RelSym)
+                   AtFormulaNF NomSym PropSym RelSym where
+    m |= (NF f) = m |= f
 
 -- ---------------------------
 -- QuickCheck stuff
 -- ---------------------------
 
 instance Arbitrary AtFormulaNF where
-    arbitrary = do f <- arbitrary :: Gen (Formula (At Nom Opaque))
+    arbitrary = do f <- arbitrary :: Gen (Formula (At Opaque))
                    return $ nf f
     coarbitrary = coarbitrary . fromNF
 

@@ -25,14 +25,14 @@ USA.
 
 module HyLoRes.Clause ( Clause(..) ) where
 
-import HyLoRes.Formula    ( Formula, At, Nom )
+import HyLoRes.Formula    ( Formula, At )
 import HyLoRes.Formula.NF ( AtFormulaNF )
 
 class Clause c where
     isEmpty          :: c -> Bool
     size             :: c -> Int
 
-    contains         :: c -> Formula (At Nom f) -> Bool
+    contains         :: c -> Formula (At f) -> Bool
     subset           :: c -> c -> Bool
     subsetEq         :: c -> c -> Bool
 

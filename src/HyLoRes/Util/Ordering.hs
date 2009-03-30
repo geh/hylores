@@ -4,8 +4,6 @@ module HyLoRes.Util.Ordering (flipOrd,
                               metap_irreflexive,
                               metap_antisymmetric,
                               metap_transitive)
-                              
-
 
 where
 

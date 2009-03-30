@@ -95,7 +95,7 @@ subsumerLoop =
             log L_Comm $ concat ["Subsumed : ", show subsumed]
             lift . lift . lift $ put sd'{checked=[]}
             subsumerLoop
-                                                    
+
 
 addToChecked :: FullClause (At Nom Opaque) -> Subsumer ()
 addToChecked cl = do sd <- sdata

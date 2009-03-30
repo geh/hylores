@@ -85,15 +85,14 @@ import HyLoRes.Clause.FullClause ( FullClause, clauseId, distFormula,
 import qualified HyLoRes.Clause.FullClause as FC
 
 
-data InUseClauseSet =
-    IU {unitEqIdx      :: InUseIdx (At Nom Nom)          NomSym,
-        nonUnitEqIdx   :: InUseIdx (At Nom Nom)          NomSym,
-        atNegNomIdx    :: InUseIdx (At Nom (Neg Nom))    NomSym,
-        atPropIdx      :: InUseIdx (At Nom Prop)         PropSym,
-        atNegPropIdx   :: InUseIdx (At Nom (Neg Prop))   PropSym,
-        atBoxFIdx      :: InUseIdx (At Nom (Box Opaque)) RelSym,
-        atDiaNomIdx    :: InUseIdx (At Nom (Diam Nom))   RelSym,
-        atDiaNomRevIdx :: InUseIdx (At Nom (Diam Nom))   RelSym}
+data InUseClauseSet = IU {unitEqIdx      :: InUseIdx (At Nom)          NomSym,
+                          nonUnitEqIdx   :: InUseIdx (At Nom)          NomSym,
+                          atNegNomIdx    :: InUseIdx (At (Neg Nom))    NomSym,
+                          atPropIdx      :: InUseIdx (At Prop)         PropSym,
+                          atNegPropIdx   :: InUseIdx (At (Neg Prop))   PropSym,
+                          atBoxFIdx      :: InUseIdx (At (Box Opaque)) RelSym,
+                          atDiaNomIdx    :: InUseIdx (At (Diam Nom))   RelSym,
+                          atDiaNomRevIdx :: InUseIdx (At (Diam Nom))   RelSym}
 
 data InUseIdx f k =
     InUseIdx {asMap     :: Map NomSym (Map k [FullClause f]),
@@ -126,7 +125,7 @@ addI cl idx = idx{asMap = addToMap (nomPicker idx cl)
                                         i
                                         (Map.singleton (f cl) [cl])
 
-add :: FullClause (At Nom f) -> InUseClauseSet -> InUseClauseSet
+add :: FullClause (At f) -> InUseClauseSet -> InUseClauseSet
 add cl iu =
   case specialize cl of
       AtNom     c -> if size c == 1
@@ -150,7 +149,7 @@ removeI cl idx = idx{asMap = removeFromMap (nomPicker idx cl)
           removeClause        = Map.adjust (filterFirst ((clId ==) . clauseId))
           clId                = clauseId cl
 
-remove :: FullClause (At Nom f) -> InUseClauseSet -> InUseClauseSet
+remove :: FullClause (At f) -> InUseClauseSet -> InUseClauseSet
 remove cl iu =
     case specialize cl of
         AtNom c     -> if size c == 1
@@ -167,7 +166,7 @@ remove cl iu =
         _           -> iu
 
 
-allClauses :: InUseClauseSet -> [FullClause (At Nom Opaque)]
+allClauses :: InUseClauseSet -> [FullClause (At Opaque)]
 allClauses iu =  concat [allClausesOpaquedIdx . atPropIdx    $ iu,
                          allClausesOpaquedIdx . atNegPropIdx $ iu,
                          allClausesOpaquedIdx . unitEqIdx    $ iu,
@@ -176,10 +175,10 @@ allClauses iu =  concat [allClausesOpaquedIdx . atPropIdx    $ iu,
                          allClausesOpaquedIdx . atBoxFIdx    $ iu,
                          allClausesOpaquedIdx . atDiaNomIdx  $ iu]
 
-allClausesOpaquedIdx :: InUseIdx (At Nom f) k -> [FullClause (At Nom Opaque)]
+allClausesOpaquedIdx :: InUseIdx (At f) k -> [FullClause (At Opaque)]
 allClausesOpaquedIdx =  map opaqueClause . allClausesIdx
 
-allClausesIdx :: InUseIdx (At Nom f) k -> [FullClause (At Nom f)]
+allClausesIdx :: InUseIdx (At f) k -> [FullClause (At f)]
 allClausesIdx =  concat . concatMap Map.elems . Map.elems . asMap
 
 
@@ -190,7 +189,7 @@ clauses :: Ord k => NomSym -> k -> InUseIdx f k -> [FullClause f]
 clauses nom k index = fromMaybe [] $ do m <- Map.lookup nom (asMap index)
                                         Map.lookup k m
 
-allClausesByFamily :: InUseClauseSet  -> [(String,[FullClause (At Nom Opaque)])]
+allClausesByFamily :: InUseClauseSet -> [(String, [FullClause (At Opaque)])]
 allClausesByFamily iu = [("AtN"   , concat[
                                      allClausesOpaquedIdx . unitEqIdx    $ iu,
                                      allClausesOpaquedIdx . nonUnitEqIdx $ iu
@@ -242,7 +241,7 @@ instance Arbitrary InUseClauseSet where
 
     coarbitrary = coarbitrary . allClauses
 
-fromClauseList :: [FullClause (At Nom Opaque)] -> InUseClauseSet
+fromClauseList :: [FullClause (At Opaque)] -> InUseClauseSet
 fromClauseList = foldl' (flip add) newSet
 
 instance Eq InUseClauseSet where

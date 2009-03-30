@@ -39,7 +39,7 @@ import HyLoRes.Clause.BasicClause ( BasicClause, mergeAllDiamonds )
 import HyLoRes.Clause.FullClause  ( FullClause, makeFullClause )
 import HyLoRes.Clause.SelFunction ( SelFunc )
 
-import HyLoRes.Formula     ( At, Nom, Opaque )
+import HyLoRes.Formula     ( At, Opaque )
 import HyLoRes.Formula.NF  ( fromNF )
 import HyLoRes.Formula.Rep ( FormRep )
 import qualified HyLoRes.Formula.Rep as FR
@@ -154,14 +154,14 @@ partitionEithers = foldr (either left right) ([],[])
     where left  a (l, r) = (a:l, r)
           right a (l, r) = (l, a:r)
 
-toFullClause :: BasicClause -> Worker (FullClause (At Nom Opaque))
+toFullClause :: BasicClause -> Worker (FullClause (At Opaque))
 toFullClause cl = do s  <- get
                      sf <- asks selFunc
                      put s{nextClId = 1 + nextClId s}
                      return $ makeFullClause (formRep s) sf (nextClId s) cl
 
 
-subsumptionCheck :: FullClause (At Nom Opaque) -> Worker (Bool)
+subsumptionCheck :: FullClause (At Opaque) -> Worker (Bool)
 subsumptionCheck cl =
     do trie <- gets subsTrie
        if ST.subsumes trie cl

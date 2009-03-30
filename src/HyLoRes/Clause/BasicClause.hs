@@ -50,8 +50,8 @@ import Text.Read ( Read(readPrec) )
 
 import HyLoRes.Util.Classify ( classifyListBy, criteria2 )
 
-import HyLoRes.Formula ( Formula, At, Nom, Diam, Top, Opaque,
-                         NomSym, PropSym, RelSym, VarSym,
+import HyLoRes.Formula ( Formula, At, Diam, Top, Opaque,
+                         NomSym, PropSym, RelSym,
                          at, top, nom, inputNom, prop, neg, diamond, takeDisj,
                          opaque,
                          subf, onSubf, label, relSym,
@@ -65,9 +65,8 @@ import HyLoRes.Formula.Util ( isTrivTrue, isTrivFalse )
 
 import HyLoRes.Clause ( Clause(..) )
 
-import HyLo.Signature ( HasSignature(..), HasVariables(..),
-                        emptySignature, merge )
-import HyLo.Model     ( ModelsRel(..), Model, Valuation )
+import HyLo.Signature ( HasSignature(..), emptySignature, merge )
+import HyLo.Model     ( ModelsRel(..), Model )
 
 data BasicClause = TrivTaut
                  | BC (Set AtFormulaNF)
@@ -117,13 +116,10 @@ instance Read BasicClause where
 instance HasSignature BasicClause NomSym PropSym RelSym where
     getSignature = foldr merge emptySignature . map getSignature . toFormulaList
 
-instance HasVariables BasicClause VarSym where
-    getVariables = foldr Set.union Set.empty . map getVariables . toFormulaList
-
 instance Ord w
-      => ModelsRel (Model w NomSym PropSym RelSym, Valuation VarSym w)
-                   BasicClause NomSym PropSym RelSym VarSym where
-    (m,g) |= cl = or [(m,g) |= f | f <- toFormulaList cl]
+      => ModelsRel (Model w NomSym PropSym RelSym)
+                   BasicClause NomSym PropSym RelSym where
+    m |= cl = or [m |= f | f <- toFormulaList cl]
 
 emptyClause :: BasicClause
 emptyClause   = BC Set.empty
@@ -132,7 +128,7 @@ emptyClause   = BC Set.empty
     Creates a singleton clause only if the formula is not trivially false
    (the empty clause is generated, otherwise)
 -}
-singletonClause :: Formula (At Nom f) -> BasicClause
+singletonClause :: Formula (At f) -> BasicClause
 singletonClause f
     | isTrivFalse f = emptyClause
     | isTrivTrue  f = TrivTaut
@@ -141,7 +137,7 @@ singletonClause f
 {-
     Adds a formula to the clause, only if is not trivially false
 -}
-add :: Formula (At Nom f) -> BasicClause -> BasicClause
+add :: Formula (At f) -> BasicClause -> BasicClause
 add = addNF . nf
 
 addNF :: AtFormulaNF -> BasicClause -> BasicClause
@@ -164,7 +160,7 @@ safeWouldMakeItTrivTrue _  TrivTaut = True
 safeWouldMakeItTrivTrue f  c        = isSafe && c `contains` (neg $ fromNF f)
     where isSafe  = isSafeToTestTrivTrue (fromNF f)
 
-isSafeToTestTrivTrue :: Formula (At Nom Opaque) -> Bool
+isSafeToTestTrivTrue :: Formula (At Opaque) -> Bool
 isSafeToTestTrivTrue f = case specialize f of
                              AtNom{}     -> False
                              AtNegNom{}  -> False
@@ -176,11 +172,11 @@ isSafeToTestTrivTrue f = case specialize f of
 union :: BasicClause -> BasicClause -> BasicClause
 union c = foldr addNF c . toFormulaList
 
-delete :: Formula (At Nom f) -> BasicClause -> BasicClause
+delete :: Formula (At f) -> BasicClause -> BasicClause
 delete f TrivTaut = if TrivTaut `contains` f then emptyClause else TrivTaut
 delete f clause   = modifyFormulaSet (Set.delete (nf f)) clause
 
-fromList :: [Formula (At Nom f)] -> BasicClause
+fromList :: [Formula (At f)] -> BasicClause
 fromList = foldr add emptyClause
 
 fromListNF ::[AtFormulaNF] -> BasicClause
@@ -220,7 +216,7 @@ mergeAllDiamonds = modifyFormulaSet f
                       return $ (Set.fromAscList theRest) `Set.union`
                                (Set.fromList finalForms)
 
-complexDia :: AtFormulaNF -> Maybe (Formula (At Nom (Diam Opaque)))
+complexDia :: AtFormulaNF -> Maybe (Formula (At (Diam Opaque)))
 complexDia f = case specialize (fromNF f) of
                    AtDiamF f' -> (Just . onSubf (onSubf opaque)) f'
                    _          -> Nothing
@@ -237,7 +233,7 @@ mapPartition f (x:xs) = maybe (x:as, bs) (\b -> (as, b:bs)) (f x)
 
     returns the formula @i<r>(f1 v .... v fn)
 -}
-mergeDiamonds :: [Formula (At Nom (Diam Opaque))] -> AtFormulaNF
+mergeDiamonds :: [Formula (At (Diam Opaque))] -> AtFormulaNF
 mergeDiamonds    [f]   = nf f
 mergeDiamonds fs@(f:_) = nf $ onSubf (onSubf $ \_ -> takeDisj fs_diam_args) f
   where fs_diam_args = map (subf . subf) fs
@@ -252,14 +248,14 @@ instance Arbitrary BasicClause where
     arbitrary   = fromListNF `liftM` arbitrary
     coarbitrary = coarbitrary . toFormulaList
 
-prop_singletonTautGetTaut :: Formula (At Nom Top) -> Bool
+prop_singletonTautGetTaut :: Formula (At Top) -> Bool
 prop_singletonTautGetTaut f = isTrivTaut $ singletonClause f
 
 prop_singletonInvalidGetEmpty :: NomSym -> Bool
 prop_singletonInvalidGetEmpty i = isEmpty $ singletonClause trivFalse
     where trivFalse = at i (neg $ nom i)
 
-prop_addTautGetTaut :: BasicClause -> Formula (At Nom Top) -> Bool
+prop_addTautGetTaut :: BasicClause -> Formula (At Top) -> Bool
 prop_addTautGetTaut c f = isTrivTaut $ add f c
 
 prop_addTrivEqGetTaut :: BasicClause -> NomSym -> Bool
@@ -270,12 +266,12 @@ prop_addInvalidGetSame :: BasicClause -> NomSym -> Bool
 prop_addInvalidGetSame c i = add trivFalse c == c
     where trivFalse = at i (neg $ nom i)
 
-prop_neg_isSafeToTestTrivTrue :: Formula (At Nom Opaque) -> Bool
+prop_neg_isSafeToTestTrivTrue :: Formula (At Opaque) -> Bool
 prop_neg_isSafeToTestTrivTrue f = isSafeToTestTrivTrue (neg f) ==
                                   isSafeToTestTrivTrue f
 
 
-prop_addNegationOfSomeGetTaut :: BasicClause -> Formula (At Nom Opaque) -> Bool
+prop_addNegationOfSomeGetTaut :: BasicClause -> Formula (At Opaque) -> Bool
 prop_addNegationOfSomeGetTaut c f
     | isSafeToTestTrivTrue f = isTrivTaut $ add (neg f) (add f c)
     | isTrivTrue (neg f)     = isTrivTaut $ add (neg f) (add f c)
@@ -294,8 +290,8 @@ newtype AtDiaForms = AtDiaForms (NomSym, RelSym, [Formula Opaque])
                       deriving (Eq, Show, Read)
 
 forms      :: AtDiaForms -> [Formula Opaque]
-asFormula  :: AtDiaForms ->  Formula (At Nom (Diam Opaque))
-distrAtDia :: AtDiaForms -> [Formula (At Nom (Diam Opaque))]
+asFormula  :: AtDiaForms ->  Formula (At (Diam Opaque))
+distrAtDia :: AtDiaForms -> [Formula (At (Diam Opaque))]
 prefNom    :: AtDiaForms -> NomSym
 
 forms      (AtDiaForms (_, _, fs)) = fs

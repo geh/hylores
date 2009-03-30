@@ -83,6 +83,5 @@ runExpecting exp_result wc file =
             do fs <- parse <$> readFile file
                --
                let ws = Set.toList (worlds m)
-               let g  = newVal (head ws)
                --
-               return $ any (\w -> and [(m,g,w) |= f | f <- fs]) ws
+               return $ any (\w -> and [(m,w) |= f | f <- fs]) ws

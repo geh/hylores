@@ -10,7 +10,7 @@ module HyLoRes.Core.Worker (
 
     cycleCount, incCycleCount,
 
-    param, params, 
+    param, params,
 
     getDirective, unsatDetected, postProcessNew
 )

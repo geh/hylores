@@ -12,7 +12,10 @@ import Control.Concurrent.Chan
 
 import Control.Applicative ( (<$>) )
 
+import Data.Map ( Map )
 import qualified Data.Map as Map
+
+import Data.Set ( Set )
 import qualified Data.Set as Set
 
 import Data.Array    ( Array, (!), bounds, rangeSize )
@@ -37,7 +40,7 @@ import qualified HyLoRes.ClauseSet.InUse as IU
 
 import HyLoRes.Util.Timeout ( TimeoutSignal, isTimeout )
 
-import HyLoRes.Formula ( NomSym, At, Nom, Opaque, symbol, label, 
+import HyLoRes.Formula ( NomSym, At, Nom, Opaque, symbol, label,
 			 flatten, Diam, level, nomId)
 
 import HyLoRes.Formula.NF  ( fromNF )
@@ -61,11 +64,11 @@ import HyLoRes.ModelGen ( buildHerbrandModel )
 
 type DispatchFunc = NomSym -> Dispatcher (WorkerId)
 
-type NomWorkerMap = Map.Map NomSym WorkerId
+type NomWorkerMap = Map NomSym WorkerId
 
-type WorkerLoadMap = Map.Map WorkerId Int
+type WorkerLoadMap = Map WorkerId Int
 
-data DispatchAlgorithm = HASH | RROBIN | LOAD 
+data DispatchAlgorithm = HASH | RROBIN | LOAD
 
 data DispatcherChans = DC{dtoMain      :: ChDispatcherToMain,
                           toWorkers    :: Array WorkerId ChDispatcherToWorker,
@@ -87,13 +90,14 @@ instance MonadReader DispatcherEnv Dispatcher where
     local r (D m) = D (local r m)
 
 
-data DispatcherState = S{newClauses    :: [BasicClause],
-                         nextClId      :: ClauseId,
-                         formRep       :: FormRep,
-                         workerMap     :: NomWorkerMap,
-                         workerLoadMap :: WorkerLoadMap,
-                         nextWorker    :: WorkerId,
-			 msgs          :: Map.Map WorkerId (Set.Set (FullClause (At Nom Opaque)))}
+data DispatcherState =
+    S{newClauses    :: [BasicClause],
+      nextClId      :: ClauseId,
+      formRep       :: FormRep,
+      workerMap     :: NomWorkerMap,
+      workerLoadMap :: WorkerLoadMap,
+      nextWorker    :: WorkerId,
+      msgs          :: Map WorkerId (Set (FullClause (At Opaque)))}
 
 instance MonadState DispatcherState Dispatcher where
     get   = D (lift . lift $ get)
@@ -159,17 +163,17 @@ load _ nom = do s <- get
 				  log L_Comm $ show l
                                   let nw = fst (foldl' f2 (0,10000000)  l)
                                   put s{workerMap = Map.insert nom nw (workerMap s)}
-                                  return nw 
+                                  return nw
 
 f2 :: (WorkerId, Int) -> (WorkerId, Int) -> (WorkerId, Int)
-f2 a b = if (snd a) < (snd b) then a else b                 
+f2 a b = if (snd a) < (snd b) then a else b
 
 dispatcherLoop :: SelFunc -> [BasicClause] -> Dispatcher ()
 dispatcherLoop sf init_cls =
     do addAllToNew init_cls
        n <- fromIntegral <$> (asks workerCount)
        forM_ [0..n-1] $ \workerId -> do
-             modify $ \s -> s{workerLoadMap = Map.insert workerId 0 (workerLoadMap s)} 
+             modify $ \s -> s{workerLoadMap = Map.insert workerId 0 (workerLoadMap s)}
        wasSAT <- loopAux sf 0 0
        --
        sendStopToWorkers
@@ -224,14 +228,14 @@ dispatchClauses waiting sf =
                              return $ ( length fullCls, waiting + (length fullCls))
                      else do df <- asks dispatchFunc
                              let (eq, notEq)  = partition isEq fullCls
-                             
+
                              cl <-  classifyListByM  ( df . symbol . label . distFormula) notEq
 
                              when (not . null $ eq) $
                                   addToAllWorkers eq
 
                              let diam =  catMaybes $ map asRelDiam  notEq
-       
+
                              cl2 <- classifyListByM (df . thrd . flatten .  distFormula) diam
                              mapM_ addToWorkerMsg (map (\(a,b) -> (a, b)) $ (Map.toList cl))
                              mapM_ addToWorkerMsg (map (\(a,b) -> (a, (map opaqueClause b))) $ (Map.toList cl2))
@@ -239,7 +243,7 @@ dispatchClauses waiting sf =
                              return $ (dispatched,waiting + dispatched)
     where thrd (_, _, x) = x
 
-addToWorkerMsg ::  (WorkerId , [FullClause (At Nom Opaque)]) -> Dispatcher ()
+addToWorkerMsg ::  (WorkerId , [FullClause (At Opaque)]) -> Dispatcher ()
 addToWorkerMsg (n,clauses)  =
     do s <- get
        let set = Map.findWithDefault Set.empty n (msgs s)
@@ -255,23 +259,21 @@ sendMsgsToWorkers = do n <- fromIntegral <$> (asks workerCount)
                                   if (Set.size set) > 0
                                     then do let fcls = Set.toList set
                                             liftIO $ writeChan (workers ! workerId) (D2W_CLAUSES fcls)
- 					    put s{workerLoadMap = Map.insertWith (+) workerId (length fcls) (workerLoadMap s)} 
+ 					    put s{workerLoadMap = Map.insertWith (+) workerId (length fcls) (workerLoadMap s)}
                                             log L_Comm $ concat ["Sent ", show (length $ (fcls)), " to Worker ", show workerId]
                                             return $ length fcls
                                     else return 0
                        modify $ \s -> s{msgs = Map.empty}
                        return $ sum res
 
-isEq :: FullClause (At Nom Opaque) -> Bool
+isEq :: FullClause (At Opaque) -> Bool
 isEq cl = case specialize cl of { AtNom c -> size c == 1; _ -> False }
 
-asRelDiam :: FullClause (At Nom Opaque) -> Maybe (FullClause (At Nom (Diam Nom)))
+asRelDiam :: FullClause (At Opaque) -> Maybe (FullClause (At (Diam Nom)))
 asRelDiam cl = case specialize cl of { AtDiamNom c -> Just c; _ -> Nothing }
 
 
-mkFullClause :: SelFunc
-             -> BasicClause
-             -> Dispatcher (FullClause (At Nom Opaque))
+mkFullClause :: SelFunc -> BasicClause -> Dispatcher (FullClause (At Opaque))
 mkFullClause sf cl = do s <- get
                         put s{nextClId = 1 + nextClId s}
                         return $ makeFullClause (formRep s) sf (nextClId s) cl
@@ -321,7 +323,7 @@ sendStopToWorkers =
            workers <- channel toWorkers
            liftIO $ writeChan (workers ! workerId) GET_INUSE
 
-addToAllWorkers :: [FullClause (At Nom Opaque)] -> Dispatcher ()
+addToAllWorkers :: [FullClause (At Opaque)] -> Dispatcher ()
 addToAllWorkers fcls =
     do n <- fromIntegral <$> (asks workerCount)
        forM_ [0..n-1] $ \workerId -> do
@@ -341,7 +343,7 @@ getInUseFromWorkers =
        return $ execState(mapM_ addToInUse cls) newSet
 
 
-addToInUse ::FullClause (At Nom Opaque) -> State InUseClauseSet ()
+addToInUse ::FullClause (At Opaque) -> State InUseClauseSet ()
 addToInUse cl = do iu <- get
                    put $ IU.add cl iu
 

@@ -97,8 +97,7 @@ withNoSidePremise rule given = return [appUnary]
                 return R{emptyClauseWasDerived  = emptyClauseWasDerivedU r,
                          givenClauseSubsumption = Semantic}
 
-withGivenAsMain :: Rule (Binary (At Nom a) (At Nom b))
-                -> RuleMatcher t (At Nom a)
+withGivenAsMain :: Rule (Binary (At a) (At b)) -> RuleMatcher t (At a)
 withGivenAsMain rule given =
     do iu <- fromClauseSet CS.inUse
        let ss = sidePremises rule given iu
@@ -112,8 +111,7 @@ withGivenAsMain rule given =
               return $ R{emptyClauseWasDerived  = emptyClauseWasDerivedB r,
                          givenClauseSubsumption = mainPremiseSubsumption r}
 
-withGivenAsSide :: Rule (Binary (At Nom a) (At Nom b))
-                -> RuleMatcher t (At Nom b)
+withGivenAsSide :: Rule (Binary (At a) (At b)) -> RuleMatcher t (At b)
 withGivenAsSide rule given =
     do iu <- fromClauseSet CS.inUse
        let ms = mainPremises rule given iu
@@ -128,7 +126,7 @@ withGivenAsSide rule given =
                        givenClauseSubsumption = sidePremiseSubsumption r}
 
 -- par-unit with given as side premise
-parUnitS :: RuleMatcher t (At Nom Nom)
+parUnitS :: RuleMatcher t (At Nom)
 parUnitS given =
     do let i  = symbol . label . distFormula $ given
        --
@@ -157,7 +155,7 @@ parUnitS given =
                           givenClauseSubsumption = None}
 
 -- par-unit with given as main
-parUnitM :: RuleMatcher t (At Nom f)
+parUnitM :: RuleMatcher t (At f)
 parUnitM given =
     do let noms_given = occurringNoms given
        --
@@ -175,7 +173,7 @@ parUnitM given =
                  return R{emptyClauseWasDerived  = emptyClauseWasDerivedB r,
                           givenClauseSubsumption = ByParUnit}
 
-safeToApplyParUnit :: FullClause (At Nom f) -> FullClause (At Nom Nom) -> Bool
+safeToApplyParUnit :: FullClause (At f) -> FullClause (At Nom) -> Bool
 safeToApplyParUnit main side = case specialize main_f of
                                    AtNom main_eq -> let i  = symbol . label $ main_f
                                                         i' = symbol . label $ side_f
@@ -218,7 +216,7 @@ cond :: (GivenClause a -> Bool)
 cond p a b = \c -> if p c then a c else b c
 -}
 
-mkRuleMatcher :: Bool -> Bool -> RuleMatcher t (At Nom f)
+mkRuleMatcher :: Bool -> Bool -> RuleMatcher t (At f)
 mkRuleMatcher modal hybr = \given ->
     case specialize given of
         AtNom c -> (if size c == 1
@@ -272,7 +270,7 @@ mkRuleMatcher modal hybr = \given ->
         AtNegTop{}  -> error "Given clause contains a false formula!"
 
 
-disableSubsumedPremise :: Subsumption -> FullClause (At Nom f) -> Worker t ()
+disableSubsumedPremise :: Subsumption -> FullClause (At f) -> Worker t ()
 disableSubsumedPremise s c =
     do logPremiseSubsumption c s
        Stats.recordSubsumedPremise
@@ -290,7 +288,7 @@ Return "the best" clause in Clauses, given the complexity criterium.
 Once every 6 cycles, it choses the oldest formula from Clauses, so
 that formulas are not delayed for ever.
 -}
-selectGiven :: Worker t (FullClause (At Nom Opaque))
+selectGiven :: Worker t (FullClause (At Opaque))
 selectGiven =
     do count <- cycleCount
        incCycleCount
@@ -336,7 +334,7 @@ solve sig =
                                  return $ SAT (buildHerbrandModel sig iu)
               --
               AllSubsumed  ->
-                  do 
+                  do
                     --
                     logState
                     --

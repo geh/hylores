@@ -58,7 +58,7 @@ addSortedList :: [IFormula] -> IORef CASSubsumptionTrie -> IO ()
 addSortedList []       trieRef   = writeIORef trieRef Nil -- the empty clause subsumes all! (possible trie prunning)
 addSortedList lst@(x:xs) trieRef = do st <- readIORef trieRef
                                       case st of
-                                        Nil -> do 
+                                        Nil -> do
 						  l <- newIORef Nil
                                                   r <- newIORef Nil
                                                   n <- newIORef Nil
@@ -66,7 +66,7 @@ addSortedList lst@(x:xs) trieRef = do st <- readIORef trieRef
 						  if b
 						   then do addSortedList xs n
 						   else do addSortedList lst trieRef
-                                        _   -> do 
+                                        _   -> do
                                                   case compare x (val st) of
                                                     EQ -> do n <- readIORef (next st)
                                                              if isNil n
@@ -74,7 +74,7 @@ addSortedList lst@(x:xs) trieRef = do st <- readIORef trieRef
                                                                else addSortedList xs (next st)
                                                     LT -> addSortedList lst  (left  st)
                                                     GT -> addSortedList lst  (right st)
-     
+
 --addSortedList l        Nil = foldr (\i st -> Node i Nil Nil st) Nil l
 
 subsumes :: IORef CASSubsumptionTrie -> FullClause f -> IO (Bool)
@@ -88,7 +88,7 @@ subsumesSL trieRef l@(x:xs) = do st <- readIORef trieRef
                                   else do
                                           case compare x (val st) of
                                             EQ -> do nst <- readIORef (next st)
-                                                     if isNil nst 
+                                                     if isNil nst
                                                       then return True   -- end of branch, subsumed! or
                                                       else do subsumed <- subsumesSL (next st) xs -- subsumer contains x, or
                                                               if subsumed
@@ -102,7 +102,7 @@ subsumesSL trieRef l@(x:xs) = do st <- readIORef trieRef
                                                       else subsumesSL trieRef xs      -- subsumer does not contains x
                                                                              --
                                             GT -> subsumesSL (right st) l -- nothing to do here, moving right
-    
+
 isNil :: CASSubsumptionTrie -> Bool
 isNil Nil = True
 isNil _   = False
