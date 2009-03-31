@@ -40,7 +40,7 @@ import HyLoRes.Clause             ( size )
 import HyLoRes.Clause.FullClause  ( FullClause,
                                     clauseId, distFormula, occurringNoms,
                                     specialize )
-import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
+import HyLoRes.Formula.TypeLevel ( Spec(..) )
 
 import qualified HyLoRes.ClauseSet as CS
 import qualified HyLoRes.Subsumption.ClausesByFormulaIndex as CBI

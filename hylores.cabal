@@ -31,6 +31,7 @@ Executable          hylores
                        Rank2Types
                        MultiParamTypeClasses
                        FunctionalDependencies
+                       FlexibleContexts
                        FlexibleInstances
                        UndecidableInstances
                        OverlappingInstances

@@ -42,7 +42,7 @@ where
 import Data.List( find, sortBy )
 import Data.Maybe( listToMaybe )
 
-import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
+import HyLoRes.Formula.TypeLevel ( Spec(..) )
 
 import HyLoRes.Formula( level, symbol, label, subf,
                         specialize )

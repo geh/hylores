@@ -78,19 +78,19 @@ import HyLoRes.Util.Ordering ( metap_trichotomy,
 
 import qualified HyLo.Formula as F
 
-import HyLo.Formula.NNF ( NNF(..),
-                          HasSubformula(..), HasSubformulas(..),
-                          OnSubf(..),
-                          HasLabel(..), ModalOp(..), Atom(..),
-                          Negation(..),
-                          Flatten(..) )
-import qualified HyLo.Formula.NNF as NNF
+import HyLoRes.Formula.Internal ( NNF(..),
+                                  HasSubformula(..), HasSubformulas(..),
+                                  OnSubf(..),
+                                  HasLabel(..), ModalOp(..), Atom(..),
+                                  Negation(..),
+                                  Flatten(..) )
+import qualified HyLoRes.Formula.Internal as NNF
 
-import HyLo.Formula.NNF.TypeLevel ( Top, Prop, Nom,
-                                    Neg, Disj, Conj,
-                                    Diam, Box, At, Down,
-                                    Opaque,
-                                    Specializable(..), Spec(..) )
+import HyLoRes.Formula.TypeLevel ( Top, Prop, Nom,
+                                   Neg, Disj, Conj,
+                                   Diam, Box, At, Down,
+                                   Opaque,
+                                   Specializable(..), Spec(..) )
 
 import qualified HyLo.Signature as S
 import HyLo.Signature ( HasSignature(..), nomSymbols, merge, IsRelSym(..) )

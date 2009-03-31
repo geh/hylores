@@ -32,7 +32,7 @@ import HyLoRes.Clause.FullClause  ( FullClause, ClauseId,
                                     distFormula, makeFullClause,
                                     specialize,
                                     opaqueClause )
-import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
+import HyLoRes.Formula.TypeLevel ( Spec(..) )
 import HyLoRes.Clause.SelFunction ( SelFunc )
 import HyLoRes.ClauseSet.InUse    ( InUseClauseSet, add, newSet )
 import qualified HyLoRes.ClauseSet.InUse as IU

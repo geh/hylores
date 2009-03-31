@@ -35,7 +35,7 @@ import qualified Data.EnumSet as ESet
 import HyLoRes.Clause.BasicClause ( BasicClause )
 import HyLoRes.Clause.FullClause  ( FullClause, specialize, ClauseId )
 import HyLoRes.Clause             ( size )
-import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
+import HyLoRes.Formula.TypeLevel  ( Spec(..) )
 
 import HyLoRes.ClauseSet.InUse (InUseClauseSet, allClauses)
 import HyLoRes.Formula         ( At, Opaque )

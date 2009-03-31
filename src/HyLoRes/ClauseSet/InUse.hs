@@ -71,7 +71,7 @@ import HyLoRes.Formula ( NomSym, PropSym, RelSym,
                          At, Nom, Prop, Neg, Box, Diam, Opaque,
                          label, symbol, relSym, flatten, subf,
                          specialize )
-import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
+import HyLoRes.Formula.TypeLevel ( Spec(..) )
 
 import HyLo.Signature  ( hasInv )
 

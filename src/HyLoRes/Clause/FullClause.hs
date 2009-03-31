@@ -77,7 +77,7 @@ import qualified HyLoRes.Formula.Rep as FR
 import HyLo.Signature ( HasSignature(..), nomSymbols )
 import HyLo.Model     ( ModelsRel(..), Model )
 
-import HyLo.Formula.NNF.TypeLevel ( Specializable(..), Spec(..) )
+import HyLoRes.Formula.TypeLevel ( Specializable(..), Spec(..) )
 
 data FullClause dist = FullClause {clauseId       :: ClauseId,
                                    distFormula    :: Formula dist,

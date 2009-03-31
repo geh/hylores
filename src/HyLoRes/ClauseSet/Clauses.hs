@@ -73,7 +73,7 @@ import qualified HyLoRes.Clause as C
 import HyLoRes.Clause.FullClause ( FullClause, ClauseId,
                                    clauseId, distFormula, showPretty,
                                    specialize )
-import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
+import HyLoRes.Formula.TypeLevel ( Spec(..) )
 
 type ClauseComplexity = [Int]
 type ComplexityParamStr = String

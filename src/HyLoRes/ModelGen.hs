@@ -6,7 +6,7 @@ where
 import Control.Applicative ( (<$>) )
 
 import Control.Monad.State ( State, get, put, evalState, execState,
-                             foldM, when )
+                              when, liftM2 )
 
 import Data.List ( sortBy )
 
@@ -27,20 +27,19 @@ import HyLoRes.ClauseSet.InUse ( InUseClauseSet, allClausesOpaquedIdx,
                                  unitEqIdx, nonUnitEqIdx,
                                  atPropIdx, atDiaNomIdx )
 
-import HyLo.Signature ( getSignature, buildSignature, nomSymbols )
+import HyLo.Signature ( buildSignature, nomSymbols )
 import qualified HyLo.Signature.Simple as S
 
 import HyLoRes.Clause             ( toFormulaList, toAscFormulaList )
 import HyLoRes.Clause.FullClause  ( FullClause, distFormula, splitAtDist,
                                     specialize )
 
-import HyLoRes.Formula ( At, Nom, Prop, Diam, Opaque,
+import HyLoRes.Formula ( At, Opaque,
                          Signature, NomSym, RelSym(..), PropSym, NomId,
-                         unHLR, isInputNom, inputNom, nomId, at, nom, isVar,
-                         symbol, label, relSym, subf, flatten, spyU )
+                         unHLR, isInputNom, inputNom, nomId, isVar,
+                         symbol, label, flatten, spyU )
 import HyLoRes.Formula.NF ( fromNF )
-import HyLo.Formula.NNF ( Spec(..) )
-import qualified HyLo.Formula.NNF as NNF
+import HyLoRes.Formula.TypeLevel ( Spec(..) )
 
 import HyLoRes.Formula.Transformations ( fromHyLoResNom, fromHyLoResProp,
                                          fromHyLoResRel )
@@ -59,18 +58,17 @@ buildHerbrandModel input_sig iu = evalState go (nextNomId, Map.empty)
                                       allClausesOpaquedIdx (nonUnitEqIdx iu),
                                       allClausesOpaquedIdx (atPropIdx    iu),
                                       allClausesOpaquedIdx (atDiaNomIdx  iu)]
-        ids          = Set.fromList [unHLR $ at i (nom i) | i <- all_noms]
+        ids          = Set.fromList [(i,i) | i <- all_noms]
         m_ids        = Map.fromList [(i,i) | i <- all_noms]
         --
         (rsU,rsNU)  = Set.partition hasUnivMod rs
-        mkNomsU     = concatMap (\(i,_,j) -> [i,j]) . map flatten . Set.toList
+        mkNomsU     = concatMap (\(i,_,j) -> [i,j]) . Set.toList
         --
-        hasUnivMod   = (Univ ==) . relSym . subf
-        simpler_sig  = fmap toSimpleSig . useInputNoms
-        f s          = Set.fromList <$> mapM simpler_sig (Set.toList s)
-        go           = do es'   <- f es
-                          ps'   <- f ps
-                          rs'   <- f rsNU
+        hasUnivMod (_,r,_) = r == Univ
+        f g s  = Set.fromList <$> mapM g (Set.toList s)
+        go           = do es'   <- f (fmap toSimpleSigE . useInputNomsE) es
+                          ps'   <- f (fmap toSimpleSigP . useInputNomsP) ps
+                          rs'   <- f (fmap toSimpleSigR . useInputNomsR) rsNU
                           --
                           let i_n = (H.herbrand es' ps' rs')
                           --
@@ -86,9 +84,9 @@ buildHerbrandModel input_sig iu = evalState go (nextNomId, Map.empty)
 
 eps :: FullClause (At Opaque)
     -> State (Map NomSym NomSym,
-              Set (NNF_FormHLR (At Nom)),
-              Set (NNF_FormHLR (At Prop)),
-              Set (NNF_FormHLR (At (Diam Nom)))) ()
+              Set (NomSym, NomSym),
+              Set (NomSym, PropSym),
+              Set (NomSym, RelSym, NomSym)) ()
 eps c =
     do (m_es, es,ps,rs) <- get
        --
@@ -98,7 +96,8 @@ eps c =
                             in  i == M.valN i_c i
            tr_false f     = case specialize f of
                                 AtNom f'    -> or [ i_c |/= f,
-                                                     let (i, j) = flatten f' in m_es ! i > j]
+                                                    let (i, j) = flatten f'
+                                                    in m_es ! i > j]
                                 AtDiamNom{} -> i_c |/= f
                                 _           -> i_c |/= f
                             -- in this context, i think it suffices
@@ -107,15 +106,15 @@ eps c =
        --
        when ( weak_reduced (distFormula c) && all tr_false (rest c) ) $
          case specialize c of
-             AtNom cl     -> put (uncurry Map.insert (flatten $ distF cl) m_es,
-                                  Set.insert (distF cl) es,
-                                  ps,
-                                  rs)
-             AtProp cl    -> when ( i_c |/= distF cl ) $
-                               put (m_es, es,  Set.insert (distF cl) ps, rs)
-             AtDiamNom cl -> when ( i_c |/= distF cl ) $
-                               put (m_es, es, ps, Set.insert (distF cl) rs)
-             _            -> err
+           AtNom cl     -> put (uncurry Map.insert (flatten $ distF cl) m_es,
+                                Set.insert (flatten $ distF cl) es,
+                                ps,
+                                rs)
+           AtProp cl    -> when ( i_c |/= distF cl ) $
+                             put (m_es,es,Set.insert (flatten $ distF cl) ps,rs)
+           AtDiamNom cl -> when ( i_c |/= distF cl ) $
+                             put (m_es,es,ps,Set.insert (flatten $ distF cl) rs)
+           _            -> err
     where err     = error "buildHerbrandModel: unexpected distFormula type"
           distF   = unHLR . distFormula
           rest    = map (unHLR . fromNF) . toFormulaList . snd . splitAtDist
@@ -133,18 +132,17 @@ maxNomId :: [NomSym] -> NomId
 maxNomId ns = fromJust . maximum $ Just 0 : [nomId i | i <- ns]
 
 type NomCleaner = State (NomId, Map NomSym NomSym)
-type NNF_Form f = NNF.Formula S.NomSymbol S.PropSymbol S.RelSymbol f
-type NNF_FormHLR f = NNF.Formula NomSym PropSym RelSym f
 
-useInputNoms :: NNF_FormHLR f -> NomCleaner (NNF_FormHLR f)
-useInputNoms f = foldM useInputNomFor f noms
-    where noms = Set.toList . nomSymbols . getSignature $ f
+useInputNomsE :: (NomSym, NomSym) -> NomCleaner (NomSym, NomSym)
+useInputNomsE (i,j) = liftM2 (,) (mapNomInserting i) (mapNomInserting j)
 
-useInputNomFor :: NNF_FormHLR f -> NomSym -> NomCleaner (NNF_FormHLR f)
-useInputNomFor f i
-    | isInputNom i = return f
-    | otherwise    = do j <- mapNomInserting i
-                        return $ NNF.replaceNom i j f
+useInputNomsP :: (NomSym, PropSym) -> NomCleaner (NomSym, PropSym)
+useInputNomsP (i,p) = do i' <- mapNomInserting i; return (i',p)
+
+useInputNomsR :: (NomSym, RelSym, NomSym) -> NomCleaner (NomSym, RelSym, NomSym)
+useInputNomsR (i,r,j) = do i' <- mapNomInserting i
+                           j' <- mapNomInserting j
+                           return (i', r, j')
 
 mapNomInserting :: NomSym -> NomCleaner NomSym
 mapNomInserting i
@@ -156,7 +154,11 @@ mapNomInserting i
                                         return j
                           Just j  -> return j
 
-toSimpleSig :: NNF_FormHLR f -> NNF_Form f
-toSimpleSig = NNF.mapSig fromHyLoResNom
-                         fromHyLoResProp
-                         fromHyLoResRel
+toSimpleSigE :: (NomSym, NomSym) -> (S.NomSymbol, S.NomSymbol)
+toSimpleSigE (i,j) = (fromHyLoResNom i, fromHyLoResNom j)
+
+toSimpleSigP :: (NomSym, PropSym) -> (S.NomSymbol, S.PropSymbol)
+toSimpleSigP (i,p) = (fromHyLoResNom i, fromHyLoResProp p)
+
+toSimpleSigR :: (NomSym,RelSym,NomSym) -> (S.NomSymbol,S.RelSymbol,S.NomSymbol)
+toSimpleSigR (i,r,j) = (fromHyLoResNom i, fromHyLoResRel r, fromHyLoResNom j)

@@ -57,7 +57,7 @@ import HyLoRes.Formula ( Formula, At, Diam, Top, Opaque,
                          subf, onSubf, label, relSym,
                          specialize )
 
-import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
+import HyLoRes.Formula.TypeLevel ( Spec(..) )
 
 import HyLoRes.Formula.NF ( AtFormulaNF, nf, fromNF )
 

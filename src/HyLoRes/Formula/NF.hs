@@ -12,7 +12,7 @@ import Text.Read ( Read(readPrec) )
 import HyLo.Signature ( HasSignature (..) )
 import HyLo.Model     ( ModelsRel(..), Model )
 
-import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
+import HyLoRes.Formula.TypeLevel ( Spec(..) )
 
 import HyLoRes.Formula ( Formula, At, Nom, Neg, Opaque,
                          NomSym, PropSym, RelSym,

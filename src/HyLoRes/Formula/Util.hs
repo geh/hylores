@@ -2,7 +2,7 @@ module HyLoRes.Formula.Util ( isTrivTrue, isTrivFalse, isAtNegLit )
 
 where
 
-import HyLo.Formula.NNF.TypeLevel ( Spec(..) )
+import HyLoRes.Formula.TypeLevel ( Spec(..) )
 
 import HyLoRes.Formula ( Formula, At, flatten, specialize )
 
