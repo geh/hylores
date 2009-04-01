@@ -80,7 +80,7 @@ runExpecting exp_result wc file =
          (INTERRUPTED,_) -> putStrLn "FAILED! (timeout)" >> return False
     --
     where isASatisfyingModel m =
-            do fs <- parse <$> readFile file
+            do fs <- parseOldFormat <$> readFile file
                --
                let ws = Set.toList (worlds m)
                --

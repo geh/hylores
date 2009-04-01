@@ -39,7 +39,7 @@ import qualified Data.Foldable as F
 import Control.Monad       ( unless )
 import Control.Applicative ( (<$>) )
 
-import HyLo.InputFile ( parse )
+import HyLo.InputFile ( parseOldFormat )
 
 import HyLoRes.Util ( commaSeparateHdr )
 
@@ -79,13 +79,13 @@ runWithParams clp =
                                        "`--help' for usage options)"
                           hSetBuffering stdin LineBuffering
                           getContents
-       fs  <- parse <$> maybe fromStdIn readFile (filename clp)
+       fs  <- parseOldFormat <$> maybe fromStdIn readFile (filename clp)
        --
        let sig = F.foldMap getSignature fs
        --
        let inputClauses = map (singletonClause . nnfAtFormula) .
                           embedUnivMod                         .
-                          map (fromSimpleSig) $ fs
+                          map fromSimpleSig $ fs
        --
        fs `seq` do myPutStrLn "\nInput:"
                    myPutStrLn  $ commaSeparateHdr "   " inputClauses

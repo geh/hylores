@@ -113,7 +113,10 @@ instance Show BasicClause where
 instance Read BasicClause where
     readPrec = foldr addNF emptyClause `liftM` readPrec
 
-instance HasSignature BasicClause NomSym PropSym RelSym where
+instance HasSignature BasicClause where
+    type NomsOf  BasicClause = NomSym
+    type PropsOf BasicClause = PropSym
+    type RelsOf  BasicClause = RelSym
     getSignature = foldr merge emptySignature . map getSignature . toFormulaList
 
 instance Ord w

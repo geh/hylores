@@ -77,9 +77,6 @@ import HyLoRes.Core.Rule.Metadata ( RuleId(..) )
 import HyLo.Model     ( (|=), modelFor )
 import HyLo.Signature ( getSignature, hasInv )
 
-labelNom :: Formula (At f) -> NomSym
-labelNom = symbol . label
-
 targetNomR :: Formula (At (Diam Nom)) -> NomSym
 targetNomR = symbol . subf . subf
 
@@ -110,7 +107,7 @@ resBoxRule = BinRule R_ResB
                      res
                      (\_     -> const [])
                      (\sideF -> let negB  = neg . onSubf (onSubf opaque)
-                                    (i,r) = (labelNom sideF,
+                                    (i,r) = (label sideF,
                                              relSym . subf $ sideF)
                                 in filter (((negB sideF) ==) . distFormula) .
                                    clauses i r . atBoxFIdx)
@@ -139,16 +136,16 @@ boxUsing f          (mainF, c) (sideF, d)     =
 boxRule :: Rule (Binary (At (Box Opaque)) (At (Diam Nom)))
 boxRule = BinRule R_Box
                   (boxUsing targetNomR)
-                  (\mainF -> clauses (labelNom mainF) (relSym . subf $ mainF) .
+                  (\mainF -> clauses (label mainF) (relSym . subf $ mainF) .
                              atDiaNomIdx)
-                  (\sideF -> clauses (labelNom sideF) (relSym . subf $ sideF) .
+                  (\sideF -> clauses (label sideF) (relSym . subf $ sideF) .
                              atBoxFIdx)
 
 boxXRule :: Rule (Binary (At (Box Opaque)) (At (Diam Nom)))
 boxXRule = BinRule R_BoxX
-                   (boxUsing labelNom)
+                   (boxUsing label)
                    (\mainF -> maybe (const [])
-                                    (\invR -> clauses (labelNom   mainF) invR)
+                                    (\invR -> clauses (label mainF) invR)
                                     (invRel . relSym . subf $ mainF) .
                               atDiaNomRevIdx)
 
@@ -189,7 +186,7 @@ down                (mainF, c)    =
  let consequent = newF `add` c
      --
      newF = doReplacement `onSubf` mainF
-     doReplacement f = instanceFreeVar (boundVar f) (labelNom mainF) (subf f)
+     doReplacement f = instanceFreeVar (boundVar f) (label mainF) (subf f)
      --
  in UR{consequentsU           = [consequent],
        emptyClauseWasDerivedU = isEmpty consequent}
@@ -208,7 +205,7 @@ disj                  (mainF, c)    =
                    ---------------
  let consequent =  newFs `union` c
      --
-     newFs = fromList [at (labelNom mainF) f | f <- subfs (subf mainF)]
+     newFs = fromList [at (label mainF) f | f <- subfs (subf mainF)]
  in
      UR{consequentsU           = [consequent],
         emptyClauseWasDerivedU = isEmpty consequent}
@@ -226,7 +223,7 @@ conj                  (mainF, c)    =
                    ------------------
  let consequents =  [at i f `add` c | f <- subfs (subf mainF)]
      --
-     i = labelNom mainF
+     i = label mainF
  in
      UR{consequentsU           = consequents,
         emptyClauseWasDerivedU = isEmpty c && any isEmpty consequents}
@@ -262,15 +259,15 @@ par_p                (mainF, c)   (sideF, d)     =
 parPropRule ::Rule (Binary (At Prop) (At Nom))
 parPropRule = BinRule R_ParP
                       par_p
-                      (\mainF -> clausesByNom (labelNom mainF) . nonUnitEqIdx)
-                      (\sideF -> clausesByNom (labelNom sideF) . atPropIdx)
+                      (\mainF -> clausesByNom (label mainF) . nonUnitEqIdx)
+                      (\sideF -> clausesByNom (label sideF) . atPropIdx)
 
 parNegPropRule :: Rule (Binary (At (Neg Prop)) (At Nom))
 parNegPropRule = BinRule R_ParNegP
                          par_p
-                         (\mainF -> clausesByNom (labelNom mainF) .
+                         (\mainF -> clausesByNom (label mainF) .
                                     nonUnitEqIdx)
-                         (\sideF -> clausesByNom (labelNom sideF) .
+                         (\sideF -> clausesByNom (label sideF) .
                                     atNegPropIdx)
 
 
@@ -285,7 +282,7 @@ par_b                (mainF, c)   (sideF, d)     =
                    ---------------------------
  let consequent =    newF `add` (c `union` d)
      --
-     newF = replaceNom (labelNom sideF) (targetNomE sideF) mainF
+     newF = replaceNom (label sideF) (targetNomE sideF) mainF
  in
      BR{consequentsB           = [consequent],
         mainPremiseSubsumption = Semantic `iff` (d `subsetEq` c),
@@ -296,8 +293,8 @@ par_b                (mainF, c)   (sideF, d)     =
 parBoxRule :: Rule (Binary (At (Box Opaque)) (At Nom))
 parBoxRule = BinRule R_ParB
                      par_b
-                     (\mainF -> clausesByNom (labelNom mainF) . nonUnitEqIdx)
-                     (\sideF -> clausesByNom (labelNom sideF) . atBoxFIdx)
+                     (\mainF -> clausesByNom (label mainF) . nonUnitEqIdx)
+                     (\sideF -> clausesByNom (label sideF) . atBoxFIdx)
 
 
 {------------ Labelled paramodulation on equalities ------------}
@@ -329,10 +326,10 @@ parEqRule =
     BinRule R_ParEq
             par_eq
             (\mainF iu ->
-                 [c | c <- clausesByNom (labelNom mainF) . nonUnitEqIdx $ iu,
+                 [c | c <- clausesByNom (label mainF) . nonUnitEqIdx $ iu,
                       mainF > distFormula c])
             (\sideF iu ->
-                 [c | c <- clausesByNom (labelNom sideF) . nonUnitEqIdx $ iu,
+                 [c | c <- clausesByNom (label sideF) . nonUnitEqIdx $ iu,
                       distFormula c > sideF])
 
 {------------ Labelled paramodulation on inequalities ------------}
@@ -356,8 +353,8 @@ par_neq            (mainF, c)   (sideF, d)     =
 parNeqRule :: Rule (Binary (At (Neg Nom)) (At Nom))
 parNeqRule = BinRule R_ParNeq
                      par_neq
-                     (\mainF -> clausesByNom (labelNom mainF) . nonUnitEqIdx)
-                     (\sideF -> clausesByNom (labelNom sideF) . atNegNomIdx)
+                     (\mainF -> clausesByNom (label mainF) . nonUnitEqIdx)
+                     (\sideF -> clausesByNom (label sideF) . atNegNomIdx)
 
 
 {-------- Labelled paramodulation on relations ------}
@@ -409,8 +406,8 @@ parRelRule = BinRule R_ParR
                      (\(mainF,c) -> if not . isSkolemNom . targetNomR $ mainF
                                       then par_rel_2 (mainF, c)
                                       else par_rel_1 (mainF, c))
-                     (\mainF -> clausesByNom (labelNom mainF) . nonUnitEqIdx)
-                     (\sideF -> clausesByNom (labelNom sideF) . atDiaNomIdx)
+                     (\mainF -> clausesByNom (label mainF) . nonUnitEqIdx)
+                     (\sideF -> clausesByNom (label sideF) . atDiaNomIdx)
 
 
 -- --------------------

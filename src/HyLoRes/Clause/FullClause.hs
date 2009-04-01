@@ -192,7 +192,10 @@ instance Clause (FullClause dist) where
     toFormulaList    = toFormulaList . toBasicClause
     toAscFormulaList = toAscFormulaList . toBasicClause
 
-instance HasSignature (FullClause f) NomSym PropSym RelSym where
+instance HasSignature (FullClause f) where
+    type NomsOf  (FullClause f) = NomSym
+    type PropsOf (FullClause f) = PropSym
+    type RelsOf  (FullClause f) = RelSym
     getSignature = getSignature . toBasicClause
 
 instance Ord w

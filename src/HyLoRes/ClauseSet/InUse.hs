@@ -69,8 +69,7 @@ import Text.ParserCombinators.ReadPrec ( lift )
 
 import HyLoRes.Formula ( NomSym, PropSym, RelSym,
                          At, Nom, Prop, Neg, Box, Diam, Opaque,
-                         label, symbol, relSym, flatten, subf,
-                         specialize )
+                         label, relSym, flatten, subf, specialize )
 import HyLoRes.Formula.TypeLevel ( Spec(..) )
 
 import HyLo.Signature  ( hasInv )
@@ -111,7 +110,7 @@ newSet =
        atNegPropIdx   = mkIdx (fst  . flatten . distF) (snd  . flatten . distF),
        atDiaNomIdx    = mkIdx (fst3 . flatten . distF) (snd3 . flatten . distF),
        atDiaNomRevIdx = mkIdx (thd3 . flatten . distF) (snd3 . flatten . distF),
-       atBoxFIdx      = mkIdx (symbol . label . distF) (relSym . subf  . distF)}
+       atBoxFIdx      = mkIdx (label . distF) (relSym . subf  . distF)}
     where fst3 (x,_,_) = x
           snd3 (_,x,_) = x
           thd3 (_,_,x) = x

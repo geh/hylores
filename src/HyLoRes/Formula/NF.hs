@@ -58,7 +58,10 @@ instance Show AtFormulaNF where
 instance Read AtFormulaNF where
     readPrec = do f <- readPrec; return (NF f)
 
-instance HasSignature AtFormulaNF NomSym PropSym RelSym where
+instance HasSignature AtFormulaNF where
+    type NomsOf  AtFormulaNF = NomSym
+    type PropsOf AtFormulaNF = PropSym
+    type RelsOf  AtFormulaNF = RelSym
     getSignature (NF f) = getSignature f
 
 instance Ord w

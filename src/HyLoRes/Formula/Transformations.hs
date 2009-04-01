@@ -51,10 +51,10 @@ fromHyLoResNom i
 
 
 toHyLoResProp :: S.PropSymbol -> PropSym
-toHyLoResProp (S.PropSymbol p) = Prop p
+toHyLoResProp (S.PropSymbol p) = P p
 
 fromHyLoResProp :: PropSym -> S.PropSymbol
-fromHyLoResProp (Prop p) = S.PropSymbol p
+fromHyLoResProp (P p) = S.PropSymbol p
 
 toHyLoResRel :: S.RelSymbol -> RelSym
 toHyLoResRel  (   S.RelSymbol r) = Rel r

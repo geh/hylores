@@ -40,7 +40,7 @@ import qualified HyLoRes.ClauseSet.InUse as IU
 
 import HyLoRes.Util.Timeout ( TimeoutSignal, isTimeout )
 
-import HyLoRes.Formula ( NomSym, At, Nom, Opaque, symbol, label,
+import HyLoRes.Formula ( NomSym, At, Nom, Opaque, label,
 			 flatten, Diam, level, nomId)
 
 import HyLoRes.Formula.NF  ( fromNF )
@@ -229,7 +229,7 @@ dispatchClauses waiting sf =
                      else do df <- asks dispatchFunc
                              let (eq, notEq)  = partition isEq fullCls
 
-                             cl <-  classifyListByM  ( df . symbol . label . distFormula) notEq
+                             cl <- classifyListByM (df . label . distFormula) notEq
 
                              when (not . null $ eq) $
                                   addToAllWorkers eq

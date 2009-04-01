@@ -30,9 +30,11 @@ Executable          hylores
                        GeneralizedNewtypeDeriving
                        Rank2Types
                        MultiParamTypeClasses
+                       TypeFamilies
                        FunctionalDependencies
                        FlexibleContexts
                        FlexibleInstances
+                       TypeSynonymInstances
                        UndecidableInstances
                        OverlappingInstances
   ghc-options:         -O2 -Wall -threaded

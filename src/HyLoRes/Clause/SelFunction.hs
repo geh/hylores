@@ -44,8 +44,7 @@ import Data.Maybe( listToMaybe )
 
 import HyLoRes.Formula.TypeLevel ( Spec(..) )
 
-import HyLoRes.Formula( level, symbol, label, subf,
-                        specialize )
+import HyLoRes.Formula( level, label, subf, specialize )
 
 import HyLoRes.Formula.NF ( AtFormulaNF, fromNF )
 
@@ -119,7 +118,7 @@ minLevelInClass l fs = listToMaybe $ sortBy minLevelFirst [f | p <- l,
           minLevelFirstF a b = case compare (labelLevel $ a) (labelLevel $ b) of
                                  EQ  -> compare (subf a) (subf b)
                                  neq -> neq
-          labelLevel         = level . symbol . label
+          labelLevel         = level . label
 
 {- Given:
   - a string that describes how to build a selection function

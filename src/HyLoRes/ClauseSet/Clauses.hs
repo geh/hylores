@@ -65,7 +65,7 @@ import HyLoRes.Util ( ShowRight(..), commaSeparateHdr, compareUsing,
                       adjustOrInsert, filterFirst )
 
 import HyLo.Formula    ( Formula(Prop, Nom, Diam, Box), composeFold )
-import HyLoRes.Formula ( At, Opaque, level, label, symbol, unNNF )
+import HyLoRes.Formula ( At, Opaque, level, label, unNNF )
 
 import HyLoRes.Formula.NF ( fromNF )
 
@@ -229,8 +229,8 @@ buildComplexity p = \c -> [metric c | metric <- map c2m p]
           c2m 'V' = countAtoms .   unNNF . distFormula
           c2m 'd' = foldl' (flip $ max . formulaDepth . unNNF)   0 . formList
           c2m 'D' = formulaDepth . unNNF . distFormula
-          c2m 'l' = foldl' (flip $ max . level . symbol . label) 0 . formList
-          c2m 'L' = level . symbol . label . distFormula
+          c2m 'l' = foldl' (flip $ max . level . label) 0 . formList
+          c2m 'L' = level . label . distFormula
           c2m 'M' = \c -> case specialize c of { AtDiamF{} -> 1; _ -> 0 }
           c2m 'B' = \c -> case specialize c of { AtBoxF{} -> 1; _ -> 0 }
           c2m _   = error $ "Clauses.buildComplexity: Malformed string " ++

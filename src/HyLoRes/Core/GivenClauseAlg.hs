@@ -33,7 +33,7 @@ import Control.Monad.Fix ( fix )
 
 import Data.Set ( member )
 
-import HyLoRes.Formula ( Signature, At, Nom, Opaque, symbol, label )
+import HyLoRes.Formula ( Signature, At, Nom, Opaque, label )
 import qualified HyLoRes.Formula as F
 
 import HyLoRes.Clause             ( size )
@@ -128,7 +128,7 @@ withGivenAsSide rule given =
 -- par-unit with given as side premise
 parUnitS :: RuleMatcher t (At Nom)
 parUnitS given =
-    do let i  = symbol . label . distFormula $ given
+    do let i  = label $ distFormula given
        --
        all_clauses <- fromClauseSet CS.getAllFullClauses
        --
@@ -163,8 +163,7 @@ parUnitM given =
        --
        return $ [parUnitAppM given c | c <- allClausesIdx (unitEqIdx iu),
                                        let eq = distFormula c,
-                                       let i  = symbol . label $ eq,
-                                       i `member` noms_given,
+                                       (label eq) `member` noms_given,
                                        safeToApplyParUnit given c]
     --
     where parUnitAppM c d =
@@ -175,10 +174,10 @@ parUnitM given =
 
 safeToApplyParUnit :: FullClause (At f) -> FullClause (At Nom) -> Bool
 safeToApplyParUnit main side = case specialize main_f of
-                                   AtNom main_eq -> let i  = symbol . label $ main_f
-                                                        i' = symbol . label $ side_f
-                                                    in  size main > 1    || -- (a)
-                                                        (i /= i')        || -- (b)
+                                   AtNom main_eq -> let i  = label main_f
+                                                        i' = label side_f
+                                                    in  size main > 1  || -- (a)
+                                                        (i /= i')      || -- (b)
                                                         main_eq > side_f
                                    _             -> True
                                  -- when the main premise is a unit equality

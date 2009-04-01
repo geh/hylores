@@ -36,8 +36,8 @@ import HyLoRes.Clause.FullClause  ( FullClause, distFormula, splitAtDist,
 
 import HyLoRes.Formula ( At, Opaque,
                          Signature, NomSym, RelSym(..), PropSym, NomId,
-                         unHLR, isInputNom, inputNom, nomId, isVar,
-                         symbol, label, flatten, spyU )
+                         isInputNom, inputNom, nomId, isVar,
+                         label, flatten, spyU )
 import HyLoRes.Formula.NF ( fromNF )
 import HyLoRes.Formula.TypeLevel ( Spec(..) )
 
@@ -92,7 +92,7 @@ eps c =
        --
        let i_c    = inducedModel $ H.herbrand es ps rs
        --
-       let weak_reduced f = let i = symbol . label $ f
+       let weak_reduced f = let i = label $ f
                             in  i == M.valN i_c i
            tr_false f     = case specialize f of
                                 AtNom f'    -> or [ i_c |/= f,
@@ -116,8 +116,8 @@ eps c =
                              put (m_es,es,ps,Set.insert (flatten $ distF cl) rs)
            _            -> err
     where err     = error "buildHerbrandModel: unexpected distFormula type"
-          distF   = unHLR . distFormula
-          rest    = map (unHLR . fromNF) . toFormulaList . snd . splitAtDist
+          distF   = distFormula
+          rest    = map fromNF . toFormulaList . snd . splitAtDist
 
 
 
