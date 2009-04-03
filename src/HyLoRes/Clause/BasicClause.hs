@@ -52,7 +52,7 @@ import HyLoRes.Util.Classify ( classifyListBy, criteria2 )
 
 import HyLoRes.Formula ( Formula, At, Diam, Top, Opaque,
                          NomSym, PropSym, RelSym,
-                         at, top, nom, inputNom, prop, neg, diamond, takeDisj,
+                         at, top, nom, inputNom, prop, neg, diam, takeDisj,
                          opaque,
                          subf, onSubf, label, relSym,
                          specialize )
@@ -298,9 +298,9 @@ distrAtDia :: AtDiaForms -> [Formula (At (Diam Opaque))]
 prefNom    :: AtDiaForms -> NomSym
 
 forms      (AtDiaForms (_, _, fs)) = fs
-asFormula  (AtDiaForms (i, r,[f])) = at i $ diamond r f
-asFormula  (AtDiaForms (i, r, fs)) = at i . diamond r . opaque $ takeDisj fs
-distrAtDia (AtDiaForms (i, r, fs)) = map (at i . diamond r) fs
+asFormula  (AtDiaForms (i, r,[f])) = at i $ diam r f
+asFormula  (AtDiaForms (i, r, fs)) = at i . diam r . opaque $ takeDisj fs
+distrAtDia (AtDiaForms (i, r, fs)) = map (at i . diam r) fs
 prefNom    (AtDiaForms (i, _, _))  = i
 
 instance Arbitrary AtDiaForms where

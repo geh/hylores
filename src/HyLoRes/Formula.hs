@@ -41,12 +41,12 @@ module HyLoRes.Formula(
 
   -- formula construction
   nnfAtFormula,
-  top, prop, nom, at, down, diamond, box, neg, takeConj, takeDisj,
+  top, prop, nom, at, down, diam, box, neg, takeConj, takeDisj,
   opaque, asAtOpaque,
-  NNF.replaceNom, killNom, NNF.instanceFreeVar,
+  replaceNom, killNom, instanceFreeVar,
 
   -- formula manipulation
-  NNF.label, NNF.boundVar, subf, onSubf, subfs, relSym, symbol, NNF.unNNF,
+  label, boundVar, subf, onSubf, subfs, relSym, symbol, unNNF,
 
   flatten,
 
@@ -76,13 +76,8 @@ import HyLoRes.Util.Ordering ( metap_trichotomy,
 
 import qualified HyLo.Formula as F
 
-import HyLoRes.Formula.Internal ( Form(..),
-                                  HasSubformula(..), HasSubformulas(..),
-                                  OnSubf(..),
-                                  ModalOp(..), Atom(..),
-                                  Negation(..),
-                                  Flatten(..) )
-import qualified HyLoRes.Formula.Internal as NNF
+import HyLoRes.Formula.Internal hiding ( nnfAtFormula, unit_tests )
+import qualified HyLoRes.Formula.Internal as I
 
 import HyLoRes.Formula.TypeLevel ( Top, Prop, Nom,
                                    Neg, Disj, Conj,
@@ -200,9 +195,9 @@ instance Read NomSym where
                ]
 
 asAtDiamF :: Monad m => Formula Opaque -> m (Formula (At (Diam Opaque)))
-asAtDiamF (Opaque   (At _ (Diam _ Nom{}))) = fail "Is a rel"
-asAtDiamF (Opaque f@(At _ (Diam _ _)))     = return (onSubf (onSubf opaque) f)
-asAtDiamF  _                               = fail "Not an AtNomDiam formula"
+asAtDiamF (Opaque   (At _ _ (Diam _ _ Nom{}))) = fail "Is a rel"
+asAtDiamF (Opaque f@(At _ _  Diam{}))          = return$onSubf (onSubf opaque) f
+asAtDiamF  _                                   = fail "Not an AtNomDiam formula"
 
 
 spyU :: NomSym
@@ -245,7 +240,7 @@ level (Nc l _) = l
 level (X _)    = 0
 
 toNom :: Formula (At (Diam f)) -> NomSym
-toNom f = Nc (succ . level . NNF.label $ f) (onSubf (onSubf opaque) f)
+toNom f = Nc (succ . level . label $ f) (onSubf (onSubf opaque) f)
 
 onInvToNom :: NomSym
            -> (forall f . Formula (At (Diam f)) -> r)
@@ -256,10 +251,11 @@ onInvToNom _        _ = Nothing
 
 -- ============================== Formula ================================== --
 
-type Formula f = Form NomSym PropSym RelSym f
+type Formula f = Form NomSym PropSym RelSym () f
+
 
 nnfAtFormula :: F.Formula NomSym PropSym RelSym -> Formula (At Opaque)
-nnfAtFormula = NNF.nnfAtFormula evalPoint
+nnfAtFormula = I.nnfAtFormula evalPoint
 
 type AtFormula = Formula (At Opaque)
 
@@ -271,13 +267,13 @@ instance HasSignature (Formula f) where
     type PropsOf (Formula f) = PropSym
     type RelsOf  (Formula f) = RelSym
     getSignature f = foldl1' merge (sig_f:sig_sk_noms)
-        where sig_f       = getSignature $ NNF.unNNF f
+        where sig_f       = getSignature $ unNNF f
               sig_sk_noms = mapMaybe skNomSig . Set.toList . nomSymbols $ sig_f
               skNomSig (Nc _ f') = Just (getSignature f')
               skNomSig _         = Nothing
 
 killNom :: NomSym -> NomSym -> Formula f -> Formula f
-killNom i i' f = NNF.mapSig killIt id id f
+killNom i i' f = mapSig killIt id id f
     where killIt  j | j == i = i'
           killIt (Nc _ f')   = toNom (killNom i i' f')
           killIt  j          = j
@@ -285,64 +281,40 @@ killNom i i' f = NNF.mapSig killIt id id f
 
 -- =============== Public constructors for formulas ================= --
 
-top :: Formula Top
-top = Top
-
-prop :: PropSym -> Formula Prop
-prop = fromSymbol
-
-nom :: NomSym-> Formula Nom
-nom = fromSymbol
-
-at ::  NomSym -> Formula f -> Formula (At f)
-at = At
-
-down :: NomSym -> Formula f -> Formula (Down f)
-down = Down
-
-diamond :: RelSym -> Formula f -> Formula (Diam f)
-diamond = Diam
-
-box :: RelSym -> Formula f -> Formula (Box f)
-box = Box
-
-opaque :: Formula a -> Formula Opaque
-opaque = NNF.opaque
-
 -- disjunctions and conjunctions are sorted to obtain a normal representation
 
 takeDisj :: [Formula f] -> Formula Disj
-takeDisj f@(_:_:_) = Disj $ sort f
+takeDisj f@(_:_:_) = disj $ sort f
 takeDisj _         = error "takeDisj: not enough disjuncts"
 
 takeConj :: [Formula f] -> Formula Conj
-takeConj f@(_:_:_) = Conj $ sort f
+takeConj f@(_:_:_) = conj $ sort f
 takeConj _         = error "takeConj: not enough conjuncts"
 
 -- ================== Admissible ordering ============
 
 args :: Formula a -> [Formula Opaque]
-args f = non_opaque args' f
+args form = non_opaque args' form
   where args' :: Formula f -> [Formula Opaque]
-        args' Top         = []
+        args' Top{}       = []
         args' Nom{}       = []
         args' Prop{}      = []
         --
-        args'   NegTop    = [opaque top]
+        args'   NegTop{}  = [opaque top]
         args' a@NegNom{}  = [opaque $ subf a]
         args' a@NegProp{} = [opaque $ subf a]
         --
         -- observe that when turning @_aF to a term structure,
         -- the nominal (or var) must be the second argument
-        args' (Conj fs)   = map opaque fs
-        args' (Disj fs)   = map opaque fs
+        args' f@Conj{}    = map opaque (subfs f)
+        args' f@Disj{}    = map opaque (subfs f)
         --
-        args' (At i f')   = [opaque f', opaque $ nom i]
+        args' f@At{}      = [opaque (subf f), opaque $ nom (label f)]
         --
-        args' (Down x f') = [opaque $ nom x, opaque f']
+        args' f@Down{}    = [opaque $ nom (boundVar f), opaque (subf f)]
         --
-        args' (Box  _ f') = [opaque f']
-        args' (Diam _ f') = [opaque f']
+        args' f@Box{}     = [opaque $ subf f]
+        args' f@Diam{}    = [opaque $ subf f]
         --
         args' (Opaque _)  = error "args': opaque!"
 
@@ -374,32 +346,33 @@ kbolex :: Formula a -> Formula b -> Int -> (Int, Ordering)
 kbolex = non_opaque2 kbolex'
   where
    kbolex' :: Formula a -> Formula b -> Int -> (Int, Ordering)
-   kbolex'  Top      _       wb = (wb, EQ)
-   kbolex' (Nom  i) (Nom  j) wb = (wb, compare i j)
-   kbolex' (Prop p) (Prop q) wb = (wb, compare p q)
+   kbolex'   Top{}    _      wb = (wb, EQ)
+   kbolex' f@Nom{}  g@Nom{}  wb = (wb, compare (symbol f) (symbol g))
+   kbolex' f@Prop{} g@Prop{} wb = (wb, compare (symbol f) (symbol g))
    --
-   kbolex'  NegTop      _          wb = (wb, EQ)
-   kbolex' (NegNom  i) (NegNom  j) wb = (wb, compare i j)
-   kbolex' (NegProp p) (NegProp q) wb = (wb, compare p q)
+   kbolex'   NegTop{}    _         wb = (wb, EQ)
+   kbolex' f@NegNom{}  g@NegNom{}  wb = (wb,compare (negSymbol f) (negSymbol g))
+   kbolex' f@NegProp{} g@NegProp{} wb = (wb,compare (negSymbol f) (negSymbol g))
    --
-   kbolex' (Conj fs) (Conj gs) wb = kbolex_list fs gs wb
-   kbolex' (Disj fs) (Disj gs) wb = kbolex_list fs gs wb
+   kbolex' f@Conj{} g@Conj{} wb = kbolex_list (subfs f) (subfs g) wb
+   kbolex' f@Disj{} g@Disj{} wb = kbolex_list (subfs f) (subfs g) wb
    --
    -- observe that when turning @_aF to a term structure,
    -- the nominal (or var) must be the second argument
-   kbolex' (At  i f) (At  j g)   wb = case kbo f g wb of
-                                        (wb', EQ) -> (wb', compare i j)
-                                        res       -> res
+   kbolex' f@At{} g@At{}   wb = case kbo (subf f) (subf g) wb of
+                                  (wb',EQ) -> (wb',compare (label f) (label g))
+                                  res      -> res
    --
-   kbolex' (Down x f) (Down y g) wb = case kbo f g wb of
-                                        (wb', EQ) -> (wb', compare x y)
-                                        res       -> res
+   kbolex' f@Down{} g@Down{} wb = case kbo (subf f) (subf g) wb of
+                                   (wb',EQ) -> (wb',compare (boundVar f)
+                                                            (boundVar g))
+                                   res      -> res
    --
-   kbolex' (Box  _ f) (Box  _ g) wb = kbo f g wb
-   kbolex' (Diam _ f) (Diam _ g) wb = kbo f g wb
+   kbolex' f@Box{}  g@Box{}  wb = kbo (subf f) (subf g) wb
+   kbolex' f@Diam{} g@Diam{} wb = kbo (subf f) (subf g) wb
    --
-   kbolex' (Opaque _) _          _  = error "kbolex': opaque l!"
-   kbolex' _          (Opaque _) _  = error "kbolex': opaque r!"
+   kbolex' Opaque{} _         _ = error "kbolex': opaque l!"
+   kbolex' _        Opaque{}  _ = error "kbolex': opaque r!"
    --
    kbolex' s t _ = error $ unlines ["kbolex' - non equal:",
                                     "   s = " ++ show s,
@@ -427,40 +400,40 @@ non_opaque2 fun f = non_opaque (non_opaque fun f)
 phi :: Formula a -> Int
 phi = non_opaque phi'
     where phi' :: Formula a -> Int
-          phi' a@Top         = weightHead a
-          phi' a@Nom{}       = weightHead a
-          phi' a@Prop{}      = weightHead a
+          phi' a@Top{}     = weightHead a
+          phi' a@Nom{}     = weightHead a
+          phi' a@Prop{}    = weightHead a
           --
-          phi' a@NegTop      = weightHead a
-          phi' a@NegNom{}    = weightHead a
-          phi' a@NegProp{}   = weightHead a
+          phi' a@NegTop{}  = weightHead a
+          phi' a@NegNom{}  = weightHead a
+          phi' a@NegProp{} = weightHead a
           --
-          phi' (Conj fs)     = sum $ map phi fs
-          phi' (Disj fs)     = sum $ map phi fs
+          phi' f@Conj{}    = sum $ map phi (subfs f)
+          phi' f@Disj{}    = sum $ map phi (subfs f)
           --
-          phi' (At  i f')    = weightHead (Nom i) + phi f'
+          phi' f@At{}      = weightHead (nom $ label f) + phi (subf f)
           --
-          phi' (Down x f')   = weightHead (Nom x) + phi f'
+          phi' f@Down{}    = weightHead (nom $ boundVar f) + phi (subf f)
           --
-          phi' f@(Box  _ f') = weightHead f + phi f'
-          phi' f@(Diam _ f') = weightHead f + phi f'
+          phi' f@Box{}     = weightHead f + phi (subf f)
+          phi' f@Diam{}    = weightHead f + phi (subf f)
           --
-          phi' (Opaque _)    = error "phi: opaque!"
+          phi' (Opaque _)  = error "phi: opaque!"
 
 compareHead :: Formula a -> Formula b -> Ordering
 compareHead = non_opaque2 cmpHead
     where cmpHead :: Formula a -> Formula b -> Ordering
-          cmpHead (Nom  i)    (Nom  j)    = compare i j
-          cmpHead (Prop p)    (Prop q)    = compare p q
+          cmpHead f@Nom{}     g@Nom{}     = compare (symbol f) (symbol g)
+          cmpHead f@Prop{}    g@Prop{}    = compare (symbol f) (symbol g)
           --
-          cmpHead (NegNom  i) (NegNom  j) = compare i j
-          cmpHead (NegProp p) (NegProp q) = compare p q
+          cmpHead f@NegNom{}  g@NegNom{}  = compare(negSymbol f) (negSymbol g)
+          cmpHead f@NegProp{} g@NegProp{} = compare(negSymbol f) (negSymbol g)
           --
-          cmpHead (Diam r _)  (Diam s _)  = compare r s
-          cmpHead (Box  r _)  (Box  s _)  = compare r s
+          cmpHead f@Diam{}    g@Diam{}    = compare (relSym f) (relSym g)
+          cmpHead f@Box{}     g@Box{}     = compare (relSym f) (relSym g)
           --
-          cmpHead (Conj xs)   (Conj ys)   = cmpLen xs ys
-          cmpHead (Disj xs)   (Disj ys)   = cmpLen xs ys
+          cmpHead f@Conj{}    g@Conj{}    = cmpLen (subfs f) (subfs g)
+          cmpHead f@Disj{}    g@Disj{}    = cmpLen (subfs f) (subfs g)
           --
           cmpHead  f g = case compare (weightHead f) (weightHead g) of
                             EQ  -> compare (linear f) (linear g)
@@ -473,7 +446,7 @@ compareHead = non_opaque2 cmpHead
           --
           linear :: Formula a -> Int
           linear Nom{}     = 0
-          linear Top       = 1
+          linear Top{}     = 1
           linear At{}      = 2
           linear Down{}    = 5
           linear Diam{}    = 6
@@ -490,27 +463,27 @@ weightHead :: Formula a -> Int
 weightHead = non_opaque weightHead'
     where weightHead' :: Formula a -> Int
             -- all nominals weight the same, and less than the rest
-          weightHead'  Nom{}     = 1
+          weightHead'   Nom{}     = 1
             -- @ and top are unimportant, so they weight little
-          weightHead'  Top       = 2
-          weightHead'  At{}      = 2
+          weightHead'   Top{}     = 2
+          weightHead'   At{}      = 2
             -- down weights little, so we try to postpone loop
             -- inducing formulas
-          weightHead'  Down{}    = 2
+          weightHead'   Down{}    = 2
             --
-          weightHead'  Diam{}    = 4
+          weightHead'   Diam{}    = 4
             -- boxes weight more than diamonds
-          weightHead'  Box{}     = 5
+          weightHead'   Box{}     = 5
             -- we favor @ip over @i<>j, etc
-          weightHead'  Prop{}    = 30
-          weightHead' (Conj fs)  = 50 + length fs
-          weightHead' (Disj fs)  = 60 + length fs
+          weightHead'   Prop{}    = 30
+          weightHead' f@Conj{}    = 50 + length (subfs f)
+          weightHead' f@Disj{}    = 60 + length (subfs f)
             -- neg's like in @i-p, weight a lot, so we can favour resolution
             -- over other structural rules
-          weightHead'  NegNom{}  = 201
-          weightHead'  NegTop    = 202
-          weightHead'  NegProp{} = 230
-          weightHead'  Opaque{}  = error "weightHead': can't happen"
+          weightHead'   NegNom{}  = 201
+          weightHead'   NegTop{}  = 202
+          weightHead'   NegProp{} = 230
+          weightHead'   Opaque{}  = error "weightHead': can't happen"
 
 ---------------------------------------
 -- QuickCheck stuff                  --
@@ -550,7 +523,7 @@ instance Arbitrary NomSym where
 
 mkNomC :: Formula (At f) -> Gen NomSym
 mkNomC f = do r <- arbitrary
-              return (toNom $ onSubf (diamond r) f)
+              return (toNom $ onSubf (diam r) f)
 
 
 prop_read_PropSym :: PropSym -> Bool
@@ -614,19 +587,22 @@ prop_rewriteOrd pos t s1 s2 = (s1 > s2) == (replace pos t s1 > replace pos t s2)
 
 replace :: Int -> Formula a -> Formula Opaque -> Formula Opaque
 replace 0  _         t = t
-replace _  Top       t = t
+replace _  Top{}     t = t
 replace _  Nom{}     t = t
 replace _  Prop{}    t = t
-replace _  NegTop    t = t
+replace _  NegTop{}  t = t
 replace _  NegNom{}  t = t
 replace _  NegProp{} t = t
-replace n (At  i s)  t = Opaque $ At  i $ replace (n `div` 2) s t
-replace n (Diam r s) t = Opaque $ Diam r $ replace (n `div` 2) s t
-replace n (Box  r s) t = Opaque $ Diam r $ replace (n `div` 2) s t
-replace n (Down x s) t = Opaque $ Down x $ replace (n `div` 2) s t
+--
+replace n f@At{}   t = Opaque $ at   (label f)    $ replace (n`div`2) (subf f) t
+replace n f@Diam{} t = Opaque $ diam (relSym f)   $ replace (n`div`2) (subf f) t
+replace n f@Box{}  t = Opaque $ box  (relSym f)   $ replace (n`div`2) (subf f) t
+replace n f@Down{} t = Opaque $ down (boundVar f) $ replace (n`div`2) (subf f) t
+--
+replace n f@Disj{} t = Opaque $ disj $ rep_list n (subfs f) t
+replace n f@Conj{} t = Opaque $ conj $ rep_list n (subfs f) t
+--
 replace n (Opaque s) t = replace n s t
-replace n (Disj fs)  t = Opaque $ Disj $ rep_list n fs t
-replace n (Conj fs)  t = Opaque $ Conj $ rep_list n fs t
 
 rep_list :: Int -> [Formula a] -> Formula Opaque -> [Formula Opaque]
 rep_list n fs t = concat [first, [replace n' t_p t], rest]
@@ -637,7 +613,7 @@ rep_list n fs t = concat [first, [replace n' t_p t], rest]
 prop_admOrd_A2 :: AtFormula -> Bool
 prop_admOrd_A2 f = case specialize f of
                        AtNom{} -> True
-                       _       -> compareF (subf f) (nom $ NNF.label f) == GT
+                       _       -> compareF (subf f) (nom $ label f) == GT
 
 prop_admOrd_A3 :: AtFormula -> AtFormula -> Bool
 prop_admOrd_A3 f1 f2 = case compareF (subf f1) (subf f2) of
@@ -650,7 +626,7 @@ prop_admOrd_A4 dn = forAll containing_box_nom $ \f -> compareF f dn == GT
           containing_box_nom = try_size (100 :: Int)
           --
           try_size t = do f <- arbitrary
-                          if contains_box_nom (NNF.unNNF f)
+                          if contains_box_nom (unNNF f)
                             then return f
                             else if (t == 0)
                                   then sized $ \s -> resize (s+1) (try_size 100)
@@ -673,7 +649,7 @@ prop_killNom_kills i j f =  (not $ i `Set.member` noms_f)
                                      || (not $ i `Set.member` noms_f')))
     where noms_f  = nomSymbols . getSignature $ f
           noms_f' = nomSymbols . getSignature $ killNom i j f
-          noms_j  = nomSymbols . getSignature $ nom j
+          noms_j  = nomSymbols . getSignature $ (nom j :: Formula Nom)
 
 unit_tests :: UnitTest
 unit_tests = [

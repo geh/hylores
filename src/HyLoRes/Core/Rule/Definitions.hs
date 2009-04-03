@@ -51,7 +51,7 @@ import HyLo.Test       ( UnitTest, TestCase, runTest, runTestWith,
 import HyLoRes.Formula ( Formula, NomSym, RelSym,
                          At, Nom, Prop, Neg, Diam, Disj, Conj, Box, Down,
                          Opaque,
-                         at, nom, neg, diamond, opaque, onSubf, box,
+                         at, nom, neg, diam, opaque, onSubf, box,
                          replaceNom, instanceFreeVar,
                          label, boundVar, subf, subfs, flatten,
                          symbol, relSym, invRel,
@@ -369,7 +369,7 @@ par_rel_1             (mainF, c)   (sideF, d)      =
      --
      c_union_d = c `union` d
      --
-     newRel = at i (diamond r $ nom l)
+     newRel = at i (diam r $ nom l)
      newEq  = at k (nom l)
      --
      (_,r,k) = flatten mainF
@@ -450,7 +450,7 @@ prop_isSound_resB :: NomSym
                   -> Property
 prop_isSound_resB i r f c d = testSoundnessBin main side (runB resBoxRule)
     where main = (at i $ box r f, c)
-          side = (at i $ diamond r (neg f), d)
+          side = (at i $ diam r (neg f), d)
 
 prop_subsIsSound_resB :: NomSym
                       -> RelSym
@@ -460,7 +460,7 @@ prop_subsIsSound_resB :: NomSym
                       -> Property
 prop_subsIsSound_resB i r f c d = testSubsBin main side (runB resBoxRule)
     where main = (at i $ box r f, c)
-          side = (at i $ diamond r (neg f), d)
+          side = (at i $ diam r (neg f), d)
 
 
 prop_emptyness_resB :: NomSym
@@ -471,7 +471,7 @@ prop_emptyness_resB :: NomSym
                     -> Bool
 prop_emptyness_resB i r f c d = testEmptynessBin main side (runB resBoxRule)
     where main = (at i $ box r f, c)
-          side = (at i $ diamond r (neg f), d)
+          side = (at i $ diam r (neg f), d)
 
 
 prop_isSound_box :: NomSym
@@ -481,7 +481,7 @@ prop_isSound_box :: NomSym
                  -> Property
 prop_isSound_box i r (a,c) (j,d) = testSoundnessBin main side (runB boxRule)
     where main = (at i $ box r a, c)
-          side = (at i $ diamond r j, d)
+          side = (at i $ diam r j, d)
 
 prop_subsIsSound_box :: NomSym
                      -> RelSym
@@ -490,7 +490,7 @@ prop_subsIsSound_box :: NomSym
                      -> Property
 prop_subsIsSound_box i r (a,c) (j,d) = testSubsBin main side (runB boxRule)
     where main = (at i $ box r a, c)
-          side = (at i $ diamond r j, d)
+          side = (at i $ diam r j, d)
 
 prop_emptyness_box :: NomSym
                    -> RelSym
@@ -499,7 +499,7 @@ prop_emptyness_box :: NomSym
                    -> Bool
 prop_emptyness_box i r (a,c) (j,d) = testEmptynessBin main side (runB boxRule)
     where main = (at i $ box r a, c)
-          side = (at i $ diamond r j, d)
+          side = (at i $ diam r j, d)
 
 
 prop_isSound_boxX :: NomSym
@@ -510,7 +510,7 @@ prop_isSound_boxX :: NomSym
 prop_isSound_boxX i r (a,c) (j,d) = hasInv r ==>
                                     testSoundnessBin main side (runB boxXRule)
     where main        = (at i $ box r a, c)
-          side        = (at j $ diamond inv_r (nom i), d)
+          side        = (at j $ diam inv_r (nom i), d)
           Just inv_r  = invRel r
 
 prop_subsIsSound_boxX :: NomSym
@@ -521,7 +521,7 @@ prop_subsIsSound_boxX :: NomSym
 prop_subsIsSound_boxX i r (a,c) (j,d) = hasInv r ==>
                                         testSubsBin main side (runB boxXRule)
     where main       = (at i $ box r a, c)
-          side       = (at i $ diamond inv_r j, d)
+          side       = (at i $ diam inv_r j, d)
           Just inv_r = invRel r
 
 prop_emptyness_boxX :: NomSym
@@ -532,7 +532,7 @@ prop_emptyness_boxX :: NomSym
 prop_emptyness_boxX i r (a,c) (j,d) = hasInv r ==>
                                       testEmptynessBin main side (runB boxXRule)
     where main       = (at i $ box r a, c)
-          side       = (at i $ diamond inv_r j, d)
+          side       = (at i $ diam inv_r j, d)
           Just inv_r = invRel r
 
 prop_emptyness_dia :: Formula (At (Diam Opaque)) -> BasicClause -> Bool
