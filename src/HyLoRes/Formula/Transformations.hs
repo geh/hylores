@@ -75,7 +75,9 @@ embedUnivMod fs = case runState (mapM embed fs) (Set.empty,Set.empty,False) of
    where embed  F.Top         = return F.Top
          embed  F.Bot         = return F.Bot
          embed (F.Prop p)     = return (F.Prop p)
-         embed (F.Nom  n)     = do addNom n; return (F.Nom  n)
+         embed (F.Nom  n)     = do when (isInputNom n) $
+                                     addNom n
+                                   return (F.Nom  n)
          --
          embed (F.Neg  f)     = F.Neg <$> embed f
          --
