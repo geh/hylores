@@ -294,7 +294,7 @@ takeConj _         = error "takeConj: not enough conjuncts"
 -- ================== Admissible ordering ============
 
 args :: Formula a -> [Formula Opaque]
-args form = non_opaque args' form
+args form = nonOpaque args' form
   where args' :: Formula f -> [Formula Opaque]
         args' Top{}       = []
         args' Nom{}       = []
@@ -326,7 +326,7 @@ compareF = cmp_kbo
 
 
 cmp_kbo :: Formula a -> Formula b -> Ordering
-cmp_kbo f1 f2 = non_opaque2 (\f g -> snd $ kbo f g 0) f1 f2
+cmp_kbo f1 f2 = nonOpaque2 (\f g -> snd $ kbo f g 0) f1 f2
 
 kbo :: Formula a -> Formula b -> Int -> (Int, Ordering)
 kbo s t wb_i = case compare wb_f 0 of
@@ -343,7 +343,7 @@ kbo s t wb_i = case compare wb_f 0 of
                                error $ "lex_res shouldn't be used! ")
 
 kbolex :: Formula a -> Formula b -> Int -> (Int, Ordering)
-kbolex = non_opaque2 kbolex'
+kbolex = nonOpaque2 kbolex'
   where
    kbolex' :: Formula a -> Formula b -> Int -> (Int, Ordering)
    kbolex'   Top{}    _      wb = (wb, EQ)
@@ -389,16 +389,8 @@ kbolex = non_opaque2 kbolex'
    sum_phi = sum . map phi
 
 
-non_opaque :: (forall a . Formula a -> b) -> Formula a' -> b
-non_opaque fun (Opaque f') = fun f'
-non_opaque fun  f          = fun f
-
-non_opaque2 :: (forall a b . Formula a -> Formula b -> c)
-            -> (Formula a' -> Formula b' -> c)
-non_opaque2 fun f = non_opaque (non_opaque fun f)
-
 phi :: Formula a -> Int
-phi = non_opaque phi'
+phi = nonOpaque phi'
     where phi' :: Formula a -> Int
           phi' a@Top{}     = weightHead a
           phi' a@Nom{}     = weightHead a
@@ -421,7 +413,7 @@ phi = non_opaque phi'
           phi' (Opaque _)  = error "phi: opaque!"
 
 compareHead :: Formula a -> Formula b -> Ordering
-compareHead = non_opaque2 cmpHead
+compareHead = nonOpaque2 cmpHead
     where cmpHead :: Formula a -> Formula b -> Ordering
           cmpHead f@Nom{}     g@Nom{}     = compare (symbol f) (symbol g)
           cmpHead f@Prop{}    g@Prop{}    = compare (symbol f) (symbol g)
@@ -460,7 +452,7 @@ compareHead = non_opaque2 cmpHead
           linear Opaque{}  = error "linear: opaque!"
 
 weightHead :: Formula a -> Int
-weightHead = non_opaque weightHead'
+weightHead = nonOpaque weightHead'
     where weightHead' :: Formula a -> Int
             -- all nominals weight the same, and less than the rest
           weightHead'   Nom{}     = 1

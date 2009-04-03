@@ -19,6 +19,8 @@ module HyLoRes.Formula.Internal(
     --
     mapSig, replaceNom, instanceFreeVar,
     --
+    nonOpaque, nonOpaque2,
+    --
     metap_read_Opaque, metap_read_AtNomOpaque,
     unit_tests )
 
@@ -189,6 +191,15 @@ down x g = let f = Down a x g; a = computeAttrib f in f
 opaque :: Form n p r a f -> Form n p r a Opaque
 opaque o_f@(Opaque _) = o_f
 opaque f              = Opaque f
+
+nonOpaque :: (forall t . Form n p r a t -> b) -> Form n p r a t' -> b
+nonOpaque fun (Opaque f') = fun f'
+nonOpaque fun  f          = fun f
+
+nonOpaque2 :: (forall t s . Form n p r a t -> Form n p r a s -> c)
+           -> (Form n p r a t' -> Form n p r a s' -> c)
+nonOpaque2 fun f = nonOpaque (nonOpaque fun f)
+
 
 maybeAddPrefix :: Attrib a => n->Form n p r a Opaque -> Form n p r a (At Opaque)
 maybeAddPrefix _ (Opaque (At _ n f)) = at n (opaque f)
