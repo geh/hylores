@@ -251,8 +251,12 @@ onInvToNom _        _ = Nothing
 
 -- ============================== Formula ================================== --
 
-type Formula f = Form NomSym PropSym RelSym () f
+type Formula f = Form NomSym PropSym RelSym Cached f
 
+data Cached = Cached { _phi :: Int }
+
+instance Attrib Cached where
+    computeAttrib f = Cached { _phi = computePhi f}
 
 nnfAtFormula :: F.Formula NomSym PropSym RelSym -> Formula (At Opaque)
 nnfAtFormula = I.nnfAtFormula evalPoint
@@ -388,10 +392,12 @@ kbolex = nonOpaque2 kbolex'
    --
    sum_phi = sum . map phi
 
+phi :: Form n p r Cached f -> Int
+phi = _phi . attrib
 
-phi :: Formula a -> Int
-phi = nonOpaque phi'
-    where phi' :: Formula a -> Int
+computePhi :: Form n p r Cached f -> Int
+computePhi = nonOpaque phi'
+    where phi' :: Form n p r Cached f -> Int
           phi' a@Top{}     = weightHead a
           phi' a@Nom{}     = weightHead a
           phi' a@Prop{}    = weightHead a
@@ -451,9 +457,9 @@ compareHead = nonOpaque2 cmpHead
           linear NegProp{} = 14
           linear Opaque{}  = error "linear: opaque!"
 
-weightHead :: Formula a -> Int
+weightHead :: Form n p r Cached t -> Int
 weightHead = nonOpaque weightHead'
-    where weightHead' :: Formula a -> Int
+    where weightHead' :: Form n p r Cached t -> Int
             -- all nominals weight the same, and less than the rest
           weightHead'   Nom{}     = 1
             -- @ and top are unimportant, so they weight little
