@@ -192,10 +192,12 @@ opaque :: Form n p r a f -> Form n p r a Opaque
 opaque o_f@(Opaque _) = o_f
 opaque f              = Opaque f
 
+{-# INLINE nonOpaque #-}
 nonOpaque :: (forall t . Form n p r a t -> b) -> Form n p r a t' -> b
 nonOpaque fun (Opaque f') = fun f'
 nonOpaque fun  f          = fun f
 
+{-# INLINE nonOpaque2 #-}
 nonOpaque2 :: (forall t s . Form n p r a t -> Form n p r a s -> c)
            -> (Form n p r a t' -> Form n p r a s' -> c)
 nonOpaque2 fun f = nonOpaque (nonOpaque fun f)

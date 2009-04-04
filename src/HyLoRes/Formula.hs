@@ -298,7 +298,7 @@ takeConj _         = error "takeConj: not enough conjuncts"
 -- ================== Admissible ordering ============
 
 args :: Formula a -> [Formula Opaque]
-args form = nonOpaque args' form
+args = nonOpaque args'
   where args' :: Formula f -> [Formula Opaque]
         args' Top{}       = []
         args' Nom{}       = []
@@ -459,7 +459,8 @@ compareHead = nonOpaque2 cmpHead
 
 weightHead :: Form n p r Cached t -> Int
 weightHead = nonOpaque weightHead'
-    where weightHead' :: Form n p r Cached t -> Int
+    where {-# INLINE weightHead' #-}
+          weightHead' :: Form n p r Cached t -> Int
             -- all nominals weight the same, and less than the rest
           weightHead'   Nom{}     = 1
             -- @ and top are unimportant, so they weight little
