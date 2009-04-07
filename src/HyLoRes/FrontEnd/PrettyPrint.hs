@@ -44,8 +44,7 @@ import Prelude hiding ( log )
 import HyLoRes.Formula ( At, Opaque )
 
 import HyLoRes.Clause.BasicClause ( BasicClause )
-import HyLoRes.Clause.FullClause ( FullClause, ClauseId,
-                                   clauseId, showPretty )
+import HyLoRes.Clause.FullClause ( FullClause, ClauseId, clauseId )
 
 import HyLoRes.Statistics ( StatsValues, showAllMetrics )
 
@@ -56,7 +55,7 @@ import HyLoRes.Logger ( MonadLogger, LoggerEvent(..), log )
 import HyLoRes.Util ( separate )
 
 logGivenClause :: MonadLogger m => FullClause (At f) -> m ()
-logGivenClause cl = log L_Rules $ concat ["Given: ", showPretty cl, "\n"]
+logGivenClause cl = log L_Rules $ concat ["Given: ", show cl, "\n"]
 
 
 -- Subsumption logging
@@ -70,7 +69,7 @@ logPremiseSubsumption cl s = log L_State $ concat ["Premise ",
 logSubsumptions :: MonadLogger m => [FullClause (At Opaque)] -> m ()
 logSubsumptions fcls = log L_State $ concatMap showSubsumption fcls
     where showSubsumption fcl = concat ["Clause ",
-                                        showPretty fcl,
+                                        show fcl,
                                         " was subsumed by the clause set!\n"]
 
 logBwSubsumptions :: MonadLogger m

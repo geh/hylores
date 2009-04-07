@@ -23,6 +23,7 @@ Executable          hylores
                        directory >= 1, directory < 2,
                        QuickCheck >= 1, QuickCheck < 2,
                        hylolib >= 1.3, hylolib < 1.4,
+                       data-hash,
                        stm
   Extensions:          GADTs
                        EmptyDataDecls

@@ -19,7 +19,10 @@ import HyLoRes.Formula ( Formula, At, Nom, Neg, Opaque,
                          onSubf, opaque, at, nom , neg, flatten,
                          specialize )
 
-newtype AtFormulaNF = NF{fromNF :: Formula (At Opaque)} deriving (Eq, Ord)
+import Data.Hash ( Hashable )
+
+newtype AtFormulaNF = NF{fromNF :: Formula (At Opaque)}
+                      deriving (Eq, Ord, Hashable)
 
 nf :: Formula (At f) -> AtFormulaNF
 nf at_f = case specialize at_f of

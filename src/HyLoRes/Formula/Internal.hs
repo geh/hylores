@@ -7,7 +7,7 @@ module HyLoRes.Formula.Internal(
     conj, disj,
     diam, box, at, down,
     opaque,
-    nnfAtFormula, unNNF, showDebug,
+    nnfAtFormula, unNNF, eqUnNNF, showDebug,
     --
     Attrib(..), attrib,
     --
@@ -67,8 +67,9 @@ data Form n p r a f where
     -- IMPORTANT: As an invariant, Opaque (Opaque _) is an invalid term
     -- --------------
 
-instance (Eq n, Eq p, Eq r) => Eq (Form n p r a f) where
-    f == g = unNNF f == unNNF g
+eqUnNNF :: (Eq n, Eq p, Eq r) => Form n p r a f -> Form n p r a g -> Bool
+eqUnNNF f g = unNNF f == unNNF g
+
 
 instance (Show n, Show p, Show r) => Show (Form n p r a f) where
     show = show . unNNF
@@ -108,84 +109,89 @@ showDebug = showDebugF . unNNF
 showDebugF :: F.Formula n p r -> String
 showDebugF = show . F.mapSig (const N) (const P) (const R)
 
-instance (Read n, Read p, Read r, Attrib a) => Read (Form n p r a Opaque) where
+instance (Read n, Read p, Read r, Attrib a n p r)
+      => Read (Form n p r a Opaque) where
     readPrec = unsafeFromF =<< readPrec
 
-instance (Read n,Read p,Read r,Attrib a)=>Read (Form n p r a (At Opaque)) where
+instance (Read n, Read p, Read r, Attrib a n p r)
+      => Read (Form n p r a (At Opaque)) where
     readPrec = asAtOpaque =<< readPrec
-        where asAtOpaque :: (Monad m, Attrib a)
+        where asAtOpaque :: (Monad m, Attrib a n p r)
                          => Form n p r a Opaque
                          -> m (Form n p r a (At Opaque))
               asAtOpaque (Opaque f@At{}) = return $ onSubf opaque f
               asAtOpaque  _              = fail "Not an at-formula"
 
 
-instance (Read n,Read p,Read r,Attrib a) => Read (Form n p r a (At Nom)) where
+instance (Read n,Read p,Read r,Attrib a n p r) => Read (Form n p r a (At Nom))
+  where
     readPrec = asAtNom =<< readPrec
-        where asAtNom :: (Monad m, Attrib a)
+        where asAtNom :: (Monad m, Attrib a n p r)
                       => Form n p r a Opaque
                       -> m (Form n p r a (At Nom))
               asAtNom (Opaque f@(At _ _ Nom{})) = return f
               asAtNom _                         = fail "Not an equality"
 
-instance (Read n,Read p,Read r,Attrib a) => Read (Form n p r a (At Prop)) where
+instance (Read n,Read p,Read r,Attrib a n p r) => Read (Form n p r a (At Prop))
+  where
     readPrec = asAtNom =<< readPrec
-        where asAtNom :: (Monad m, Attrib a)
+        where asAtNom :: (Monad m, Attrib a n p r)
                       => Form n p r a Opaque
                       -> m (Form n p r a (At Prop))
               asAtNom (Opaque f@(At _ _ Prop{})) = return f
               asAtNom _                          = fail "Not an at-prop"
 
-instance (Read n,Read p,Read r,Attrib a) => Read (Form n p r a (At (Diam Nom)))
+instance (Read n, Read p, Read r, Attrib a n p r)
+      => Read (Form n p r a (At (Diam Nom)))
   where
     readPrec = asAtNom =<< readPrec
-      where asAtNom :: (Monad m, Attrib a)
+      where asAtNom :: (Monad m, Attrib a n p r)
                     => Form n p r a Opaque
                     -> m (Form n p r a (At (Diam Nom)))
             asAtNom (Opaque f@(At _ _ (Diam _ _ Nom{}))) = return f
             asAtNom _                                    = fail "Not a relation"
 
-class Attrib a where
+class Attrib a n p r where
     -- | @computeAttrib f@ must not read @attrib f@.
     computeAttrib :: Form n p r a f -> a
 
-instance Attrib () where
+instance Attrib () n p r where
     computeAttrib = const ()
 
-top :: Attrib a => Form n p r a Top
+top :: Attrib a n p r => Form n p r a Top
 top = let f = Top a; a = computeAttrib f in f
 
-bot :: Attrib a => Form n p r a (Neg Top)
+bot :: Attrib a n p r => Form n p r a (Neg Top)
 bot = let f = NegTop a; a = computeAttrib f in f
 
-nom :: Attrib a => n -> Form n p r a Nom
+nom :: Attrib a n p r => n -> Form n p r a Nom
 nom i = let f = Nom a i; a = computeAttrib f in f
 
-negNom :: Attrib a => n -> Form n p r a (Neg Nom)
+negNom :: Attrib a n p r => n -> Form n p r a (Neg Nom)
 negNom i = let f = NegNom a i; a = computeAttrib f in f
 
-prop :: Attrib a => p -> Form n p r a Prop
+prop :: Attrib a n p r => p -> Form n p r a Prop
 prop p = let f = Prop a p; a = computeAttrib f in f
 
-negProp :: Attrib a => p -> Form n p r a (Neg Prop)
+negProp :: Attrib a n p r => p -> Form n p r a (Neg Prop)
 negProp p = let f = NegProp a p; a = computeAttrib f in f
 
-disj :: Attrib a => [Form n p r a f] -> Form n p r a Disj
+disj :: Attrib a n p r => [Form n p r a f] -> Form n p r a Disj
 disj fs = let f = Disj a fs; a = computeAttrib f in f
 
-conj :: Attrib a => [Form n p r a f] -> Form n p r a Conj
+conj :: Attrib a n p r => [Form n p r a f] -> Form n p r a Conj
 conj fs = let f = Conj a fs; a = computeAttrib f in f
 
-diam :: Attrib a => r -> Form n p r a f -> Form n p r a (Diam f)
+diam :: Attrib a n p r => r -> Form n p r a f -> Form n p r a (Diam f)
 diam r g = let f = Diam a r g; a = computeAttrib f in f
 
-box :: Attrib a => r -> Form n p r a f -> Form n p r a (Box f)
+box :: Attrib a n p r => r -> Form n p r a f -> Form n p r a (Box f)
 box r g = let f = Box a r g; a = computeAttrib f in f
 
-at :: Attrib a => n -> Form n p r a f -> Form n p r a (At f)
+at :: Attrib a n p r => n -> Form n p r a f -> Form n p r a (At f)
 at i g = let f = At a i g; a = computeAttrib f in f
 
-down :: Attrib a => n -> Form n p r a f -> Form n p r a (Down f)
+down :: Attrib a n p r => n -> Form n p r a f -> Form n p r a (Down f)
 down x g = let f = Down a x g; a = computeAttrib f in f
 
 opaque :: Form n p r a f -> Form n p r a Opaque
@@ -203,7 +209,10 @@ nonOpaque2 :: (forall t s . Form n p r a t -> Form n p r a s -> c)
 nonOpaque2 fun f = nonOpaque (nonOpaque fun f)
 
 
-maybeAddPrefix :: Attrib a => n->Form n p r a Opaque -> Form n p r a (At Opaque)
+maybeAddPrefix :: Attrib a n p r
+               => n
+               -> Form n p r a Opaque
+               -> Form n p r a (At Opaque)
 maybeAddPrefix _ (Opaque (At _ n f)) = at n (opaque f)
 maybeAddPrefix i  opaque_f           = at i  opaque_f
 
@@ -224,12 +233,12 @@ unNNF (At      _ n f) = F.At n (unNNF f)
 unNNF (Down    _ x f) = F.Down x (unNNF f)
 unNNF (Opaque  f)     = unNNF f
 
-nnfAtFormula :: Attrib a => n -> F.Formula n p r -> Form n p r a (At Opaque)
+nnfAtFormula :: Attrib a n p r=>n -> F.Formula n p r -> Form n p r a (At Opaque)
 nnfAtFormula n = maybeAddPrefix n . get . unsafeFromF . F.nnf
     where get = maybe (error $ "nnfAtFormula: Unexpected formula") id
 
 
-unsafeFromF :: forall n p r a m . (Monad m, Attrib a)
+unsafeFromF :: forall n p r a m . (Monad m, Attrib a n p r)
             => F.Formula n p r
             -> m (Form n p r a Opaque)
 unsafeFromF        F.Top       = return $ Opaque top
@@ -302,7 +311,7 @@ attrib (Down a _ _)  = a
 attrib (Opaque f)    = attrib f
 
 class (Replace t s f_t f_s) => OnSubf t s f_t f_s where
-    onSubf :: Attrib a
+    onSubf :: Attrib a n p r
            => (Form n p r a t -> Form n p r a s)
            -> Form n p r a f_t
            -> Form n p r a f_s
@@ -326,7 +335,7 @@ instance OnSubf f g (Down f) (Down g) where
 
 
 class HasSubformula t s | t -> s where
-    subf :: Attrib a => Form n p r a t -> Form n p r a s
+    subf :: Attrib a n p r => Form n p r a t -> Form n p r a s
 
 
 instance HasSubformula (Neg f) f where
@@ -389,24 +398,24 @@ class Atom f b | f -> b where
     symbol     :: f -> b
     fromSymbol :: b -> f
 
-instance Attrib a => Atom (Form n p r a Top) () where
+instance Attrib a n p r => Atom (Form n p r a Top) () where
     symbol (Top _) = ()
     fromSymbol _   = top
 
-instance Attrib a => Atom (Form n p r a Prop) p where
+instance Attrib a n p r => Atom (Form n p r a Prop) p where
     symbol (Prop _ p) = p
     fromSymbol p      = prop p
 
-instance Attrib a => Atom (Form n p r a Nom) n where
+instance Attrib a n p r => Atom (Form n p r a Nom) n where
     symbol (Nom _ n) = n
     fromSymbol i     = nom i
 
 
-negSymbol :: (Atom (Form n p r a t) s, Attrib a) => Form n p r a (Neg t) -> s
+negSymbol :: (Atom (Form n p r a t) s,Attrib a n p r)=>Form n p r a (Neg t) -> s
 negSymbol = symbol . subf
 
 class Negation t n_t | t -> n_t, n_t -> t where
-    neg :: Attrib a => Form n p r a t -> Form n p r a n_t
+    neg :: Attrib a n p r => Form n p r a t -> Form n p r a n_t
 
 instance Negation Top (Neg Top) where
     neg Top{} = let f = NegTop a; a = computeAttrib f in f
@@ -455,7 +464,12 @@ instance Negation  Opaque Opaque where
    neg (Opaque Opaque{})    = error "neg: opaque-opaque!"
 
 
-mapSig :: Attrib a => (n->m)->(p->q)->(r->s) ->Form n p r a f -> Form m q s a f
+mapSig :: (Attrib a n p r, Attrib b m q s)
+       => (n -> m)
+       -> (p -> q)
+       -> (r -> s)
+       -> Form n p r a f
+       -> Form m q s b f
 mapSig _  _  _  Top{}       = top
 mapSig _  _  _  NegTop{}    = bot
 --
@@ -478,7 +492,7 @@ mapSig fn fp fr f@Down{}    = down (fn $ boundVar f) (mapSig fn fp fr $ subf f)
 mapSig fn fp fr (Opaque f)  = Opaque (mapSig fn fp fr f)
 
 
-replaceNom :: (Eq n, Attrib a) => n -> n -> Form n p r a f -> Form n p r a f
+replaceNom :: (Eq n,Attrib a n p r)=>n -> n -> Form n p r a f -> Form n p r a f
 replaceNom i i' f@Nom{}    = if i == symbol f then nom i' else f
 replaceNom i i' f@NegNom{} = if i == (symbol $ subf f) then negNom i' else f
 replaceNom i i' f@At{}     = if i == label f
@@ -494,7 +508,11 @@ replaceNom i i' f@Down{}   = if i == boundVar f
 replaceNom i i' (Opaque f) = Opaque (replaceNom i i' f)
 replaceNom _ _   f         = f
 
-instanceFreeVar :: (Eq n,Attrib a) => n -> n -> Form n p r a f -> Form n p r a f
+instanceFreeVar :: (Eq n, Attrib a n p r)
+                => n
+                -> n
+                -> Form n p r a f
+                -> Form n p r a f
 instanceFreeVar i i' f@Nom{}    = if i == symbol f then nom i' else f
 instanceFreeVar i i' f@NegNom{} = if i == negSymbol f
                                       then negNom i'
@@ -517,7 +535,7 @@ instanceFreeVar _ _   f          = f
 -- QuickCheck stuff                  --
 ---------------------------------------
 
-instance (Arbitrary n, Arbitrary p, Arbitrary r, Eq n, Attrib a)
+instance (Arbitrary n, Arbitrary p, Arbitrary r, Eq n, Attrib a n p r)
       => Arbitrary (Form n p r a Opaque) where
     arbitrary   = do f <- arbitrary
                      return (subf $ nnfAtFormula undefined (removeUniversals f))
@@ -531,74 +549,74 @@ removeUniversals (F.D f) = removeUniversals f
 removeUniversals (F.B f) = removeUniversals f
 removeUniversals f       = F.composeMap id removeUniversals f
 
-instance (Arbitrary n,Arbitrary p,Arbitrary r,Attrib a)
+instance (Arbitrary n, Arbitrary p, Arbitrary r, Attrib a n p r)
       => Arbitrary (Form n p r a Top)
   where
     arbitrary   = return top
     coarbitrary = const $ coarbitrary ()
 
-instance (Arbitrary n,Arbitrary p,Arbitrary r, Attrib a)
+instance (Arbitrary n, Arbitrary p, Arbitrary r, Attrib a n p r)
       => Arbitrary (Form n p r a Prop)
   where
     arbitrary = liftM fromSymbol arbitrary
     --
     coarbitrary = coarbitrary . unNNF
 
-instance (Arbitrary n,Arbitrary p,Arbitrary r,Attrib a)
+instance (Arbitrary n, Arbitrary p, Arbitrary r, Attrib a n p r)
       => Arbitrary (Form n p r a Nom)
   where
     arbitrary = liftM fromSymbol arbitrary
     --
     coarbitrary = coarbitrary . unNNF
 
-instance (Arbitrary n, Arbitrary p, Arbitrary r, Attrib a)
+instance (Arbitrary n, Arbitrary p, Arbitrary r, Attrib a n p r)
       => Arbitrary (Form n p r a (Neg Prop)) where
     arbitrary = liftM negProp arbitrary
     --
     coarbitrary = coarbitrary . unNNF
 
-instance (Arbitrary n, Arbitrary p, Arbitrary r, Attrib a)
+instance (Arbitrary n, Arbitrary p, Arbitrary r, Attrib a n p r)
       => Arbitrary (Form n p r a (Neg Nom)) where
     arbitrary = liftM negNom arbitrary
     --
     coarbitrary = coarbitrary . unNNF
 
 instance (Arbitrary n, Arbitrary p, Arbitrary r,
-          Arbitrary (Form n p r a f), Attrib a)
+          Arbitrary (Form n p r a f), Attrib a n p r)
       => Arbitrary (Form n p r a (At f)) where
     arbitrary   = liftM2 at arbitrary arbitrary
     --
     coarbitrary = coarbitrary . unNNF
 
 instance (Arbitrary n, Arbitrary p, Arbitrary r,
-          Arbitrary (Form n p r a f), Attrib a)
+          Arbitrary (Form n p r a f), Attrib a n p r)
       => Arbitrary (Form n p r a (Down f)) where
     arbitrary   = liftM2 down arbitrary arbitrary
     --
     coarbitrary = coarbitrary . unNNF
 
 instance (Arbitrary n, Arbitrary p, Arbitrary r,
-          Arbitrary (Form n p r a f), Attrib a)
+          Arbitrary (Form n p r a f), Attrib a n p r)
       => Arbitrary (Form n p r a (Diam f)) where
     arbitrary   = liftM2 diam arbitrary arbitrary
     --
     coarbitrary = coarbitrary . unNNF
 
 instance (Arbitrary n, Arbitrary p, Arbitrary r,
-          Arbitrary (Form n p r a f), Attrib a)
+          Arbitrary (Form n p r a f), Attrib a n p r)
       => Arbitrary (Form n p r a (Box f)) where
     arbitrary   = liftM2 box arbitrary arbitrary
     --
     coarbitrary = coarbitrary . unNNF
 
-instance (Arbitrary n, Arbitrary p, Arbitrary r, Eq n, Attrib a)
+instance (Arbitrary n, Arbitrary p, Arbitrary r, Eq n, Attrib a n p r)
       => Arbitrary (Form n p r a Disj) where
     arbitrary   = do (f,fs) <- arbitrary
                      return $ disj (f:fs :: [Form n p r a Opaque])
     --
     coarbitrary = coarbitrary . unNNF
 
-instance (Arbitrary n, Arbitrary p, Arbitrary r, Eq n, Attrib a)
+instance (Arbitrary n, Arbitrary p, Arbitrary r, Eq n, Attrib a n p r)
       => Arbitrary (Form n p r a Conj) where
     arbitrary   = do (f,fs) <- arbitrary
                      return $ conj (f:fs :: [Form n p r a Opaque])
@@ -606,27 +624,26 @@ instance (Arbitrary n, Arbitrary p, Arbitrary r, Eq n, Attrib a)
     coarbitrary = coarbitrary . unNNF
 
 
-metap_read_NNF :: (Show      (Form n p r a f),
-                   Read      (Form n p r a f),
-                   Eq        (Form n p r a f),
-                   Arbitrary (Form n p r a f),
-                   Attrib a)
+metap_read_NNF :: (Show (Form n p r a f), Read (Form n p r a f),
+                   Arbitrary (Form n p r a f), Attrib a n p r,
+                   Eq n, Eq p, Eq r)
                 => Form n p r a f -> Bool
-metap_read_NNF f = f == (read . show $ f)
+metap_read_NNF f = eqUnNNF f f'
+    where f' = (read $ show f) `asTypeOf` f
 
 metap_read_Opaque :: (Show      (Form n p r a Opaque),
                       Read      (Form n p r a Opaque),
-                      Eq        (Form n p r a Opaque),
                       Arbitrary (Form n p r a Opaque),
-                      Attrib a)
+                      Eq n, Eq p, Eq r,
+                      Attrib a n p r)
                    => Form n p r a Opaque -> Bool
 metap_read_Opaque = metap_read_NNF
 
 metap_read_AtNomOpaque :: (Show      (Form n p r a (At Opaque)),
                            Read      (Form n p r a (At Opaque)),
-                           Eq        (Form n p r a (At Opaque)),
                            Arbitrary (Form n p r a (At Opaque)),
-                           Attrib a)
+                           Eq n, Eq p, Eq r,
+                           Attrib a n p r)
                         => Form n p r a (At Opaque) -> Bool
 metap_read_AtNomOpaque = metap_read_NNF
 
@@ -643,11 +660,11 @@ prop_mapSig :: (NomSymbol -> NomSymbol)
             -> (RelSymbol -> RelSymbol)
             -> TestFormula (At Opaque)
             -> Bool
-prop_mapSig fn fp fr f = (unNNF . mapSig fn fp fr $ f) ==
-                            (F.mapSig fn fp fr . unNNF $ f)
+prop_mapSig fn fp fr f = (unNNF mapSig_f) == (F.mapSig fn fp fr . unNNF $ f)
+    where mapSig_f = (mapSig fn fp fr $ f) :: TestFormula (At Opaque)
 
 prop_replaceNom :: NomSymbol -> NomSymbol -> TestFormula Opaque -> Bool
-prop_replaceNom i j f = replaceNom i j f == mapSig (repl i j) id id f
+prop_replaceNom i j f = eqUnNNF (replaceNom i j f) (mapSig (repl i j) id id f)
     where repl a b c = if c == a then b else c
 
 prop_instFreeVarSameBnds :: NomSymbol -> NomSymbol -> TestFormula Opaque -> Bool
@@ -657,11 +674,11 @@ prop_instFreeVarSameBnds  x i f = boundVars f == boundVars f'
 
 prop_instFreeVarRepl :: NomSymbol -> NomSymbol -> TestFormula Opaque -> Property
 prop_instFreeVarRepl x i f = (null . F.boundVars $ unNNF f) ==>
-                              instanceFreeVar x i f == replaceNom x i f
+                              eqUnNNF (instanceFreeVar x i f) (replaceNom x i f)
 
 prop_spec_rel_opaque :: TestFormula (At (Diam Nom)) -> Bool
 prop_spec_rel_opaque f = case specialize (onSubf (onSubf opaque) f) of
-                             AtDiamNom f' -> f == f'
+                             AtDiamNom f' -> eqUnNNF f f'
                              _            -> False
 
 unit_tests :: UnitTest

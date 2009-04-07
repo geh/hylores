@@ -208,10 +208,10 @@ showPretty iu = unlines . concat $ [["InUse: {"],
                                     ["}"]
                                    ]
     where showF _  []    = ""
-          showF f [c]    = concat  ["    ", f, ": { ", FC.showPretty c, "}\n"]
+          showF f [c]    = concat  ["    ", f, ": { ", show c, "}\n"]
           showF f (c:cs) = unlines . concat $ [
-                              [concat ["    ", f, ": { ", FC.showPretty c]],
-                                       map ((indent ++) . FC.showPretty) cs,
+                              [concat ["    ", f, ": { ", show c]],
+                                       map ((indent ++) . show) cs,
                                        ["    }"]
                                     ]
           indent = "            "

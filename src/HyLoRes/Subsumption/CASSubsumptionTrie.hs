@@ -26,88 +26,91 @@ USA.
 -}
 
 module HyLoRes.Subsumption.CASSubsumptionTrie(
-    CASSubsumptionTrie, empty, add, subsumes)
+    CASSubsumptionTrie, empty, add, subsumes
+    )
 
 where
 
+import HyLoRes.Formula    ( HashOrd(..) )
+import HyLoRes.Formula.NF ( AtFormulaNF )
 
-import Data.List ( sort)
-
-import HyLoRes.Formula.Rep       ( IFormula )
-import HyLoRes.Clause.FullClause ( FullClause, toIFormulaList )
+import HyLoRes.Clause ( toAscFormulaList )
+import HyLoRes.Clause.FullClause ( FullClause )
 
 import Data.IORef
 
 data CASSubsumptionTrie = Nil
-                     | Node{val   :: IFormula,
-                            left  :: IORef CASSubsumptionTrie,
-                            right :: IORef CASSubsumptionTrie,
-                            next  :: IORef CASSubsumptionTrie}
+                        | Node{val   :: HashOrd AtFormulaNF,
+                               left  :: IORef CASSubsumptionTrie,
+                               right :: IORef CASSubsumptionTrie,
+                               next  :: IORef CASSubsumptionTrie}
 
 empty :: CASSubsumptionTrie
 empty = Nil
 
+asSortedList :: FullClause f -> [HashOrd AtFormulaNF]
+asSortedList = map HashOrd . toAscFormulaList
 
 add :: FullClause f ->  IORef CASSubsumptionTrie -> IO ()
 add = addSortedList . asSortedList
 
-asSortedList :: FullClause f -> [IFormula]
-asSortedList = sort . toIFormulaList
-
-addSortedList :: [IFormula] -> IORef CASSubsumptionTrie -> IO ()
-addSortedList []       trieRef   = writeIORef trieRef Nil -- the empty clause subsumes all! (possible trie prunning)
-addSortedList lst@(x:xs) trieRef = do st <- readIORef trieRef
-                                      case st of
-                                        Nil -> do
-						  l <- newIORef Nil
-                                                  r <- newIORef Nil
-                                                  n <- newIORef Nil
-                                                  b <- atomCAS trieRef (Node x l r n)
-						  if b
-						   then do addSortedList xs n
-						   else do addSortedList lst trieRef
-                                        _   -> do
-                                                  case compare x (val st) of
-                                                    EQ -> do n <- readIORef (next st)
-                                                             if isNil n
-                                                               then return ()  -- subsumed by the current clause
-                                                               else addSortedList xs (next st)
-                                                    LT -> addSortedList lst  (left  st)
-                                                    GT -> addSortedList lst  (right st)
-
---addSortedList l        Nil = foldr (\i st -> Node i Nil Nil st) Nil l
+addSortedList :: [HashOrd AtFormulaNF] -> IORef CASSubsumptionTrie -> IO ()
+addSortedList [] trieRef = writeIORef trieRef Nil -- the empty clause subsumes
+                                                  -- all! (possible prunning)
+addSortedList lst@(x:xs) trieRef =
+    do st <- readIORef trieRef
+       case st of
+           Nil    -> do l <- newIORef Nil
+                        r <- newIORef Nil
+                        n <- newIORef Nil
+                        b <- atomCAS trieRef (Node x l r n)
+                        if b
+                            then do addSortedList xs n
+                            else do addSortedList lst trieRef
+           Node{} -> case compare x (val st) of
+                         EQ -> do n <- readIORef (next st)
+                                  if isNil n
+                                      then return () -- subsumed by the
+                                                     -- current clause
+                                      else addSortedList xs (next st)
+                         LT -> addSortedList lst (left  st)
+                         GT -> addSortedList lst (right st)
 
 subsumes :: IORef CASSubsumptionTrie -> FullClause f -> IO (Bool)
 subsumes st  = subsumesSL st . asSortedList
 
-subsumesSL :: IORef CASSubsumptionTrie -> [IFormula] -> IO (Bool)
+subsumesSL :: IORef CASSubsumptionTrie -> [HashOrd AtFormulaNF] -> IO (Bool)
 subsumesSL _    []      = return False
-subsumesSL trieRef l@(x:xs) = do st <- readIORef trieRef
-                                 if isNil st
-                                  then return False  -- the empty set of clauses subsumes nothing
-                                  else do
-                                          case compare x (val st) of
-                                            EQ -> do nst <- readIORef (next st)
-                                                     if isNil nst
-                                                      then return True   -- end of branch, subsumed! or
-                                                      else do subsumed <- subsumesSL (next st) xs -- subsumer contains x, or
-                                                              if subsumed
-                                                               then return True
-                                                               else subsumesSL (right st) xs    -- subsumer does not contains x
-                                                                  --
-                                            LT -> do nfor <- (nodeFor x (left st))
-                                                     subsumed <- subsumesSL nfor l
-                                                     if subsumed
-                                                      then return True           -- subsumer contains x, or
-                                                      else subsumesSL trieRef xs      -- subsumer does not contains x
-                                                                             --
-                                            GT -> subsumesSL (right st) l -- nothing to do here, moving right
+subsumesSL trieRef l@(x:xs) =
+  do st <- readIORef trieRef
+     if isNil st
+       then return False  -- the empty set of clauses subsumes nothing
+       else case compare x (val st) of
+             EQ -> do nst <- readIORef (next st)
+                      if isNil nst
+                       then return True           -- end of branch, subsumed! or
+                       else                       -- subsumer contains x, or
+                            do subsumed <- subsumesSL (next st) xs
+                               if subsumed
+                                 then return True
+                                 else            -- subsumer does not contain x
+                                      subsumesSL (right st) xs
+             --
+             LT -> do nfor <- (nodeFor x (left st))
+                      subsumed <- subsumesSL nfor l
+                      if subsumed
+                        then return True           -- subsumer contains x, or
+                        else subsumesSL trieRef xs -- it does not contains x
+             --
+             GT -> subsumesSL (right st) l -- nothing to do here, moving right
 
 isNil :: CASSubsumptionTrie -> Bool
 isNil Nil = True
 isNil _   = False
 
-nodeFor :: IFormula -> IORef CASSubsumptionTrie -> IO (IORef CASSubsumptionTrie)
+nodeFor :: (HashOrd AtFormulaNF)
+        -> IORef CASSubsumptionTrie
+        -> IO (IORef CASSubsumptionTrie)
 nodeFor x trieRef  = do st <- readIORef trieRef
                         if isNil st
                           then return trieRef
@@ -119,7 +122,5 @@ nodeFor x trieRef  = do st <- readIORef trieRef
 
 
 atomCAS :: IORef CASSubsumptionTrie -> CASSubsumptionTrie -> IO Bool
-atomCAS ptr new =
-    do atomicModifyIORef ptr (\ cur -> if isNil cur
-						then  (new, True)
-						else  (cur, False))
+atomCAS ptr new = atomicModifyIORef ptr f
+    where f cur = if isNil cur then  (new, True) else  (cur, False)

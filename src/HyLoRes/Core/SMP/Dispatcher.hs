@@ -1,5 +1,7 @@
-module HyLoRes.Core.SMP.Dispatcher( DispatcherChans(..), runDispatcher,
-                                    DispatchAlgorithm (..), fromDispatchAlgString )
+module HyLoRes.Core.SMP.Dispatcher(
+    DispatcherChans(..), runDispatcher,
+    DispatchAlgorithm (..), fromDispatchAlgString
+)
 
 where
 
@@ -26,7 +28,7 @@ import Data.Maybe    ( Maybe (..), catMaybes )
 import HyLoRes.Util ( compareUsing )
 import HyLo.Signature ( getSignature )
 
-import HyLoRes.Clause             ( toAscFormulaList , size)
+import HyLoRes.Clause ( size )
 import HyLoRes.Clause.BasicClause ( BasicClause, mergeAllDiamonds)
 import HyLoRes.Clause.FullClause  ( FullClause, ClauseId,
                                     distFormula, makeFullClause,
@@ -42,10 +44,6 @@ import HyLoRes.Util.Timeout ( TimeoutSignal, isTimeout )
 
 import HyLoRes.Formula ( NomSym, At, Nom, Opaque, label,
 			 flatten, Diam, level, nomId)
-
-import HyLoRes.Formula.NF  ( fromNF )
-import HyLoRes.Formula.Rep ( FormRep )
-import qualified HyLoRes.Formula.Rep as FR
 
 import HyLoRes.Util.Classify ( classifyListByM )
 
@@ -93,7 +91,6 @@ instance MonadReader DispatcherEnv Dispatcher where
 data DispatcherState =
     S{newClauses    :: [BasicClause],
       nextClId      :: ClauseId,
-      formRep       :: FormRep,
       workerMap     :: NomWorkerMap,
       workerLoadMap :: WorkerLoadMap,
       nextWorker    :: WorkerId,
@@ -125,7 +122,6 @@ runDispatcher chans lc sf init_cls ts da
           --
           initialState = S{newClauses    = [],
                            nextClId      = 0,
-                           formRep       = FR.empty,
                            workerMap     = Map.empty,
                            workerLoadMap = Map.empty,
                            msgs          = Map.empty,
@@ -276,7 +272,7 @@ asRelDiam cl = case specialize cl of { AtDiamNom c -> Just c; _ -> Nothing }
 mkFullClause :: SelFunc -> BasicClause -> Dispatcher (FullClause (At Opaque))
 mkFullClause sf cl = do s <- get
                         put s{nextClId = 1 + nextClId s}
-                        return $ makeFullClause (formRep s) sf (nextClId s) cl
+                        return $ makeFullClause sf (nextClId s) cl
 
 readWorkerMsgs :: Dispatcher (Int, [BasicClause])
 readWorkerMsgs = do m <- asks workerCount
@@ -299,9 +295,7 @@ f1 a b = ((fst a) + (fst b), (snd a) ++ (snd b))
 addToNew :: BasicClause -> Dispatcher ()
 addToNew cl = do s <- get
                  let cl' = mergeAllDiamonds cl
-                 let fs =  map fromNF (toAscFormulaList cl')
-                 put s{formRep    = foldl' FR.insert (formRep s) fs,
-                       newClauses = (newClauses s) ++ [cl']}
+                 put s{newClauses = (newClauses s) ++ [cl']}
 
 
 {- addAllToNew: Given

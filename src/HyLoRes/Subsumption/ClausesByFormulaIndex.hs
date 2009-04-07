@@ -40,8 +40,8 @@ import Data.Maybe(fromMaybe)
 import Data.List(sortBy, foldl', foldl1')
 
 
-import Data.EnumMap ( EnumMap )
-import qualified Data.EnumMap as Map ( empty, insertWith, insertLookupWithKey, update )
+import Data.Map ( Map )
+import qualified Data.Map as Map ( empty, insertWith, insertLookupWithKey, update )
 
 import Data.EnumSet ( EnumSet )
 import qualified Data.EnumSet as Set ( empty, singleton,
@@ -50,50 +50,62 @@ import qualified Data.EnumSet as Set ( empty, singleton,
 
 import HyLoRes.Util ( compareUsing )
 
-import HyLoRes.Clause.FullClause ( FullClause, IFormula, ClauseId,
-                                   clauseId, toIFormulaList )
+import HyLoRes.Formula    ( HashOrd(..) )
+import HyLoRes.Formula.NF ( AtFormulaNF )
+import HyLoRes.Clause ( Clause(..) )
+import HyLoRes.Clause.FullClause ( FullClause, ClauseId, clauseId )
 
 type SetOfClauseIds = EnumSet ClauseId
 
-newtype ClausesByFormulaIndex = I{asDict :: EnumMap IFormula SetOfClauseIds}
+newtype ClausesByFormulaIndex = I (Map (HashOrd AtFormulaNF) SetOfClauseIds)
 
 
 emptyIndex :: ClausesByFormulaIndex
 emptyIndex = I Map.empty
 
 addToIndex :: FullClause f -> ClausesByFormulaIndex -> ClausesByFormulaIndex
-addToIndex cl (I cbf) = I (foldl' (flip f) cbf iForms)
-    where f ifrm = Map.insertWith (const $ Set.insert clId) ifrm (Set.singleton clId)
-          iForms = toIFormulaList cl
-          clId   = clauseId $ cl
+addToIndex cl (I cbf) = I $ foldl' (flip f) cbf (map HashOrd $ toFormulaList cl)
+  where f frm = Map.insertWith (\_ -> Set.insert clId) frm (Set.singleton clId)
+        clId  = clauseId cl
 
-addToIndexLookupSubs :: FullClause f -> ClausesByFormulaIndex -> (SetOfClauseIds, ClausesByFormulaIndex)
-addToIndexLookupSubs cl = runState $
-                              do
-                                  let clId = clauseId cl
-                                  let iformulaList = toIFormulaList cl
-                                  subsCandidates <- mapM (insertLookupClause clId) iformulaList
-                                  -- I will be using the fact that:
-                                  -- "Intersection is more efficient on (bigset intersection smallset)."
-                                  -- (from the Data.Set documentation)
-                                  let sortedCandidates = sortBy (compareUsing Set.size) subsCandidates
-                                  return $! foldl1' (flip Set.intersection) sortedCandidates
+addToIndexLookupSubs :: FullClause f
+                     -> ClausesByFormulaIndex
+                     -> (SetOfClauseIds, ClausesByFormulaIndex)
+addToIndexLookupSubs cl = runState go
+  where go = do let clId  = clauseId cl
+                let forms = toFormulaList cl
+                subsCandidates <- mapM (insertLookupClause clId ) forms
+                -- I will be using the fact that:
+                -- "Intersection is more efficient on
+                -- (bigset intersection smallset)."
+                -- according to the Data.Set documentation
+                let sortedCands = sortBy (compareUsing Set.size) subsCandidates
+                return $! foldl1' (flip Set.intersection) sortedCands
 
-insertLookupClause :: ClauseId -> IFormula -> State ClausesByFormulaIndex SetOfClauseIds
+insertLookupClause :: ClauseId
+                   -> AtFormulaNF
+                   -> State ClausesByFormulaIndex SetOfClauseIds
 insertLookupClause c f =
-    do  I st        <- get
-        (prev, st') <- return $ Map.insertLookupWithKey (const . const $  Set.insert c) f (Set.singleton c) st
-        put (I st')
-        return $ fromMaybe Set.empty prev
+    do I st <- get
+       let (prev,st') = Map.insertLookupWithKey (\_ _ o->Set.insert c o)
+                                                (HashOrd f)
+                                                (Set.singleton c)
+                                                st
+       put (I st')
+       return $ fromMaybe Set.empty prev
 
-removeFromIndex :: FullClause f -> ClausesByFormulaIndex -> ClausesByFormulaIndex
-removeFromIndex cl idx = foldl' (remove clId) idx iFormulaList
-    where clId         = clauseId cl
-          iFormulaList = toIFormulaList cl
+removeFromIndex :: FullClause f
+                -> ClausesByFormulaIndex
+                -> ClausesByFormulaIndex
+removeFromIndex cl idx = foldl' (remove clId) idx forms
+    where clId  = clauseId cl
+          forms = map HashOrd (toFormulaList cl)
 
-remove :: ClauseId -> ClausesByFormulaIndex -> IFormula -> ClausesByFormulaIndex
-remove clId cbfi formulaId = I . Map.update removeFromSet formulaId . asDict $ cbfi
-    where removeFromSet s = do
-                                let s' = Set.delete clId s
-                                guard ( not . Set.null $ s' )
-                                return s'
+remove :: ClauseId
+       -> ClausesByFormulaIndex
+       -> HashOrd AtFormulaNF
+       -> ClausesByFormulaIndex
+remove clId (I cbfi) formulaId = I $ Map.update removeFromSet formulaId cbfi
+    where removeFromSet s = do let s' = Set.delete clId s
+                               guard ( not $ Set.null s' )
+                               return s'

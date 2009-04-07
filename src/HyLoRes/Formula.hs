@@ -46,11 +46,14 @@ module HyLoRes.Formula(
   replaceNom, killNom, instanceFreeVar,
 
   -- formula manipulation
-  label, boundVar, subf, onSubf, subfs, relSym, symbol, unNNF,
+  label, boundVar, subf, onSubf, subfs, relSym, symbol, unNNF, freeNoms,
 
   flatten,
 
   specialize,
+
+  -- Other
+  HashOrd(..), CachedHash, cacheHash, fromCachedHash,
 
   -- Unit tests
   unit_tests
@@ -68,6 +71,8 @@ import Control.Monad ( liftM )
 import Data.List  ( sort, foldl1' )
 import Data.Maybe ( mapMaybe )
 import qualified Data.Set as Set
+
+import Data.Hash
 
 import HyLoRes.Util.Ordering ( metap_trichotomy,
                                metap_irreflexive,
@@ -107,6 +112,8 @@ instance Show PropSym where
 instance Read PropSym where
     readPrec = do 'P' <- get; P `liftM` readPrec
 
+instance Hashable PropSym where
+    hash (P p) = hash p
 
 -- the order of the constructors guarantee
 -- Univ < Rel _ < RelInv _
@@ -128,11 +135,17 @@ instance IsRelSym RelSym where
     invRel Univ       = Nothing
 
 
+instance Hashable RelSym where
+    hash (Rel r)    = hash 'R' `combine` hash r
+    hash (RelInv r) = hash 'r' `combine` hash r
+    hash Univ       = hash 'U'
+
 {- Nominals are split in "Input-Nominals" (N_i) and "Calculus-Nominals" (N_c) -}
 
 type    Level  = Int
 newtype NomId  = NomId Int deriving(Eq, Ord, Show, Read,
-                                    Enum, Num, Real, Integral, Arbitrary)
+                                    Enum, Num, Real, Integral,
+                                    Hashable, Arbitrary)
 
 data NomSym = NspyU
             | Neval
@@ -194,6 +207,14 @@ instance Read NomSym where
                    do 'X' <- get; (X . NomId) `liftM` readPrec
                ]
 
+instance Hashable NomSym where
+    hash NspyU    = hash 's'
+    hash Neval    = hash 'e'
+    hash (Ni i)   = hash 'i' `combine` hash i
+    hash (Nc _ f) = hash 'c' `combine` hash f
+    hash (X i)    = hash 'x' `combine` hash i
+
+
 asAtDiamF :: Monad m => Formula Opaque -> m (Formula (At (Diam Opaque)))
 asAtDiamF (Opaque   (At _ _ (Diam _ _ Nom{}))) = fail "Is a rel"
 asAtDiamF (Opaque f@(At _ _  Diam{}))          = return$onSubf (onSubf opaque) f
@@ -253,10 +274,12 @@ onInvToNom _        _ = Nothing
 
 type Formula f = Form NomSym PropSym RelSym Cached f
 
-data Cached = Cached { _phi :: Int }
+data Cached = Cached { _phi  :: Int,
+                       _hash :: Hash }
 
-instance Attrib Cached where
-    computeAttrib f = Cached { _phi = computePhi f}
+instance Attrib Cached NomSym PropSym RelSym where
+    computeAttrib f = Cached { _phi  = computePhi  f,
+                               _hash = computeHash f }
 
 nnfAtFormula :: F.Formula NomSym PropSym RelSym -> Formula (At Opaque)
 nnfAtFormula = I.nnfAtFormula evalPoint
@@ -265,6 +288,9 @@ type AtFormula = Formula (At Opaque)
 
 asAtOpaque :: Formula (At f) -> AtFormula
 asAtOpaque = onSubf opaque
+
+instance Eq (Formula f) where
+    f == g = (hash f == hash g) && (eqUnNNF f g)
 
 instance HasSignature (Formula f) where
     type NomsOf  (Formula f) = NomSym
@@ -392,12 +418,12 @@ kbolex = nonOpaque2 kbolex'
    --
    sum_phi = sum . map phi
 
-phi :: Form n p r Cached f -> Int
+phi :: Formula f -> Int
 phi = _phi . attrib
 
-computePhi :: Form n p r Cached f -> Int
+computePhi :: Formula f -> Int
 computePhi = nonOpaque phi'
-    where phi' :: Form n p r Cached f -> Int
+    where phi' :: Formula f -> Int
           phi' a@Top{}     = weightHead a
           phi' a@Nom{}     = weightHead a
           phi' a@Prop{}    = weightHead a
@@ -457,10 +483,10 @@ compareHead = nonOpaque2 cmpHead
           linear NegProp{} = 14
           linear Opaque{}  = error "linear: opaque!"
 
-weightHead :: Form n p r Cached t -> Int
+weightHead :: Formula f -> Int
 weightHead = nonOpaque weightHead'
     where {-# INLINE weightHead' #-}
-          weightHead' :: Form n p r Cached t -> Int
+          weightHead' :: Formula f -> Int
             -- all nominals weight the same, and less than the rest
           weightHead'   Nom{}     = 1
             -- @ and top are unimportant, so they weight little
@@ -483,6 +509,73 @@ weightHead = nonOpaque weightHead'
           weightHead'   NegTop{}  = 202
           weightHead'   NegProp{} = 230
           weightHead'   Opaque{}  = error "weightHead': can't happen"
+
+
+instance Hashable (Formula f) where
+    hash = _hash . attrib
+
+computeHash :: Formula f -> Hash
+computeHash Top{}       = hash 'T'
+computeHash NegTop{}    = hash 't'
+computeHash f@Nom{}     = hash 'N' `combine` hash (symbol f)
+computeHash f@NegNom{}  = hash 'n' `combine` hash (negSymbol f)
+computeHash f@Prop{}    = hash 'P' `combine` hash (symbol f)
+computeHash f@NegProp{} = hash 'p' `combine` hash (negSymbol f)
+computeHash f@Conj{}    = hash '&' `combine` hash (subfs f)
+computeHash f@Disj{}    = hash '|' `combine` hash (subfs f)
+computeHash f@Diam{}    = hash 'D' `combine` hash (relSym f)
+                                   `combine` hash (subf f)
+computeHash f@Box{}     = hash 'B' `combine` hash (relSym f)
+                                   `combine` hash (subf f)
+computeHash f@At{}      = hash '@' `combine` hash (label f)
+                                   `combine` hash (subf f)
+computeHash f@Down{}    = hash 'd' `combine` hash (boundVar f)
+                                   `combine` hash (subf f)
+computeHash (Opaque f)  = hash  f
+
+newtype HashOrd a = HashOrd{fromHashOrd :: a} deriving ( Read, Show )
+
+instance (Eq a, Hashable a) => Eq (HashOrd a) where
+    (HashOrd a) == (HashOrd b) = hash a == hash b && a == b
+
+instance (Ord a, Hashable a) => Ord (HashOrd a) where
+    compare (HashOrd a) (HashOrd b) = case compare (hash a) (hash b) of
+                                        EQ  -> compare a b
+                                        res -> res
+
+data CachedHash a = CachedHash Hash a deriving ( Show )
+
+cacheHash :: Hashable a => a -> CachedHash a
+cacheHash a = CachedHash (hash a) a
+
+fromCachedHash :: CachedHash a -> a
+fromCachedHash (CachedHash _ a) = a
+
+instance Hashable a => Hashable (CachedHash a) where
+    hash (CachedHash h _) = h
+
+instance Eq a => Eq (CachedHash a) where
+    (CachedHash _ l) == (CachedHash _ r) = l == r
+
+instance Ord a => Ord (CachedHash a) where
+    compare (CachedHash _ l) (CachedHash _ r) = compare l r
+
+freeNoms :: Formula f -> [NomSym]
+freeNoms form = freeNoms' form []
+    where freeNoms' :: Formula f -> ([NomSym] -> [NomSym])
+          freeNoms' f@Nom{}    = ifNotVar (symbol f)
+          freeNoms' f@NegNom{} = ifNotVar (negSymbol f)
+          freeNoms' f@At{}     = ifNotVar (label f ) . freeNoms' (subf f)
+          freeNoms' f@Down{}   = freeNoms' (subf f)
+          freeNoms' f@Box{}    = freeNoms' (subf f)
+          freeNoms' f@Diam{}   = freeNoms' (subf f)
+          freeNoms' f@Disj{}   = foldr (\a b -> freeNoms' a . b) id (subfs f)
+          freeNoms' f@Conj{}   = foldr (\a b -> freeNoms' a . b) id (subfs f)
+          freeNoms' (Opaque f) = freeNoms' f
+          freeNoms' _          = id
+          --
+          ifNotVar n = if isVar n then id else (n :)
+
 
 ---------------------------------------
 -- QuickCheck stuff                  --

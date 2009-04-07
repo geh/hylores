@@ -34,15 +34,12 @@ import qualified HyLoRes.Subsumption.SubsumptionTrie as ST
 import HyLoRes.Subsumption.ClausesByFormulaIndex ( ClausesByFormulaIndex )
 import qualified HyLoRes.Subsumption.ClausesByFormulaIndex as CbFI
 
-import HyLoRes.Clause             ( Clause(size, toAscFormulaList) )
+import HyLoRes.Clause             ( Clause(size) )
 import HyLoRes.Clause.BasicClause ( BasicClause, mergeAllDiamonds )
 import HyLoRes.Clause.FullClause  ( FullClause, makeFullClause )
 import HyLoRes.Clause.SelFunction ( SelFunc )
 
 import HyLoRes.Formula     ( At, Opaque )
-import HyLoRes.Formula.NF  ( fromNF )
-import HyLoRes.Formula.Rep ( FormRep )
-import qualified HyLoRes.Formula.Rep as FR
 
 import HyLoRes.FrontEnd.PrettyPrint ( logSubsumptions, logBwSubsumptions )
 
@@ -74,7 +71,6 @@ instance MonadReader WorkerEnv Worker where
 data WorkerState = S{cycle     :: CycleCount,
                      nextClId  :: ClauseId,
                      clauseSet :: ClauseSet,
-                     formRep   :: FormRep,
                      subsTrie  :: SubsumptionTrie,
                      cbfIdx    :: ClausesByFormulaIndex}
 
@@ -82,7 +78,7 @@ data WorkerEnv = E{parameters     :: Params,
                    selFunc        :: SelFunc,
                    timeout_signal :: TimeoutSignal}
 
-runWorker :: Worker a -> Params -> SelFunc -> StatsValues -> TimeoutSignal -> IO a
+runWorker::Worker a -> Params -> SelFunc -> StatsValues -> TimeoutSignal -> IO a
 runWorker w p sf s ts = (`evalStateT` initialState)
                       . (`runStatisticsT` s)
                       . (`runLoggerT` ("", loggerCfg p))
@@ -91,7 +87,6 @@ runWorker w p sf s ts = (`evalStateT` initialState)
     where initialState = S{cycle     = 0,
                            nextClId  = 0,
                            clauseSet = CS.empty (clausesOrd p),
-                           formRep   = FR.empty,
                            subsTrie  = ST.empty,
                            cbfIdx    = CbFI.emptyIndex}
           --
@@ -158,7 +153,7 @@ toFullClause :: BasicClause -> Worker (FullClause (At Opaque))
 toFullClause cl = do s  <- get
                      sf <- asks selFunc
                      put s{nextClId = 1 + nextClId s}
-                     return $ makeFullClause (formRep s) sf (nextClId s) cl
+                     return $ makeFullClause sf (nextClId s) cl
 
 
 subsumptionCheck :: FullClause (At Opaque) -> Worker (Bool)
@@ -172,18 +167,16 @@ subsumptionCheck cl =
                  --
                  removedCls <- mapM (onClauseSet . CS.removeClauseById) bws
                  logBwSubsumptions cl bws
-                 let cbf'' = foldl' (flip CbFI.removeFromIndex) cbf' (catMaybes removedCls)
+                 let cbf'' = foldl' (flip CbFI.removeFromIndex)
+                                    cbf'
+                                    (catMaybes removedCls)
                  --
-                 modify $ \s -> s{subsTrie = ST.add cl (subsTrie s), cbfIdx = cbf''}
+                 modify $ \s -> s{subsTrie = ST.add cl (subsTrie s),
+                                  cbfIdx = cbf''}
                  --
                  return True
 
 
 postProcessNew :: Worker ()
-postProcessNew = do new' <- mapM postProcess =<< fromClauseSet CS.new
+postProcessNew = do new' <- map mergeAllDiamonds `fmap` fromClauseSet CS.new
                     onClauseSet_ (CS.addAllToNew new' . CS.emptyNew)
-    where postProcess cl =
-              do let cl' = mergeAllDiamonds cl
-                 let fs  = map fromNF (toAscFormulaList cl')
-                 modify $ \s -> s{formRep = foldl' FR.insert (formRep s) fs}
-                 return cl'

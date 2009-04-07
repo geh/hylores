@@ -31,18 +31,19 @@ module HyLoRes.Subsumption.SubsumptionTrie(
 
 where
 
-import Control.Monad ( liftM, liftM2 )
-
-import Data.List ( sort, nub, subsequences )
+import Data.List ( sort, subsequences )
 
 import Test.QuickCheck
 import HyLo.Test       ( UnitTest, runTest )
 
-import HyLoRes.Formula.Rep       ( IFormula )
-import HyLoRes.Clause.FullClause ( FullClause, toIFormulaList )
+import HyLoRes.Formula          ( HashOrd(..), At, Opaque )
+import HyLoRes.Formula.NF       ( AtFormulaNF )
+
+import HyLoRes.Clause            ( toFormulaList )
+import HyLoRes.Clause.FullClause ( FullClause )
 
 data SubsumptionTrie = Nil
-                     | Node{val   :: !IFormula,
+                     | Node{val   :: HashOrd AtFormulaNF,
                             left  :: !SubsumptionTrie,
                             right :: !SubsumptionTrie,
                             next  :: !SubsumptionTrie}
@@ -54,10 +55,10 @@ empty = Nil
 add :: FullClause f -> SubsumptionTrie -> SubsumptionTrie
 add = addSortedList . asSortedList
 
-asSortedList :: FullClause f -> [IFormula]
-asSortedList = sort . toIFormulaList
+asSortedList :: FullClause f -> [HashOrd AtFormulaNF]
+asSortedList = sort . map HashOrd . toFormulaList
 
-addSortedList :: [IFormula] -> SubsumptionTrie -> SubsumptionTrie
+addSortedList :: [HashOrd AtFormulaNF] -> SubsumptionTrie -> SubsumptionTrie
 addSortedList []       _   = Nil -- the empty clause subsumes all!
                                  -- (possible trie prunning)
 addSortedList l        Nil = foldr (\i st -> Node i Nil Nil st) Nil l
@@ -71,28 +72,24 @@ addSortedList l@(x:xs) st  = case compare x (val st) of
 subsumes :: SubsumptionTrie -> FullClause f -> Bool
 subsumes st  = subsumesSL st . asSortedList
 
-subsumesSL :: SubsumptionTrie -> [IFormula] -> Bool
+subsumesSL :: SubsumptionTrie -> [HashOrd AtFormulaNF] -> Bool
 subsumesSL Nil  _       = False     -- the empty set of clauses subsumes nothing
 subsumesSL _    []      = False
 subsumesSL st  l@(x:xs) = case compare x (val st) of
-                            EQ -> or [
-                                   isNil (next st),
+                            EQ -> isNil (next st)
                                        -- end of branch, subsumed! or
 
-                                    subsumesSL (next  st) xs,
+                                  ||  subsumesSL (next  st) xs
                                        -- subsumer contains x or
 
-                                    subsumesSL (right st) xs
+                                  ||  subsumesSL (right st) xs
                                        -- subsumer does not contains x
-                                  ]
                             --
-                            LT -> or [
-                                    subsumesSL (nodeFor x $ left  st) l,
+                            LT -> subsumesSL (nodeFor x $ left  st) l
                                        -- subsumer contains x, or
 
-                                    subsumesSL st xs
+                                  ||  subsumesSL st xs
                                        -- subsumer does not contains x
-                                  ]
                             --
                             GT -> subsumesSL (right st) l
                                        -- nothing to do here, moving right
@@ -101,20 +98,20 @@ isNil :: SubsumptionTrie -> Bool
 isNil Nil = True
 isNil _   = False
 
-nodeFor :: IFormula -> SubsumptionTrie -> SubsumptionTrie
+nodeFor :: HashOrd AtFormulaNF -> SubsumptionTrie -> SubsumptionTrie
 nodeFor _ Nil = Nil
 nodeFor x st  = case compare x (val st) of
                   EQ -> st
                   LT -> nodeFor x (left st)
                   GT -> nodeFor x (right st)
 
-clauses :: SubsumptionTrie -> [[IFormula]]
+clauses :: SubsumptionTrie -> [[HashOrd AtFormulaNF]]
 clauses Nil = [[]]
 clauses st = concat [map (val st :) (clauses $ next st),
                      filter (not . null) . clauses $ left st,
                      filter (not . null) . clauses $ right st]
 
-contains :: SubsumptionTrie -> [IFormula] -> Bool
+contains :: SubsumptionTrie -> [HashOrd AtFormulaNF] -> Bool
 contains Nil xs     = null xs
 contains _   []     = False
 contains st  (x:xs) = case (nodeFor x st) of
@@ -126,29 +123,24 @@ contains st  (x:xs) = case (nodeFor x st) of
 -- QuickCheck stuff
 -----------------------------------
 
-newtype IFormulaList = IFL{unIFL :: [IFormula]} deriving(Read, Show)
-
-instance Arbitrary IFormulaList where
-    arbitrary   = liftM (IFL . nub . sort) (short nonEmptyList)
-        where nonEmptyList = liftM2 (:) arbitrary arbitrary
-              short m      = sized $ \n -> resize (n `div` 2) m
-    coarbitrary (IFL ls) = coarbitrary ls
-
 instance Arbitrary SubsumptionTrie where
-    arbitrary = arbitrary >>= (return . foldr addSortedList Nil . map unIFL)
+    arbitrary = f `fmap` arbitrary
+        where f :: [FullClause (At Opaque)] -> SubsumptionTrie
+              f = foldr add Nil
     --
     coarbitrary Nil            = variant 0
     coarbitrary (Node v l r n) = variant 1
-                               . coarbitrary v
+                               . coarbitrary (fromHashOrd v)
                                . coarbitrary l
                                . coarbitrary r
                                . coarbitrary n
 
-prop_nodeForWorks :: SubsumptionTrie -> IFormula -> Bool
-prop_nodeForWorks st i = case nodeFor i st of
-                            Nil -> isNil st || (not $ i `elem` initials)
-                            st' -> i `elem` initials && val st' == i
+prop_nodeForWorks :: SubsumptionTrie -> AtFormulaNF -> Bool
+prop_nodeForWorks st f = case nodeFor hf st of
+                            Nil -> isNil st || (not $ hf `elem` initials)
+                            st' -> hf `elem` initials && val st' == hf
     where initials = map head (clauses st)
+          hf       = HashOrd f
 
 prop_containedClausesAreSubsumed :: SubsumptionTrie -> Bool
 prop_containedClausesAreSubsumed st = isNil st ||
@@ -157,11 +149,10 @@ prop_containedClausesAreSubsumed st = isNil st ||
 prop_containedClausesAreContained :: SubsumptionTrie -> Bool
 prop_containedClausesAreContained st = all (contains st) (clauses st)
 
-prop_subsumesIffSubclause :: SubsumptionTrie -> IFormulaList -> Property
-prop_subsumesIffSubclause st ifl = classify isSubsumed "subsumed" $
-                                       isSubsumed == subsumesSL st cl
-    where cl = unIFL ifl
-          isSubsumed =  or $ map (contains st) (notNullSubseqs cl)
+prop_subsumesIffSubclause :: SubsumptionTrie->FullClause (At Opaque)->Property
+prop_subsumesIffSubclause st cl = classify isSubsumed "subsumed" $
+                                       isSubsumed == subsumes st cl
+    where isSubsumed = or $ map (contains st) (notNullSubseqs $ asSortedList cl)
           notNullSubseqs = filter (not . null) . subsequences
 
 unit_tests :: UnitTest

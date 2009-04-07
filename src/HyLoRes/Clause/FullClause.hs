@@ -26,27 +26,26 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
 USA.
 -}
 
-module HyLoRes.Clause.FullClause(FullClause, ClauseId, IFormula,
+module HyLoRes.Clause.FullClause(FullClause, ClauseId,
                                  makeFullClause, opaqueClause,
-                                 clauseId, toIFormulaList,
-                                 selectedFormula, distFormula, occurringNoms,
+                                 clauseId,
+                                 selectedFormula, distFormula, occursNom,
                                  splitAtDist,
-                                 showPretty,
                                  --
                                  specialize,
                                  --
-                                 randomList,
                                  unit_tests)
 
 where
 
-import Test.QuickCheck ( Arbitrary(..), sized, elements, Gen )
+import Test.QuickCheck ( Arbitrary(..), sized, elements )
 import HyLo.Test       ( UnitTest, runTest )
 
-import Data.List  ( foldl' )
-import Data.Maybe ( fromMaybe, isJust )
+import Data.Maybe ( fromMaybe, isJust, catMaybes )
+import Data.List  ( unfoldr )
 
 import Data.Set ( Set )
+import qualified Data.Set as Set
 
 import Text.Read                    ( Read(..), get, lift, (+++) )
 import Text.ParserCombinators.ReadP ( char, string, (<++) )
@@ -57,10 +56,10 @@ import Control.Applicative ( (<$>) )
 import HyLoRes.Util ( compareUsing, showListWith )
 
 import HyLoRes.Formula ( Formula, At, Box, Opaque,
+                         HashOrd(..), CachedHash, cacheHash,
                          NomSym, PropSym, RelSym,
-                         onSubf, opaque,
+                         onSubf, opaque, asAtOpaque, onInvToNom, freeNoms,
                          specialize )
-import qualified HyLoRes.Formula as F
 
 import HyLoRes.Formula.NF ( AtFormulaNF, nf, fromNF )
 
@@ -68,24 +67,23 @@ import HyLoRes.Clause ( Clause(..) )
 import HyLoRes.Clause.BasicClause ( BasicClause,
                                     delete, fromList, singletonClause )
 
-import HyLoRes.Clause.SelFunction ( SelFunc,
-                                    isSelectable, nil, fromSelFuncString )
+import HyLoRes.Clause.SelFunction ( SelFunc, isSelectable, nil )
 
-import HyLoRes.Formula.Rep ( IFormula, FormRep )
-import qualified HyLoRes.Formula.Rep as FR
+import HyLo.Signature ( HasSignature(..) )
+import qualified HyLo.Signature as Sig
 
-import HyLo.Signature ( HasSignature(..), nomSymbols )
 import HyLo.Model     ( ModelsRel(..), Model )
 
 import HyLoRes.Formula.TypeLevel ( Specializable(..), Spec(..) )
 
-data FullClause dist = FullClause {clauseId       :: ClauseId,
-                                   distFormula    :: Formula dist,
-                                   wasSelected    :: Bool,
-                                   restOfClause   :: BasicClause,
-                                   toBasicClause  :: BasicClause,
-                                   occurringNoms  :: Set NomSym,
-                                   toIFormulaList :: [IFormula]}
+data FullClause dist = FullClause {
+                           clauseId       :: ClauseId,
+                           distFormula    :: Formula dist,
+                           wasSelected    :: Bool,
+                           restOfClause   :: BasicClause,
+                           toBasicClause  :: BasicClause,
+                           occurringNoms  :: Set (HashOrd (CachedHash NomSym))
+                       }
 
 newtype ClauseId = ClauseId Int deriving(Eq, Ord, Num, Enum, Arbitrary)
 
@@ -122,19 +120,13 @@ instance Ord (FullClause dist) where
     compare = compareUsing toBasicClause
 
 instance Show (FullClause (At f)) where
-    showsPrec _ = showsFC True . opaqueClause
+    showsPrec _ = showsFC . opaqueClause
 
-showPretty :: FullClause (At f) -> String
-showPretty cl = showsFC False (opaqueClause cl) []
-
-showsFC :: Bool -> FullClause (At Opaque) -> ShowS
-showsFC includeIFormulas cl = shows (clauseId cl) . showString ": " .
-                              showListWith showF (showChar '{')
-                                                 (toAscFormulaList cl)
-                                                 (showChar '}') .
-                              if includeIFormulas
-                                then showChar '-' . shows (toIFormulaList cl)
-                                else id
+showsFC :: FullClause (At Opaque) -> ShowS
+showsFC  cl = shows (clauseId cl) . showString ": "
+            . showListWith showF (showChar '{')
+                                 (toAscFormulaList cl)
+                                 (showChar '}')
     where showF    f = shows f . maxDecor f . if wasSelected cl
                                                 then selDecor f
                                                 else id
@@ -153,8 +145,6 @@ instance Read (FullClause (At Opaque)) where
                                        [(f,False) | (f,True,_) <- deco_fs]
            --
            '}' <- get
-           '-' <- get
-           ifs <- readPrec
            --
            let res = FullClause{
                        clauseId       = clId,
@@ -163,8 +153,8 @@ instance Read (FullClause (At Opaque)) where
                        restOfClause   = delete (distFormula   res)
                                                (toBasicClause res),
                        toBasicClause  = fromList $ [f | (f,_,_) <- deco_fs],
-                       occurringNoms  = nomSymbols $ getSignature res,
-                       toIFormulaList = ifs}
+                       occurringNoms  = extractOccurringNoms (toBasicClause res)
+                     }
            return res
       --
       where sepBy1 p sep = liftM2 (:) p (many (sep >> p))
@@ -203,22 +193,29 @@ instance Ord w
                    (FullClause f) NomSym PropSym RelSym where
     m |= cl = m |= toBasicClause cl
 
-makeFullClause :: FormRep
-               -> SelFunc
-               -> ClauseId
-               -> BasicClause
-               -> FullClause (At Opaque)
-makeFullClause fr sf clId cl = FullClause{
-                                 clauseId       = clId,
-                                 distFormula    = dist_f,
-                                 wasSelected    = isJust selected,
-                                 restOfClause   = delete dist_f cl,
-                                 toBasicClause  = cl,
-                                 occurringNoms  = nomSymbols $ getSignature cl,
-                                 toIFormulaList = map (FR.getIndex fr . fromNF)
-                                                      (toFormulaList cl)}
+makeFullClause :: SelFunc -> ClauseId -> BasicClause -> FullClause (At Opaque)
+makeFullClause sf clId cl = FullClause{
+                               clauseId       = clId,
+                               distFormula    = dist_f,
+                               wasSelected    = isJust selected,
+                               restOfClause   = delete dist_f cl,
+                               toBasicClause  = cl,
+                               occurringNoms  = extractOccurringNoms cl
+                            }
     where selected = selectFormula sf cl
           dist_f   = fromNF $ fromMaybe (maxFormula cl) selected
+
+extractOccurringNoms :: BasicClause -> Set (HashOrd (CachedHash NomSym))
+extractOccurringNoms = Set.fromList
+                     . map (HashOrd . cacheHash)
+                     . concat
+                     . unfoldr f
+                     . map fromNF
+                     . toFormulaList
+    where f xs = do let noms = concatMap freeNoms xs
+                    guard (not $ null noms)
+                    let invToNom n = onInvToNom n asAtOpaque
+                    return (noms, catMaybes $ map invToNom noms)
 
 selectFormula :: SelFunc -> BasicClause -> Maybe AtFormulaNF
 selectFormula selFun = selFun . filter isSelectable . toAscFormulaList
@@ -232,28 +229,8 @@ opaqueClause cl = cl{distFormula = onSubf opaque (distFormula cl)}
 splitAtDist :: FullClause t -> (Formula t, BasicClause)
 splitAtDist cl = (distFormula cl, restOfClause cl)
 
-
------------------------------------------------------
--- Random List Generator
------------------------------------------------------
-
-randomList :: Int -> Gen [FullClause (At Opaque)]
-randomList n = do let fr = FR.empty
-                  let sf = fromSelFuncString $ "dboan"
-                  l <- createList 0 n fr sf  []
-                  return l
-    where createList counter s formRep sf list =
-              if counter == s
-                then return list
-                else do aBC <- arbitrary
-                        let clId   = ClauseId counter
-                        let loadFR = foldl' (\r f -> FR.insert r (fromNF f))
-                                            formRep
-                        if not . isEmpty $ aBC
-                          then do let fr' = loadFR $ toFormulaList aBC
-                                  let fcl = makeFullClause fr' sf clId aBC
-                                  createList (counter+1) s fr' sf (fcl:list)
-                          else createList counter s formRep sf list
+occursNom :: NomSym -> FullClause f -> Bool
+occursNom n c = (HashOrd $ cacheHash n) `Set.member` (occurringNoms c)
 
 -----------------------------------------------------
 -- QuickCheck stuff
@@ -270,22 +247,15 @@ instance Arbitrary (FullClause (At Opaque)) where
                                                let idx = raw_idx `mod` length fs
                                                return $ fs !! idx
                                     ]
-           let loadFR   =  foldl' (\r f -> FR.insert r (fromNF f)) FR.empty
            if not . isEmpty $ aBasicClause
-             then return $ makeFullClause (loadFR $ toFormulaList aBasicClause)
-                                          sf
-                                          clId
-                                          aBasicClause
+             then return $ makeFullClause sf clId aBasicClause
              else sized $ \s ->
                if s > 0
                  then arbitrary
                  else do f      <- arbitrary
                          let _  = f :: Formula (At (Box Opaque))
                          let f' = onSubf opaque f
-                         return $ makeFullClause (FR.insert FR.empty f')
-                                                  sf
-                                                  clId
-                                                  (singletonClause f')
+                         return $ makeFullClause sf clId (singletonClause f')
     --
     coarbitrary = coarbitrary . toFormulaList
 

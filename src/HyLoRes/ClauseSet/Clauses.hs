@@ -71,8 +71,7 @@ import HyLoRes.Formula.NF ( fromNF )
 
 import qualified HyLoRes.Clause as C
 import HyLoRes.Clause.FullClause ( FullClause, ClauseId,
-                                   clauseId, distFormula, showPretty,
-                                   specialize )
+                                   clauseId, distFormula, specialize )
 import HyLoRes.Formula.TypeLevel ( Spec(..) )
 
 type ClauseComplexity = [Int]
@@ -94,7 +93,7 @@ data ClausesClauseSet = CCS{
 
 instance Show ClausesClauseSet where
     show  ccs = (commaSeparateHdr "Clauses: { " show_clauses) ++ " }"
-        where show_clauses = map (ShowRight . showPretty) $ asFullClauseList ccs
+        where show_clauses = map (ShowRight . show) $ asFullClauseList ccs
 
 asFullClauseList :: ClausesClauseSet -> [OpaqueFullClause]
 asFullClauseList = map fst . concatMap toList  . Map.elems . queuesByComplexity

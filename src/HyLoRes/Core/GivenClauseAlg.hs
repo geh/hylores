@@ -31,14 +31,12 @@ import Prelude hiding ( log )
 import Control.Monad     ( when, liftM )
 import Control.Monad.Fix ( fix )
 
-import Data.Set ( member )
-
 import HyLoRes.Formula ( Signature, At, Nom, Opaque, label )
 import qualified HyLoRes.Formula as F
 
 import HyLoRes.Clause             ( size )
 import HyLoRes.Clause.FullClause  ( FullClause,
-                                    clauseId, distFormula, occurringNoms,
+                                    clauseId, distFormula, occursNom,
                                     specialize )
 import HyLoRes.Formula.TypeLevel ( Spec(..) )
 
@@ -142,7 +140,7 @@ parUnitS given =
        --  c) if the formula turns out to be satisfiable, we still need
        --     this equality in order to build a proper herbrand model
        return $ [parUnitAppS c given | c <- all_clauses,
-                                       i `member` occurringNoms c,
+                                       occursNom i c,
                                        --
                                        safeToApplyParUnit c given]
     --
@@ -157,13 +155,10 @@ parUnitS given =
 -- par-unit with given as main
 parUnitM :: RuleMatcher t (At f)
 parUnitM given =
-    do let noms_given = occurringNoms given
-       --
-       iu <- fromClauseSet CS.inUse
-       --
+    do iu <- fromClauseSet CS.inUse
        return $ [parUnitAppM given c | c <- allClausesIdx (unitEqIdx iu),
                                        let eq = distFormula c,
-                                       (label eq) `member` noms_given,
+                                       occursNom (label eq) given,
                                        safeToApplyParUnit given c]
     --
     where parUnitAppM c d =
