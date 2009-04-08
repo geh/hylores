@@ -348,6 +348,8 @@ solve sig =
                     --
                     rule_apps <- rulesFor given_cl
                     --
+                    -- TODO: If given was subsumed, then we should rollback
+                    -- all rule applications and replay only the last one!
                     rs <- sequenceUntil noNeedToContinue rule_apps
                     let last_res = last rs
                     case (null rs,
