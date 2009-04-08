@@ -46,7 +46,7 @@ module HyLoRes.Formula(
   replaceNom, killNom, instanceFreeVar,
 
   -- formula manipulation
-  label, boundVar, subf, onSubf, subfs, relSym, symbol, unNNF, freeNoms,
+  label, boundVar, subf, onSubf, subfs, relSym, symbol, unNNF, containsNom,
 
   flatten,
 
@@ -69,7 +69,9 @@ import HyLo.Test             ( UnitTest, runTest )
 import Control.Monad ( liftM )
 
 import Data.List  ( sort, foldl1' )
-import Data.Maybe ( mapMaybe )
+import Data.Maybe ( mapMaybe, fromMaybe )
+
+import Data.Set ( Set )
 import qualified Data.Set as Set
 
 import Data.Hash
@@ -263,9 +265,7 @@ level (X _)    = 0
 toNom :: Formula (At (Diam f)) -> NomSym
 toNom f = Nc (succ . level . label $ f) (onSubf (onSubf opaque) f)
 
-onInvToNom :: NomSym
-           -> (forall f . Formula (At (Diam f)) -> r)
-           -> Maybe r
+onInvToNom :: NomSym -> (forall f . Formula (At (Diam f)) -> r) -> Maybe r
 onInvToNom (Nc _ f) g = Just $ g f
 onInvToNom _        _ = Nothing
 
@@ -274,12 +274,18 @@ onInvToNom _        _ = Nothing
 
 type Formula f = Form NomSym PropSym RelSym Cached f
 
-data Cached = Cached { _phi  :: Int,
-                       _hash :: Hash }
+data Cached = Cached {
+                _phi       :: Int,
+                _hash      :: Hash,
+                _nomHashes :: Set Hash
+              }
 
 instance Attrib Cached NomSym PropSym RelSym where
-    computeAttrib f = Cached { _phi  = computePhi  f,
-                               _hash = computeHash f }
+    computeAttrib f = Cached {
+                        _phi       = computePhi  f,
+                        _hash      = computeHash f,
+                        _nomHashes = computeNomHashes f
+                      }
 
 nnfAtFormula :: F.Formula NomSym PropSym RelSym -> Formula (At Opaque)
 nnfAtFormula = I.nnfAtFormula evalPoint
@@ -560,21 +566,44 @@ instance Eq a => Eq (CachedHash a) where
 instance Ord a => Ord (CachedHash a) where
     compare (CachedHash _ l) (CachedHash _ r) = compare l r
 
-freeNoms :: Formula f -> [NomSym]
-freeNoms form = freeNoms' form []
-    where freeNoms' :: Formula f -> ([NomSym] -> [NomSym])
-          freeNoms' f@Nom{}    = ifNotVar (symbol f)
-          freeNoms' f@NegNom{} = ifNotVar (negSymbol f)
-          freeNoms' f@At{}     = ifNotVar (label f ) . freeNoms' (subf f)
-          freeNoms' f@Down{}   = freeNoms' (subf f)
-          freeNoms' f@Box{}    = freeNoms' (subf f)
-          freeNoms' f@Diam{}   = freeNoms' (subf f)
-          freeNoms' f@Disj{}   = foldr (\a b -> freeNoms' a . b) id (subfs f)
-          freeNoms' f@Conj{}   = foldr (\a b -> freeNoms' a . b) id (subfs f)
-          freeNoms' (Opaque f) = freeNoms' f
-          freeNoms' _          = id
+nomHashes :: Formula f -> Set Hash
+nomHashes = _nomHashes . attrib
+
+computeNomHashes :: Formula f -> Set Hash
+computeNomHashes form = comp form
+    where comp :: Formula f -> Set Hash
+          comp f@Nom{}    = insertIfNotVar (symbol f)    Set.empty
+          comp f@NegNom{} = insertIfNotVar (negSymbol f) Set.empty
+          comp f@At{}     = insertIfNotVar (label f)     (nomHashes $ subf f)
+          comp f@Down{}   = nomHashes $ subf f
+          comp f@Box{}    = nomHashes $ subf f
+          comp f@Diam{}   = nomHashes $ subf f
+          comp f@Disj{}   = foldl1' Set.union . map nomHashes $ subfs f
+          comp f@Conj{}   = foldl1' Set.union . map nomHashes $ subfs f
+          comp (Opaque f) = nomHashes f
+          comp _          = Set.empty
           --
-          ifNotVar n = if isVar n then id else (n :)
+          insertIfNotVar n s | isVar n   = s
+                             | otherwise = s `Set.union` (nomsIn n)
+          nomsIn n  = maybe (singleton n) (insert n) (onInvToNom n nomHashes)
+          singleton = Set.singleton . hash
+          insert    = Set.insert    . hash
+
+containsNom :: NomSym -> Formula f -> Bool
+containsNom i g =  hash i `Set.member` nomHashes g && exactContainedIn g
+  where exactContainedIn :: Formula f -> Bool
+        exactContainedIn f@Nom{}    = isHere (symbol f)
+        exactContainedIn f@NegNom{} = isHere (negSymbol f)
+        exactContainedIn f@At{}     = isHere (label f) || containsNom i (subf f)
+        exactContainedIn f@Down{}   = containsNom i (subf f)
+        exactContainedIn f@Box{}    = containsNom i (subf f)
+        exactContainedIn f@Diam{}   = containsNom i (subf f)
+        exactContainedIn f@Disj{}   = any (containsNom i) (subfs f)
+        exactContainedIn f@Conj{}   = any (containsNom i) (subfs f)
+        exactContainedIn (Opaque f) = exactContainedIn f
+        exactContainedIn _          = False
+        --
+        isHere n = i == n || fromMaybe False (onInvToNom n $ containsNom i)
 
 
 ---------------------------------------

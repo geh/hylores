@@ -41,11 +41,7 @@ where
 import Test.QuickCheck ( Arbitrary(..), sized, elements )
 import HyLo.Test       ( UnitTest, runTest )
 
-import Data.Maybe ( fromMaybe, isJust, catMaybes )
-import Data.List  ( unfoldr )
-
-import Data.Set ( Set )
-import qualified Data.Set as Set
+import Data.Maybe ( fromMaybe, isJust )
 
 import Text.Read                    ( Read(..), get, lift, (+++) )
 import Text.ParserCombinators.ReadP ( char, string, (<++) )
@@ -56,10 +52,8 @@ import Control.Applicative ( (<$>) )
 import HyLoRes.Util ( compareUsing, showListWith )
 
 import HyLoRes.Formula ( Formula, At, Box, Opaque,
-                         HashOrd(..), CachedHash, cacheHash,
                          NomSym, PropSym, RelSym,
-                         onSubf, opaque, asAtOpaque, onInvToNom, freeNoms,
-                         specialize )
+                         onSubf, opaque, containsNom, specialize )
 
 import HyLoRes.Formula.NF ( AtFormulaNF, nf, fromNF )
 
@@ -81,8 +75,7 @@ data FullClause dist = FullClause {
                            distFormula    :: Formula dist,
                            wasSelected    :: Bool,
                            restOfClause   :: BasicClause,
-                           toBasicClause  :: BasicClause,
-                           occurringNoms  :: Set (HashOrd (CachedHash NomSym))
+                           toBasicClause  :: BasicClause
                        }
 
 newtype ClauseId = ClauseId Int deriving(Eq, Ord, Num, Enum, Arbitrary)
@@ -152,8 +145,7 @@ instance Read (FullClause (At Opaque)) where
                        wasSelected    = wasSel,
                        restOfClause   = delete (distFormula   res)
                                                (toBasicClause res),
-                       toBasicClause  = fromList $ [f | (f,_,_) <- deco_fs],
-                       occurringNoms  = extractOccurringNoms (toBasicClause res)
+                       toBasicClause  = fromList $ [f | (f,_,_) <- deco_fs]
                      }
            return res
       --
@@ -194,28 +186,15 @@ instance Ord w
     m |= cl = m |= toBasicClause cl
 
 makeFullClause :: SelFunc -> ClauseId -> BasicClause -> FullClause (At Opaque)
-makeFullClause sf clId cl = FullClause{
+makeFullClause sf clId cl = FullClause {
                                clauseId       = clId,
                                distFormula    = dist_f,
                                wasSelected    = isJust selected,
                                restOfClause   = delete dist_f cl,
-                               toBasicClause  = cl,
-                               occurringNoms  = extractOccurringNoms cl
+                               toBasicClause  = cl
                             }
     where selected = selectFormula sf cl
           dist_f   = fromNF $ fromMaybe (maxFormula cl) selected
-
-extractOccurringNoms :: BasicClause -> Set (HashOrd (CachedHash NomSym))
-extractOccurringNoms = Set.fromList
-                     . map (HashOrd . cacheHash)
-                     . concat
-                     . unfoldr f
-                     . map fromNF
-                     . toFormulaList
-    where f xs = do let noms = concatMap freeNoms xs
-                    guard (not $ null noms)
-                    let invToNom n = onInvToNom n asAtOpaque
-                    return (noms, catMaybes $ map invToNom noms)
 
 selectFormula :: SelFunc -> BasicClause -> Maybe AtFormulaNF
 selectFormula selFun = selFun . filter isSelectable . toAscFormulaList
@@ -230,7 +209,7 @@ splitAtDist :: FullClause t -> (Formula t, BasicClause)
 splitAtDist cl = (distFormula cl, restOfClause cl)
 
 occursNom :: NomSym -> FullClause f -> Bool
-occursNom n c = (HashOrd $ cacheHash n) `Set.member` (occurringNoms c)
+occursNom n = any (containsNom n . fromNF) . toFormulaList
 
 -----------------------------------------------------
 -- QuickCheck stuff
