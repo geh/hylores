@@ -97,8 +97,10 @@ instance Clause BasicClause where
     toAscFormulaList = Set.toAscList . toFormulaSet
 
 instance Ord BasicClause where
-    compare c1 c2 = compareSortedLists (toAscFormulaList c1)
-                                       (toAscFormulaList c2)
+    -- the ordering on clause must be the multiset extension of the
+    -- ordering on formulas.
+    compare c1 c2 = compareSortedLists (reverse $ toAscFormulaList c1)
+                                       (reverse $ toAscFormulaList c2)
         where compareSortedLists  []     []    = EQ
               compareSortedLists  _      []    = GT
               compareSortedLists  []     _     = LT
