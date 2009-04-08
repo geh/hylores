@@ -17,6 +17,7 @@ import Data.List            ( sortBy, foldl' )
 
 import qualified Data.EnumSet as Set
 
+import Control.Monad        ( when )
 import Control.Monad.Trans  ( MonadIO, lift )
 import Control.Monad.Reader ( MonadReader(..), ReaderT, runReaderT, asks )
 import Control.Monad.State  ( MonadState(..), StateT, evalStateT, gets, modify )
@@ -156,23 +157,26 @@ toFullClause cl = do s  <- get
                      return $ makeFullClause sf (nextClId s) cl
 
 
-subsumptionCheck :: FullClause (At Opaque) -> Worker (Bool)
+subsumptionCheck :: FullClause (At Opaque) -> Worker Bool
 subsumptionCheck cl =
     do trie <- gets subsTrie
        if ST.subsumes trie cl
          then return False
-         else do cbf <- gets cbfIdx
-                 let (bwSubs,cbf') = CbFI.addToIndexLookupSubs cl cbf
-                 let bws = Set.toList bwSubs
+         else do modify $ \s -> s{subsTrie = ST.add cl (subsTrie s)}
                  --
-                 removedCls <- mapM (onClauseSet . CS.removeClauseById) bws
-                 logBwSubsumptions cl bws
-                 let cbf'' = foldl' (flip CbFI.removeFromIndex)
-                                    cbf'
-                                    (catMaybes removedCls)
-                 --
-                 modify $ \s -> s{subsTrie = ST.add cl (subsTrie s),
-                                  cbfIdx = cbf''}
+                 checkBW <- param bwSubsIsOn
+                 when checkBW $ do
+                    cbf <- gets cbfIdx
+                    let (bwSubs,cbf') = CbFI.addToIndexLookupSubs cl cbf
+                    let bws = Set.toList bwSubs
+                    --
+                    removedCls <- mapM (onClauseSet . CS.removeClauseById) bws
+                    logBwSubsumptions cl bws
+                    let cbf'' = foldl' (flip CbFI.removeFromIndex)
+                                       cbf'
+                                       (catMaybes removedCls)
+                    --
+                    modify $ \s -> s{cbfIdx = cbf''}
                  --
                  return True
 

@@ -78,21 +78,24 @@ newtype Worker a = WR {unWR :: ReaderT Params      (
                                LoggerT             (
                                StatisticsT         (
                                StateT WorkerState  (
-			       StateT (IORef CASSubsumptionTrie)(
-			       ReaderT (MVar ClausesByFormulaIndex)
+                               StateT (IORef CASSubsumptionTrie)(
+                               ReaderT (MVar ClausesByFormulaIndex)
                                IO))))))) a}
                          deriving (Functor, Monad, MonadIO,
                                    MonadStatistics, MonadLogger)
 
-data WorkerState = S{cycle       :: CycleCount,
+data WorkerState = S{
+                     cycle       :: CycleCount,
                      clauseSet   :: ClauseSet,
                      clausesSize :: Int, -- Used to calculate the number of
                                          -- clauses removed from
                                          -- from Clauses on each cycle (because
                                          -- of ParUnit, this can be arbitrarly
                                          -- large)
-		     clsIds      :: Set.Set ClauseId } -- Used to store clauses Ids received
-					    -- from dispatcher to avoid duplicates
+                     clsIds      :: Set.Set ClauseId
+                     } -- Used to store clauses Ids received
+                       -- from dispatcher to avoid duplicates
+
 readFromDispatcher :: Bool -> Worker MsgDispatcherToWorker
 readFromDispatcher ok_to_block =
     do chans     <- channels
@@ -125,22 +128,26 @@ isRelDiam cl = case specialize cl of
                  AtDiamNom{} -> True
                  _           -> False
 
-subsumptionCheck :: FullClause (At Opaque) -> Worker (Bool)
-subsumptionCheck fcl =   do tr <- trie
-                            subsumed <- liftIO $ (do subsumes fcl tr)
-			    if  subsumed
-			      then return False
-			      else do mvar <- cbIndex
-				      cbf <- liftIO $ takeMVar mvar
-				      let (bwSubs,cbf') = CbFI.addToIndexLookupSubs fcl cbf
-                 		      let bws = ESet.toList bwSubs
-                                      --
-
-                		      removedCls <- mapM (onClauseSet . CS.removeClauseById) bws
-                		      logBwSubsumptions fcl bws
-				      let cbf'' = foldl' (flip CbFI.removeFromIndex) cbf' (catMaybes removedCls)
-				      liftIO $ putMVar mvar cbf''
-			              return True
+subsumptionCheck :: FullClause (At Opaque) -> Worker Bool
+subsumptionCheck fcl =
+    do tr <- trie
+       subsumed <- liftIO $ subsumes fcl tr
+       if subsumed
+         then return False
+         else do checkBW <- param bwSubsIsOn
+                 when checkBW $ do
+                    mvar <- cbIndex
+                    cbf <- liftIO $ takeMVar mvar
+                    let (bwSubs,cbf') = CbFI.addToIndexLookupSubs fcl cbf
+                    let bws = ESet.toList bwSubs
+                    --
+                    removedCls <- mapM (onClauseSet . CS.removeClauseById) bws
+                    logBwSubsumptions fcl bws
+                    let cbf'' = foldl' (flip CbFI.removeFromIndex)
+                                       cbf'
+                                       (catMaybes removedCls)
+                    liftIO $ putMVar mvar cbf''
+                 return True
 
 subsumes :: FullClause (At Opaque) -> IORef CASSubsumptionTrie->  IO (Bool)
 subsumes cl tr = -- If the clause is Eq or a Rel Diam add it to trie
@@ -161,10 +168,10 @@ runWorker :: Worker a
           -> Params
           -> StatsValues
           -> IORef CASSubsumptionTrie
-	  -> MVar ClausesByFormulaIndex
+          -> MVar ClausesByFormulaIndex
           -> IO a
 runWorker w wc wId p s st cbi = (`runReaderT` cbi)
-				. (`evalStateT` st)
+                                . (`evalStateT` st)
                                 . (`evalStateT` initialState)
                                 . (`runStatisticsT` s)
                                 . (`runLoggerT` (logPref, loggerCfg p))
@@ -175,7 +182,7 @@ runWorker w wc wId p s st cbi = (`runReaderT` cbi)
     where initialState = S{cycle       = 0,
                            clauseSet   = CS.empty (clausesOrd p),
                            clausesSize = 0,
-			   clsIds      = Set.empty}
+                           clsIds      = Set.empty}
           logPref        = concat ["[", show wId, "]: "]
 
 
@@ -242,9 +249,9 @@ getDirective = do ok_to_block   <- fromClauseSet CS.nothingInClauses
                     --
                     D2W_CLAUSES new_clauses ->
                         do  -- sort by size so potential subsumers are added first
-		            let sorted_new = sortBy (compareUsing size) new_clauses
+                            let sorted_new = sortBy (compareUsing size) new_clauses
 
-			    -- we reset the saved clauses size, taking into
+                            -- we reset the saved clauses size, taking into
                             -- into account the number of new clauses. this
                             -- value is later used during postprocessing to
                             -- infer the number of clauses actually processed

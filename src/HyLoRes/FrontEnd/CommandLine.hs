@@ -33,7 +33,7 @@ module HyLoRes.FrontEnd.CommandLine (
     showHelp,
     quietMode,
     filename,
-    mustLogState, mustLogRules, mustLogComm, genModel,
+    mustLogState, mustLogRules, mustLogComm, genModel, useBWSubs,
     complexityStr, selFuncStr,
     maxtimeout, configureStats, workerCount,dispatchAlg
 )
@@ -74,6 +74,7 @@ data CmdLineParams = CLP {
            quietMode     :: Bool,
            complexityStr :: ComplexityParamStr,
            selFuncStr    :: SelFuncString,
+           useBWSubs     :: Bool,
            maxtimeout    :: Int,
            workerCount   :: Maybe Int,
            dispatchAlg   :: String,
@@ -193,6 +194,10 @@ options =
           "",
           "The default is `" ++ complexityStr defaultParams ++ "'",
           ""]),
+   Option []
+          ["no-backwards-subsumption"]
+          (NoArg $ \c -> return c{useBWSubs = False})
+          "turn off backwards subsumption check",
    Option ['D']
           ["dispatch-alg"]
           (ReqArg setDispatchAlg "ALG")
@@ -278,6 +283,7 @@ defaultParams = CLP {showHelp      = False,
                      quietMode     = False,
                      complexityStr = "sDMBLV",
                      selFuncStr    = "dboan",
+                     useBWSubs     = True,
                      maxtimeout    = 0,
                      workerCount   = Nothing,
                      dispatchAlg   = "RROBIN",

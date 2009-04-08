@@ -101,6 +101,7 @@ runWithParams clp =
                                               },
                                  clausesOrd = complexityStr clp,
                                  timeoutVal = maxtimeout clp,
+                                 bwSubsIsOn = useBWSubs clp,
                                  actModal   = True, -- TODO: FIXME
                                  actHybr    = True  -- FIXME
                                                     -- (must test for
