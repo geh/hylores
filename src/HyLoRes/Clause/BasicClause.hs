@@ -26,7 +26,7 @@ USA.
 -}
 module HyLoRes.Clause.BasicClause(BasicClause,
                                   emptyClause, singletonClause,
-                                  add, delete, union,
+                                  add, delete, unsafeDelete, union,
                                   fromList, mergeAllDiamonds,
                                   isTrivTaut,
                                   --
@@ -34,23 +34,26 @@ module HyLoRes.Clause.BasicClause(BasicClause,
 
 where
 
-import Test.QuickCheck ( Arbitrary(..) )
+import Test.QuickCheck ( Arbitrary(..), Property, (==>) )
 import HyLo.Test       ( UnitTest, runTest )
 
-import Control.Monad          ( liftM )
+import Control.Monad          ( liftM, guard )
 import Control.Monad.Identity ( runIdentity )
 
-import Data.List ( nub, nubBy )
+import Data.List ( sortBy, nub, nubBy, foldl', (\\) )
+import qualified Data.List as L
 
-import Data.Set ( Set )
-import qualified Data.Set as Set
+import Data.Map ( Map )
 import qualified Data.Map as Map
+
+import Data.Hash
 
 import Text.Read ( Read(readPrec) )
 
 import HyLoRes.Util.Classify ( classifyListBy, criteria2 )
+import HyLoRes.Util.Ordering ( flipOrd )
 
-import HyLoRes.Formula ( Formula, At, Diam, Top, Opaque,
+import HyLoRes.Formula ( Formula, AtFormula, At, Diam, Top, Opaque,
                          NomSym, PropSym, RelSym,
                          at, top, nom, inputNom, prop, neg, diam, takeDisj,
                          opaque,
@@ -69,57 +72,53 @@ import HyLo.Signature ( HasSignature(..), emptySignature, merge )
 import HyLo.Model     ( ModelsRel(..), Model )
 
 data BasicClause = TrivTaut
-                 | BC (Set AtFormulaNF)
+                 | BC Int (Map Hash [AtFormulaNF])
                    deriving Eq
-
-tautSet :: Set AtFormulaNF
-tautSet = Set.singleton . nf $ at (inputNom 0) top
-
-toFormulaSet :: BasicClause -> Set AtFormulaNF
-toFormulaSet TrivTaut = tautSet
-toFormulaSet (BC set) = set
 
 isTrivTaut :: BasicClause -> Bool
 isTrivTaut TrivTaut = True
 isTrivTaut _        = False
 
 instance Clause BasicClause where
-    isEmpty       = Set.null . toFormulaSet
-    size          = Set.size . toFormulaSet
+    isEmpty = null . toFormulaList
 
-    contains c f  =  (nf f) `Set.member` (toFormulaSet c)
-    subset   c c' = (toFormulaSet c) `Set.isProperSubsetOf` (toFormulaSet c')
-    subsetEq c c' = (toFormulaSet c) `Set.isSubsetOf` (toFormulaSet c')
+    size    TrivTaut = 1
+    size    (BC s _) = s
 
-    maxFormula    = Set.findMax . toFormulaSet
+    contains (BC _ fs)  f = maybe False ((nf f) `elem`) $ Map.lookup (hash f) fs
+    contains c@TrivTaut f = [nf f] == toFormulaList c
 
-    toFormulaList    = Set.toList    . toFormulaSet
-    toAscFormulaList = Set.toAscList . toFormulaSet
+    subset c c' = c `subsetEq` c' && size c < size c'
+
+    subsetEq TrivTaut TrivTaut = True
+    subsetEq (BC _ _) TrivTaut = False
+    subsetEq TrivTaut (BC _ _) = False
+    subsetEq (BC _ l) (BC _ r) = Map.null $ Map.differenceWith diffForms l r
+        where diffForms fs gs = let d = fs \\ gs
+                                in if null d then Nothing -- remove key
+                                             else Just d
+
+    toFormulaList TrivTaut  = [nf $ at (inputNom 0) top]
+    toFormulaList (BC _ fs) = concat  $ Map.elems fs
 
 instance Ord BasicClause where
     -- the ordering on clause must be the multiset extension of the
     -- ordering on formulas.
-    compare c1 c2 = compareSortedLists (reverse $ toAscFormulaList c1)
-                                       (reverse $ toAscFormulaList c2)
-        where compareSortedLists  []     []    = EQ
-              compareSortedLists  _      []    = GT
-              compareSortedLists  []     _     = LT
-              compareSortedLists (x:xs) (y:ys) = case compare x y of
-                                                   LT -> LT
-                                                   EQ -> compare xs ys
-                                                   GT -> GT
+    compare c1 c2 = compare (revSorted c1) (revSorted c2)
+        where revSorted = sortBy (\a b -> flipOrd $ compare a b) . toFormulaList
 
 instance Show BasicClause where
-    showsPrec _ = showList . toAscFormulaList
+    showsPrec _ = showList . toFormulaList
 
 instance Read BasicClause where
-    readPrec = foldr addNF emptyClause `liftM` readPrec
+    readPrec = (fromList :: [AtFormula] -> BasicClause) `liftM` readPrec
 
 instance HasSignature BasicClause where
     type NomsOf  BasicClause = NomSym
     type PropsOf BasicClause = PropSym
     type RelsOf  BasicClause = RelSym
-    getSignature = foldr merge emptySignature . map getSignature . toFormulaList
+    getSignature = foldl' f emptySignature . toFormulaList
+        where f a b = a `merge` (getSignature b)
 
 instance Ord w
       => ModelsRel (Model w NomSym PropSym RelSym)
@@ -127,7 +126,7 @@ instance Ord w
     m |= cl = or [m |= f | f <- toFormulaList cl]
 
 emptyClause :: BasicClause
-emptyClause   = BC Set.empty
+emptyClause   = BC 0 Map.empty
 
 {-
     Creates a singleton clause only if the formula is not trivially false
@@ -137,7 +136,8 @@ singletonClause :: Formula (At f) -> BasicClause
 singletonClause f
     | isTrivFalse f = emptyClause
     | isTrivTrue  f = TrivTaut
-    | otherwise     = BC . Set.singleton $ (nf f)
+    | otherwise     = BC 1 (Map.singleton (hash f') [f'])
+        where f' = (nf f)
 
 {-
     Adds a formula to the clause, only if is not trivially false
@@ -146,12 +146,17 @@ add :: Formula (At f) -> BasicClause -> BasicClause
 add = addNF . nf
 
 addNF :: AtFormulaNF -> BasicClause -> BasicClause
-addNF f c = case (isTrivFalse f',
-                  isTrivTrue  f' || safeWouldMakeItTrivTrue f c) of
-              (True,  _) -> c
-              (_,  True) -> TrivTaut
-              _          -> modifyFormulaSet (Set.insert f) c
-    where f' = fromNF f
+addNF _ c@TrivTaut = c
+addNF f c@(BC s m)
+    | isTrivFalse (fromNF f)  = c
+    | isTrivTrue  (fromNF f) ||
+      safeMakesItTrivTrue f c = TrivTaut
+    | otherwise               = c'
+  where c' = let (o,m') = Map.insertLookupWithKey (const L.union) h [f] m
+                 mlen   = maybe 0 length
+                 s'     = s + (mlen (Map.lookup h m') - mlen o)
+                 h      = hash f
+             in BC s' m'
 
 -- HUGE WARNING: One cannot discard clauses of the form {@ij, @i-j} U C
 -- nor {@i<>Fj, @i[]-j} U C without compromising completeness!
@@ -160,12 +165,12 @@ addNF f c = case (isTrivFalse f',
 -- formulas). See the completeness proof for the details, and/or take a look
 -- at unsat/test35.frm for an eloquent example
 
-safeWouldMakeItTrivTrue :: AtFormulaNF -> BasicClause -> Bool
-safeWouldMakeItTrivTrue _  TrivTaut = True
-safeWouldMakeItTrivTrue f  c        = isSafe && c `contains` (neg $ fromNF f)
+safeMakesItTrivTrue :: AtFormulaNF -> BasicClause -> Bool
+safeMakesItTrivTrue _  TrivTaut = True
+safeMakesItTrivTrue f  c        = isSafe && c `contains` (neg $ fromNF f)
     where isSafe  = isSafeToTestTrivTrue (fromNF f)
 
-isSafeToTestTrivTrue :: Formula (At Opaque) -> Bool
+isSafeToTestTrivTrue :: AtFormula -> Bool
 isSafeToTestTrivTrue f = case specialize f of
                              AtNom{}     -> False
                              AtNegNom{}  -> False
@@ -175,23 +180,40 @@ isSafeToTestTrivTrue f = case specialize f of
     where isRel r = case specialize r of { AtDiamNom{} -> True; _ -> False }
 
 union :: BasicClause -> BasicClause -> BasicClause
-union c = foldr addNF c . toFormulaList
+union c = foldl' (flip addNF) c . toFormulaList
 
 delete :: Formula (At f) -> BasicClause -> BasicClause
-delete f TrivTaut = if TrivTaut `contains` f then emptyClause else TrivTaut
-delete f clause   = modifyFormulaSet (Set.delete (nf f)) clause
+delete = delUsing listDel
+
+listDel :: AtFormulaNF -> [AtFormulaNF] -> Maybe [AtFormulaNF]
+listDel f fs = do let fs' = L.delete f fs
+                  guard ( not $ null fs')
+                  return fs'
+
+-- Just like delete but with the precondition that the formula
+-- to be deleted *must occur* in the clause
+unsafeDelete :: Formula (At f) -> BasicClause -> BasicClause
+unsafeDelete = delUsing fastUnsafeDel
+    where fastUnsafeDel _ [_] = Nothing  -- only one formula, this is it!
+          fastUnsafeDel f fs  = listDel f fs
+
+delUsing :: (AtFormulaNF -> [AtFormulaNF] -> Maybe [AtFormulaNF])
+         -> Formula (At f)
+         -> BasicClause
+         -> BasicClause
+delUsing _ f TrivTaut = if TrivTaut `contains` f then emptyClause else TrivTaut
+delUsing d f (BC s m) = let m'  = Map.update (d $ nf f)  (hash f) m
+                            s'  = s + (len m' - len m)
+                            len = maybe 0 length . (Map.lookup (hash f))
+                        in BC s' m'
+
 
 fromList :: [Formula (At f)] -> BasicClause
-fromList = foldr add emptyClause
+fromList = fromListNF . map nf
 
 fromListNF ::[AtFormulaNF] -> BasicClause
-fromListNF = foldr addNF emptyClause
+fromListNF = foldl' (flip addNF) emptyClause
 
-modifyFormulaSet :: (Set AtFormulaNF -> Set AtFormulaNF)
-                 -> BasicClause
-                 -> BasicClause
-modifyFormulaSet _ TrivTaut = TrivTaut
-modifyFormulaSet f clause   = BC (f . toFormulaSet $ clause)
 
 {- mergeAllDiamonds: Given
 
@@ -206,20 +228,18 @@ modifyFormulaSet f clause   = BC (f . toFormulaSet $ clause)
   literals
 -}
 mergeAllDiamonds :: BasicClause -> BasicClause
-mergeAllDiamonds = modifyFormulaSet f
-    where f s = runIdentity $ do
-                  let fs = Set.toAscList s
-                  (theRest, dias) <- return $ mapPartition complexDia fs
-                  if null dias
-                    then return s
-                    else do
-                      let classify = classifyListBy (criteria2 label
-                                                               (relSym . subf))
-                      groupedForms <- return $ classify dias
-                      let groups = Map.elems groupedForms
-                      finalForms   <- return $ map mergeDiamonds groups
-                      return $ (Set.fromAscList theRest) `Set.union`
-                               (Set.fromList finalForms)
+mergeAllDiamonds c@TrivTaut = c
+mergeAllDiamonds c =
+    runIdentity $ do
+      let fs = toFormulaList c
+      (theRest, dias) <- return $ mapPartition complexDia fs
+      if null dias
+        then return c
+        else do let classify = classifyListBy (criteria2 label (relSym . subf))
+                groupedForms <- return $ classify dias
+                let groups = Map.elems groupedForms
+                finalForms   <- return $ map mergeDiamonds groups
+                return $ fromListNF (theRest ++ finalForms)
 
 complexDia :: AtFormulaNF -> Maybe (Formula (At (Diam Opaque)))
 complexDia f = case specialize (fromNF f) of
@@ -271,12 +291,12 @@ prop_addInvalidGetSame :: BasicClause -> NomSym -> Bool
 prop_addInvalidGetSame c i = add trivFalse c == c
     where trivFalse = at i (neg $ nom i)
 
-prop_neg_isSafeToTestTrivTrue :: Formula (At Opaque) -> Bool
+prop_neg_isSafeToTestTrivTrue :: AtFormula -> Bool
 prop_neg_isSafeToTestTrivTrue f = isSafeToTestTrivTrue (neg f) ==
                                   isSafeToTestTrivTrue f
 
 
-prop_addNegationOfSomeGetTaut :: BasicClause -> Formula (At Opaque) -> Bool
+prop_addNegationOfSomeGetTaut :: BasicClause -> AtFormula -> Bool
 prop_addNegationOfSomeGetTaut c f
     | isSafeToTestTrivTrue f = isTrivTaut $ add (neg f) (add f c)
     | isTrivTrue (neg f)     = isTrivTaut $ add (neg f) (add f c)
@@ -290,6 +310,36 @@ prop_union l1 l2 = (fromListNF l1 `union` fromListNF l2) == fromListNF (l1++l2)
 prop_read :: BasicClause -> Bool
 prop_read c = c == (read . show $ c)
 
+prop_subsetEq_ref :: BasicClause -> Bool
+prop_subsetEq_ref c = c `subsetEq` c
+
+prop_subsetEq_subset :: BasicClause -> BasicClause -> Bool
+prop_subsetEq_subset c d = c `subsetEq` d == (c `subset` d || c == d)
+
+prop_subset_irref :: BasicClause -> BasicClause -> Bool
+prop_subset_irref c d = not (c `subset` d && d `subset` c)
+
+prop_subset_union :: BasicClause -> BasicClause -> Property
+prop_subset_union c d = and [not (isTrivTaut c_U_d), notEmpty c, notEmpty d]
+                    ==> c `subset` c_U_d && d `subset` c_U_d
+    where c_U_d = c `union` d
+          notEmpty = not . isEmpty
+
+prop_size_add :: BasicClause -> AtFormula -> Bool
+prop_size_add  c f = size c' == (length $ toFormulaList c')
+    where c' = add f c
+
+prop_size_delete :: BasicClause -> AtFormula -> Bool
+prop_size_delete  c f = size c' == (length $ toFormulaList c')
+    where c' = delete f c
+
+prop_size_union :: BasicClause -> BasicClause -> Bool
+prop_size_union c d = size c_U_d == (length $ toFormulaList c_U_d)
+    where c_U_d = c `union` d
+
+prop_unsafeDelete :: BasicClause -> Bool
+prop_unsafeDelete c = and [unsafeDelete f c == delete f c | f <- c_forms]
+    where c_forms = map fromNF $ toFormulaList c
 
 newtype AtDiaForms = AtDiaForms (NomSym, RelSym, [Formula Opaque])
                       deriving (Eq, Show, Read)
@@ -328,7 +378,7 @@ prop_mergeDiamonds x = case spec $ mergeDiamonds (distrAtDia x) of
 
 prop_mergeAllDiamonds :: [AtDiaForms] -> Bool
 prop_mergeAllDiamonds xs =
-                 (fromList . map asFormula $ xs') ==
+                 (fromList $ map asFormula xs') ==
                    (mergeAllDiamonds . fromList . concatMap distrAtDia $ xs')
     where xs' = nubBy (\a b -> prefNom a == prefNom b)
                       (filter (not . null . forms) xs)
@@ -344,6 +394,14 @@ unit_tests = [
     ("add negation of prev, get taut",  runTest prop_addNegationOfSomeGetTaut),
     ("union works",                     runTest prop_union),
     ("read/show",                       runTest prop_read),
+    ("subsetEq is reflexive",           runTest prop_subsetEq_ref),
+    ("subsetEq by def",                 runTest prop_subsetEq_subset),
+    ("subset is irreflexive",           runTest prop_subset_irref),
+    ("subset works well with unions",   runTest prop_subset_union),
+    ("size works after add",            runTest prop_size_add),
+    ("size works after delete",         runTest prop_size_delete),
+    ("size works after union",          runTest prop_size_union),
+    ("unsafeDelete is like delete",     runTest prop_unsafeDelete),
     ("mergeDiamonds works",             runTest prop_mergeDiamonds),
     ("mergeAllDiamonds works",          runTest prop_mergeAllDiamonds)
   ]

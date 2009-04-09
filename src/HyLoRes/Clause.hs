@@ -36,7 +36,4 @@ class Clause c where
     subset           :: c -> c -> Bool
     subsetEq         :: c -> c -> Bool
 
-    maxFormula       :: c -> AtFormulaNF -- precondition: not . isEmpty
-
     toFormulaList    :: c -> [AtFormulaNF]
-    toAscFormulaList :: c -> [AtFormulaNF]

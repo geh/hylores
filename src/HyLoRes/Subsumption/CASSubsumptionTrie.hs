@@ -34,7 +34,7 @@ where
 import HyLoRes.Formula    ( HashOrd(..) )
 import HyLoRes.Formula.NF ( AtFormulaNF )
 
-import HyLoRes.Clause ( toAscFormulaList )
+import HyLoRes.Clause ( toFormulaList )
 import HyLoRes.Clause.FullClause ( FullClause )
 
 import Data.IORef
@@ -49,7 +49,7 @@ empty :: CASSubsumptionTrie
 empty = Nil
 
 asSortedList :: FullClause f -> [HashOrd AtFormulaNF]
-asSortedList = map HashOrd . toAscFormulaList
+asSortedList = map HashOrd . toFormulaList
 
 add :: FullClause f ->  IORef CASSubsumptionTrie -> IO ()
 add = addSortedList . asSortedList

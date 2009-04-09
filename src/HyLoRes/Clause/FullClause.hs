@@ -42,6 +42,7 @@ import Test.QuickCheck ( Arbitrary(..), sized, elements )
 import HyLo.Test       ( UnitTest, runTest )
 
 import Data.Maybe ( fromMaybe, isJust )
+import Data.List  ( sort )
 
 import Text.Read                    ( Read(..), get, lift, (+++) )
 import Text.ParserCombinators.ReadP ( char, string, (<++) )
@@ -59,7 +60,7 @@ import HyLoRes.Formula.NF ( AtFormulaNF, nf, fromNF )
 
 import HyLoRes.Clause ( Clause(..) )
 import HyLoRes.Clause.BasicClause ( BasicClause,
-                                    delete, fromList, singletonClause )
+                                    unsafeDelete, fromList, singletonClause )
 
 import HyLoRes.Clause.SelFunction ( SelFunc, isSelectable, nil )
 
@@ -118,14 +119,15 @@ instance Show (FullClause (At f)) where
 showsFC :: FullClause (At Opaque) -> ShowS
 showsFC  cl = shows (clauseId cl) . showString ": "
             . showListWith showF (showChar '{')
-                                 (toAscFormulaList cl)
+                                 sortedFrms
                                  (showChar '}')
     where showF    f = shows f . maxDecor f . if wasSelected cl
                                                 then selDecor f
                                                 else id
           maxDecor f = if f == max_f then showChar '+' else id
           selDecor f = if (fromNF f) == distFormula cl then showChar '*' else id
-          max_f      = maxFormula cl
+          max_f      = last sortedFrms
+          sortedFrms = sort $ toFormulaList cl
 
 instance Read (FullClause (At Opaque)) where
     readPrec =
@@ -143,8 +145,8 @@ instance Read (FullClause (At Opaque)) where
                        clauseId       = clId,
                        distFormula    = dist,
                        wasSelected    = wasSel,
-                       restOfClause   = delete (distFormula   res)
-                                               (toBasicClause res),
+                       restOfClause   = unsafeDelete (distFormula   res)
+                                                     (toBasicClause res),
                        toBasicClause  = fromList $ [f | (f,_,_) <- deco_fs]
                      }
            return res
@@ -169,10 +171,7 @@ instance Clause (FullClause dist) where
     c `subset` c'    = (toBasicClause c) `subset` (toBasicClause c')
     c `subsetEq` c'  = (toBasicClause c) `subsetEq` (toBasicClause c')
 
-    maxFormula       = maxFormula . toBasicClause
-
     toFormulaList    = toFormulaList . toBasicClause
-    toAscFormulaList = toAscFormulaList . toBasicClause
 
 instance HasSignature (FullClause f) where
     type NomsOf  (FullClause f) = NomSym
@@ -190,14 +189,16 @@ makeFullClause sf clId cl = FullClause {
                                clauseId       = clId,
                                distFormula    = dist_f,
                                wasSelected    = isJust selected,
-                               restOfClause   = delete dist_f cl,
+                               restOfClause   = unsafeDelete dist_f cl,
                                toBasicClause  = cl
                             }
-    where selected = selectFormula sf cl
-          dist_f   = fromNF $ fromMaybe (maxFormula cl) selected
+    where (max_f, selected) = selectFormula sf cl
+          dist_f   = fromNF $ fromMaybe max_f selected
 
-selectFormula :: SelFunc -> BasicClause -> Maybe AtFormulaNF
-selectFormula selFun = selFun . filter isSelectable . toAscFormulaList
+-- computes both the maximum formula and the selected one (of any)
+selectFormula :: SelFunc -> BasicClause -> (AtFormulaNF, Maybe AtFormulaNF)
+selectFormula selFun cl = (last ordList, selFun $ filter isSelectable ordList)
+    where ordList = sort $ toFormulaList cl
 
 selectedFormula :: FullClause (At dist) -> Maybe AtFormulaNF
 selectedFormula cl = do guard (wasSelected cl); return (nf . distFormula $ cl)

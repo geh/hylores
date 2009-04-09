@@ -8,7 +8,7 @@ import Control.Applicative ( (<$>) )
 import Control.Monad.State ( State, get, put, evalState, execState,
                               when, liftM2 )
 
-import Data.List ( sortBy )
+import Data.List ( sort )
 
 import Data.Set ( Set )
 import qualified Data.Set as Set
@@ -30,7 +30,7 @@ import HyLoRes.ClauseSet.InUse ( InUseClauseSet, allClausesOpaquedIdx,
 import HyLo.Signature ( buildSignature, nomSymbols )
 import qualified HyLo.Signature.Simple as S
 
-import HyLoRes.Clause             ( toFormulaList, toAscFormulaList )
+import HyLoRes.Clause             ( toFormulaList )
 import HyLoRes.Clause.FullClause  ( FullClause, distFormula, splitAtDist,
                                     specialize )
 
@@ -53,8 +53,7 @@ buildHerbrandModel input_sig iu = evalState go (nextNomId, Map.empty)
         all_noms     = filter (not . isVar) . Set.toList $ nomSymbols input_sig
         --
         (_,es,ps,rs) = execState (mapM_ eps cls) (m_ids,ids,Set.empty,Set.empty)
-        cls          = sortBy liftedOrdering $
-                              concat [allClausesOpaquedIdx (unitEqIdx    iu),
+        cls          = sort $ concat [allClausesOpaquedIdx (unitEqIdx    iu),
                                       allClausesOpaquedIdx (nonUnitEqIdx iu),
                                       allClausesOpaquedIdx (atPropIdx    iu),
                                       allClausesOpaquedIdx (atDiaNomIdx  iu)]
@@ -119,14 +118,6 @@ eps c =
           distF   = distFormula
           rest    = map fromNF . toFormulaList . snd . splitAtDist
 
-
-
--- this is the admissible formula ordering lifted to the clause level
--- (it wasn't implemented in BasicClause because Data.Set idiotically does
--- not provide toDescList....)
-liftedOrdering :: FullClause f -> FullClause f -> Ordering
-liftedOrdering c d = compare (reverse $ toAscFormulaList c)
-                             (reverse $ toAscFormulaList d)
 
 maxNomId :: [NomSym] -> NomId
 maxNomId ns = fromJust . maximum $ Just 0 : [nomId i | i <- ns]
