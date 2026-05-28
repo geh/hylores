@@ -1,28 +1,64 @@
+cabal-version:       2.0
 Name:                hylores
 Version:             2.5-devel
-Description:         Resolution based theorem prover for hybrid logics
+Synopsis:            Resolution based theorem prover for hybrid logics
+Homepage:            https://github.com/geh/hylores
 License:             GPL
 License-file:        LICENSE
-Author:              Carlos Areces, Daniel Gorin and Juan Heguiabehere
-Maintainer:          dgorin@dc.uba.ar
-Cabal-version:       >= 1.2
 Build-type:          Simple
-
-Flag static
-  Description: Build a static binary
-  Default:     False
 
 Executable          hylores
   Main-is:             hylores.hs
+  other-modules:
+        HyLoRes.Clause
+        HyLoRes.Clause.BasicClause
+        HyLoRes.Clause.FullClause
+        HyLoRes.Clause.SelFunction
+        HyLoRes.ClauseSet
+        HyLoRes.ClauseSet.Clauses
+        HyLoRes.ClauseSet.InUse
+        HyLoRes.Config
+        HyLoRes.Core.GivenClauseAlg
+        HyLoRes.Core.Rule.Base
+        HyLoRes.Core.Rule.Definitions
+        HyLoRes.Core.Rule.Metadata
+        HyLoRes.Core.SMP
+        HyLoRes.Core.SMP.Base
+        HyLoRes.Core.SMP.Dispatcher
+        HyLoRes.Core.SMP.Worker
+        HyLoRes.Core.Serial
+        HyLoRes.Core.Worker
+        HyLoRes.Core.Worker.Base
+        HyLoRes.Core.Worker.Serial
+        HyLoRes.Formula
+        HyLoRes.Formula.Internal
+        HyLoRes.Formula.NF
+        HyLoRes.Formula.Transformations
+        HyLoRes.Formula.TypeLevel
+        HyLoRes.Formula.Util
+        HyLoRes.FrontEnd.CommandLine
+        HyLoRes.FrontEnd.PrettyPrint
+        HyLoRes.Logger
+        HyLoRes.Main
+        HyLoRes.ModelGen
+        HyLoRes.Statistics
+        HyLoRes.Subsumption.CASSubsumptionTrie
+        HyLoRes.Subsumption.ClausesByFormulaIndex
+        HyLoRes.Subsumption.SubsumptionTrie
+        HyLoRes.Util
+        HyLoRes.Util.Classify
+        HyLoRes.Util.Ordering
+        HyLoRes.Util.Timeout
+        Paths_hylores
   hs-source-dirs:      src
-  Build-Depends:       base >= 3, base < 4,
-                       containers < 1,
-                       array < 1,
-                       mtl >= 1, mtl < 2,
-                       filepath >= 1, filepath < 2,
-                       directory >= 1, directory < 2,
-                       QuickCheck >= 1, QuickCheck < 2,
-                       hylolib >= 1.3, hylolib < 1.4,
+  Build-Depends:       base >= 4, base < 5,
+                       containers,
+                       array,
+                       mtl >= 2, mtl < 3,
+                       filepath >= 1,
+                       directory >= 1,
+                       QuickCheck >= 1,
+                       hylolib >= 1.5.5,
                        data-hash,
                        stm
   Extensions:          GADTs
@@ -39,7 +75,3 @@ Executable          hylores
                        UndecidableInstances
                        OverlappingInstances
   ghc-options:         -O2 -Wall -threaded
-  ghc-prof-options:    -auto-all
-
-  if flag(static)
-    ghc-options: -static -optl-static
